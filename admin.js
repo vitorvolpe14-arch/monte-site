@@ -769,7 +769,27 @@ function olistSaleRows(){
     payment:s.detail_at?paymentLabel(s.pagamento):"Não informado",shipping:s.envio||(Number(s.origem)===1?"Na loja (PDV)":"Não informado na Olist"),channel:olistChannel(s),pay:s.infinitepay||null,olist:s}));
 }
 function dashRows(){return dashSource==="site"?siteSaleRows():dashSource==="olist"?olistSaleRows():siteSaleRows().concat(olistSaleRows())}
-function dashSales(){return dashRows()}
+// Vendas das contas da Visão geral. Nos dias que o relatório da InfinitePay cobre, ele manda, para
+// o faturamento e o líquido baterem com o app: cada venda registrada vale o que foi cobrado dela;
+// cobrança sem venda registrada (Pix na conta, link sem lançamento na Olist) entra como venda; e
+// venda registrada que não aparece no relatório fica de fora (o quadro "Valor líquido na
+// InfinitePay" mostra cada uma). Depois do relatório, as vendas registradas como sempre.
+function dashSales(){
+  const base=dashRows();
+  if(!ipReport.coverage.length||!window.InfinitePayReport)return base;
+  const M=ipMatches(),out=[];
+  base.forEach(s=>{
+    const list=M.saleTxs.get(saleKey(s));
+    if(list&&list.length)out.push({...s,time:Math.min(...list.map(t=>t.time)),total:list.reduce((n,t)=>n+Math.round(t.valor*100),0)/100,txs:list});
+    else if(!ipCovered(s.time,s.source==="site"))out.push(s);
+  });
+  const used=new Set();M.saleTxs.forEach(l=>l.forEach(t=>used.add(t)));
+  ipReport.transactions.forEach(t=>{
+    if(used.has(t)||!(dashSource==="all"||(dashSource==="site")===t.site))return;
+    out.push({source:"infinitepay",time:t.time,total:t.valor,hasItems:true,items:[],payment:paymentLabel(t.meio),shipping:"Não informado",channel:"InfinitePay · sem venda registrada",pay:null,txs:[t],tx:t});
+  });
+  return out;
+}
 // Pago com o saldo da InfinitePay no período (fatura do cartão, boleto, tarifa...), pelo extrato:
 // sai do líquido. Pix e transferências enviados são retiradas e não saem. Só com "Site + Olist",
 // porque a conta é uma só.
@@ -777,23 +797,21 @@ function balancePayments(start,end){
   const list=dashSource==="all"?ipReport.statement.moves.filter(m=>m.kind==="payment"&&m.time>=start&&m.time<=end):[];
   return {list,paid:list.reduce((n,m)=>n-Math.round(m.valor*100),0)/100,label:list.length&&list.every(m=>/fatura/i.test(m.tipo))?"da fatura do cartão":"pagos com o saldo"};
 }
-// Líquido das vendas de um período: as mesmas vendas do faturamento, cada uma pelo que ela
-// rendeu na InfinitePay. Venda ligada a cobranças do relatório: o líquido delas (igual ao da
-// conta); sem cobrança no relatório (depois dele, em dinheiro...): o calculado pelas taxas (exato
-// no site, estimado na loja). Pix sem venda registrada e o que foi pago com o saldo não entram
-// aqui: ficam no quadro "Valor líquido na InfinitePay", que mostra a conta inteira.
+// Líquido das vendas de um período: as mesmas vendas do faturamento (dashSales). Venda com
+// cobranças no relatório: o líquido delas (igual ao da conta); depois do relatório: o calculado
+// pelas taxas (exato no site, estimado na loja). O que foi pago com o saldo não entra aqui: fica
+// no quadro "Valor líquido na InfinitePay".
 function periodNet(start,end){
-  const M=ipMatches(),rows=dashRows().filter(s=>s.time>=start&&s.time<=end);
   let cents=0,approx=false;const txs=[],calc=[];
-  rows.forEach(s=>{
-    const list=M.saleTxs.get(saleKey(s));
-    if(list&&list.length){list.forEach(t=>{txs.push(t);cents+=Math.round(t.liquido*100)});return}
+  dashSales().forEach(s=>{
+    if(s.time<start||s.time>end)return;
+    if(s.txs){s.txs.forEach(t=>{txs.push(t);cents+=Math.round(t.liquido*100)});return}
     calc.push(s);cents+=Math.round((s.pay?Number(s.pay.net):Number(s.total||0))*100);
     if(s.pay&&s.pay.estimated&&s.pay.fee>0)approx=true;
   });
   return {net:cents/100,approx,txs,calc};
 }
-function saleKey(s){return s.order?"o:"+s.order.id:"l:"+s.olist.id}
+function saleKey(s){return s.order?"o:"+s.order.id:s.olist?"l:"+s.olist.id:"t:"+(s.tx&&s.tx.identificador)}
 function sumTotal(list){return list.reduce((n,s)=>n+Number(s.total||0),0)}
 function soldPieces(list){return list.reduce((n,s)=>n+s.items.reduce((m,i)=>m+i.qty,0),0)}
 // Variação em relação ao mesmo período do mês anterior: seta + número + com o quê comparou (a cor nunca vai sozinha).
@@ -893,8 +911,8 @@ function renderDashboardPeriod(sales){
   const ticket=cur.length?revenue/cur.length:0,prevPieces=soldPieces(prev);
   const mini=(label,value,c,p)=>`<div class="kpi-mini"><span>${esc(label)}</span><strong>${esc(value)}</strong>${deltaShort(c,p)}</div>`;
   setHTML($("dashKpis"),
-    kpi("Faturamento",money(revenue),revenue,prevRevenue,dashSource==="olist"?"valor dos pedidos na Olist":"total pago pelas clientes, com frete",(()=>{const n=periodNet(r.start,r.end);return cur.length?`<span class="kpi-net">líquido ${esc((n.approx?"≈ ":"")+money(n.net))}</span>`:""})())+
-    `<div class="kpi"><span class="kpi-label">Vendas</span><strong class="kpi-value ${window.DashCompare.trend(cur.length,prev.length)}">${esc(fmtInt(cur.length))}</strong><span class="delta">${deltaHtml(cur.length,prev.length,r.compare)}</span><small class="kpi-sub">${esc(noItems?`${noItems} ${plural(noItems,"venda da Olist ainda sem itens","vendas da Olist ainda sem itens")}`:dashSource==="site"?"pedidos pagos":"pedidos pagos no site e vendas na Olist")}</small><div class="kpi-minis">${mini("Ticket médio",money(ticket),ticket,prevTicket)}${mini("Peças vendidas",fmtInt(pieces),pieces,prevPieces)}</div></div>`);
+    kpi("Faturamento",money(revenue),revenue,prevRevenue,ipCoversRange(r)?"total cobrado na InfinitePay nos dias do relatório":dashSource==="olist"?"valor dos pedidos na Olist":"total pago pelas clientes, com frete",(()=>{const n=periodNet(r.start,r.end);return cur.length?`<span class="kpi-net">líquido ${esc((n.approx?"≈ ":"")+money(n.net))}</span>`:""})())+
+    `<div class="kpi"><span class="kpi-label">Vendas</span><strong class="kpi-value ${window.DashCompare.trend(cur.length,prev.length)}">${esc(fmtInt(cur.length))}</strong><span class="delta">${deltaHtml(cur.length,prev.length,r.compare)}</span><small class="kpi-sub">${esc(noItems?`${noItems} ${plural(noItems,"venda da Olist ainda sem itens","vendas da Olist ainda sem itens")}`:(dashSource==="site"?"pedidos pagos":"pedidos pagos no site e vendas na Olist")+(ipReport.coverage.length?"; nos dias do relatório, as cobranças da InfinitePay":""))}</small><div class="kpi-minis">${mini("Ticket médio",money(ticket),ticket,prevTicket)}${mini("Peças vendidas",fmtInt(pieces),pieces,prevPieces)}</div></div>`);
   if(typeof renderPaceChart==="function")renderPaceChart(cur,prev,r);
   renderRevenueChart(revenueBins(cur,r));
   renderTopProducts(cur);
