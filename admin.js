@@ -777,15 +777,23 @@ function balancePayments(start,end){
   const list=dashSource==="all"?ipReport.statement.moves.filter(m=>m.kind==="payment"&&m.time>=start&&m.time<=end):[];
   return {list,paid:list.reduce((n,m)=>n-Math.round(m.valor*100),0)/100,label:list.length&&list.every(m=>/fatura/i.test(m.tipo))?"da fatura do cartão":"pagos com o saldo"};
 }
-// Líquido de um período: nos dias que o relatório da InfinitePay cobre, o do relatório (igual
-// ao da conta); no resto, o calculado pelas taxas (exato no site, estimado na loja). Menos o que
-// foi pago com o saldo (extrato).
+// Líquido das vendas de um período: as mesmas vendas do faturamento, cada uma pelo que ela
+// rendeu na InfinitePay. Venda ligada a cobranças do relatório: o líquido delas (igual ao da
+// conta); sem cobrança no relatório (depois dele, em dinheiro...): o calculado pelas taxas (exato
+// no site, estimado na loja). Pix sem venda registrada e o que foi pago com o saldo não entram
+// aqui: ficam no quadro "Valor líquido na InfinitePay", que mostra a conta inteira.
 function periodNet(start,end){
-  const txs=ipTxIn(start,end,dashSource);
-  const calc=dashRows().filter(s=>s.time>=start&&s.time<=end&&!ipCovered(s.time,s.source==="site"));
-  const cents=txs.reduce((n,t)=>n+Math.round(t.liquido*100),0)+calc.reduce((n,s)=>n+Math.round((s.pay?Number(s.pay.net):Number(s.total||0))*100),0);
-  return {net:(cents-Math.round(balancePayments(start,end).paid*100))/100,approx:calc.some(s=>s.pay&&s.pay.estimated&&s.pay.fee>0),txs,calc};
+  const M=ipMatches(),rows=dashRows().filter(s=>s.time>=start&&s.time<=end);
+  let cents=0,approx=false;const txs=[],calc=[];
+  rows.forEach(s=>{
+    const list=M.saleTxs.get(saleKey(s));
+    if(list&&list.length){list.forEach(t=>{txs.push(t);cents+=Math.round(t.liquido*100)});return}
+    calc.push(s);cents+=Math.round((s.pay?Number(s.pay.net):Number(s.total||0))*100);
+    if(s.pay&&s.pay.estimated&&s.pay.fee>0)approx=true;
+  });
+  return {net:cents/100,approx,txs,calc};
 }
+function saleKey(s){return s.order?"o:"+s.order.id:"l:"+s.olist.id}
 function sumTotal(list){return list.reduce((n,s)=>n+Number(s.total||0),0)}
 function soldPieces(list){return list.reduce((n,s)=>n+s.items.reduce((m,i)=>m+i.qty,0),0)}
 // Variação em relação ao mesmo período do mês anterior: seta + número + com o quê comparou (a cor nunca vai sozinha).
@@ -848,7 +856,7 @@ function renderDashboardHero(sales){
   setHTML($("heroDelta"), deltaHtml(total,prevTotal,`vs ${prevDay===1?"1º":"1º a "+prevDay} de ${prevMonth}`));
   // O líquido conta as mesmas vendas do faturamento: as da Olist só têm o dia (ficam ao meio-dia),
   // então a venda de hoje lançada na Olist entra mesmo antes do meio-dia.
-  if($("heroNet")){const n=periodNet(start,new Date(now.getFullYear(),now.getMonth(),day+1).getTime()-1);$("heroNet").textContent=cur.length||n.txs.length?`Líquido na InfinitePay: ${(n.approx?"≈ ":"")+money(n.net)}`:""}
+  if($("heroNet")){const n=periodNet(start,new Date(now.getFullYear(),now.getMonth(),day+1).getTime()-1);$("heroNet").textContent=cur.length?`Líquido das vendas: ${(n.approx?"≈ ":"")+money(n.net)}`:""}
   $("statRevenueHint").textContent=cur.length?`${cur.length} ${plural(cur.length,"venda","vendas")} · ticket médio ${money(total/cur.length)}`:"Nenhuma venda este mês ainda";
 }
 // Datas no formato dos campos (AAAA-MM-DD), no fuso do navegador.
@@ -885,7 +893,7 @@ function renderDashboardPeriod(sales){
   const ticket=cur.length?revenue/cur.length:0,prevPieces=soldPieces(prev);
   const mini=(label,value,c,p)=>`<div class="kpi-mini"><span>${esc(label)}</span><strong>${esc(value)}</strong>${deltaShort(c,p)}</div>`;
   setHTML($("dashKpis"),
-    kpi("Faturamento",money(revenue),revenue,prevRevenue,dashSource==="olist"?"valor dos pedidos na Olist":"total pago pelas clientes, com frete",(()=>{const n=periodNet(r.start,r.end);return cur.length||n.txs.length?`<span class="kpi-net">líquido ${esc((n.approx?"≈ ":"")+money(n.net))}</span>`:""})())+
+    kpi("Faturamento",money(revenue),revenue,prevRevenue,dashSource==="olist"?"valor dos pedidos na Olist":"total pago pelas clientes, com frete",(()=>{const n=periodNet(r.start,r.end);return cur.length?`<span class="kpi-net">líquido ${esc((n.approx?"≈ ":"")+money(n.net))}</span>`:""})())+
     `<div class="kpi"><span class="kpi-label">Vendas</span><strong class="kpi-value ${window.DashCompare.trend(cur.length,prev.length)}">${esc(fmtInt(cur.length))}</strong><span class="delta">${deltaHtml(cur.length,prev.length,r.compare)}</span><small class="kpi-sub">${esc(noItems?`${noItems} ${plural(noItems,"venda da Olist ainda sem itens","vendas da Olist ainda sem itens")}`:dashSource==="site"?"pedidos pagos":"pedidos pagos no site e vendas na Olist")}</small><div class="kpi-minis">${mini("Ticket médio",money(ticket),ticket,prevTicket)}${mini("Peças vendidas",fmtInt(pieces),pieces,prevPieces)}</div></div>`);
   if(typeof renderPaceChart==="function")renderPaceChart(cur,prev,r);
   renderRevenueChart(revenueBins(cur,r));
@@ -1130,7 +1138,10 @@ async function loadInfinitePayReport(){
 }
 function ymdBr(v){const m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(String(v||""));return m?`${m[3]}/${m[2]}/${m[1]}`:String(v||"")}
 // O relatório cobre este momento? Nos pedidos do site vale a hora; nas vendas da Olist, o dia.
-function ipCovered(t,precise){const d=ymd(t);return ipReport.coverage.some(c=>d>=c.from&&d<=c.to&&(!precise||d<c.to||!c.until||t<=Date.parse(c.until)))}
+// Nas vendas da Olist, o último dia do relatório só conta como coberto se ele foi gerado no fim do
+// dia: a venda lançada depois da hora do relatório ainda não está nele.
+function ipCovered(t,precise){const d=ymd(t);return ipReport.coverage.some(c=>{if(d<c.from||d>c.to)return false;if(d<c.to||!c.until)return true;const u=Date.parse(c.until);if(!Number.isFinite(u))return true;
+  if(precise)return t<=u;const e=fromYmd(d);return u>=new Date(e.getFullYear(),e.getMonth(),e.getDate(),23,59).getTime()})}
 function ipCoversRange(r){return ipReport.coverage.some(c=>c.from<=r.to&&c.to>=r.from)}
 function ipTxIn(start,end,src){return ipReport.transactions.filter(t=>t.time>=start&&t.time<=end&&(src==="all"||(src==="site")===t.site))}
 // "até 04/11/2026 às 19:57" (a hora em que o relatório foi gerado, quando é no último dia).
@@ -1149,10 +1160,10 @@ function ipMatches(){
   const sales=orders.filter(o=>o.infinitepay&&Number(o.infinitepay.paid)>0&&(o.paid_at||o.created_at)).map(o=>({site:true,time:saleTime(o),amount:Number(o.infinitepay.paid),order:o}))
     .concat(olistSales.filter(s=>ok.has(Number(s.situacao))&&s.data).map(s=>({site:false,day:String(s.data).slice(0,10),amount:Number(s.total||0),olist:s})));
   const m=window.InfinitePayReport.matchTransactions(ipReport.transactions,sales);
-  const byTx=new Map(),orderIds=new Set(),olistIds=new Set();
+  const byTx=new Map(),orderIds=new Set(),olistIds=new Set(),saleTxs=new Map();
   ipReport.transactions.forEach((t,i)=>{if(m.txSale[i]>=0)byTx.set(t,{sale:sales[m.txSale[i]],kind:m.txKind[i]})});
-  sales.forEach((s,j)=>{if(m.saleTx[j].length){if(s.order)orderIds.add(s.order.id);else olistIds.add(s.olist.id)}});
-  return ipMatchCache={orders,olist:olistSales,tx:ipReport.transactions,byTx,orderIds,olistIds};
+  sales.forEach((s,j)=>{if(m.saleTx[j].length){if(s.order)orderIds.add(s.order.id);else olistIds.add(s.olist.id);saleTxs.set(saleKey(s),m.saleTx[j].map(i=>ipReport.transactions[i]))}});
+  return ipMatchCache={orders,olist:olistSales,tx:ipReport.transactions,byTx,orderIds,olistIds,saleTxs};
 }
 function renderDashboardNet(r){
   const panel=$("dashNetPanel");if(!panel)return;
