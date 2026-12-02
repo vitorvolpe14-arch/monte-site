@@ -195,16 +195,17 @@ function renderPaceChart(cur,prev,r){
   const n=Math.max(1,r.days),pn=Math.max(1,Math.ceil((r.prevEnd-r.prevStart)/DAY_MS));
   const a=window.ChartData.cumulative(cur,r.start,n),b=window.ChartData.cumulative(prev,r.prevStart,pn),N=Math.max(n,pn);
   const dayAt=(start,i)=>new Date(new Date(start).getFullYear(),new Date(start).getMonth(),new Date(start).getDate()+i);
-  // Líquido acumulado: o mesmo cálculo do "líquido" dos cartões (periodNet, em admin.js): relatório da
-  // InfinitePay nos dias que ele cobre, senão as taxas; menos o que foi pago com o saldo. O do último dia
-  // é igual ao do cartão de Faturamento.
+  // Líquido acumulado: o mesmo cálculo do "líquido" dos cartões (periodNet, em admin.js): o que as
+  // vendas do faturamento renderam na InfinitePay. O do último dia é igual ao do cartão de Faturamento.
   if(!box._net||box._net.cur!==cur||box._net.prev!==prev||box._net.r!==r){
     const netOf=(start,count,limit)=>typeof periodNet==="function"?Array.from({length:count},(_,i)=>periodNet(start,Math.min(dayAt(start,i+1).getTime()-1,limit))):null;
     box._net={cur,prev,r,a:netOf(r.start,n,r.end),b:netOf(r.prevStart,pn,r.prevEnd-1)};
   }
   const an=box._net.a,bn=box._net.b;
   box._pace={a,b,n,pn,N,r,dayAt,an,bn};
-  const nowV=a[n-1],k=Math.min(n,pn)-1,thenV=b[k];
+  // Compara com o fim do período anterior (como o cartão de Faturamento): 01/11 a 30/11 contra
+  // 01/10 a 31/10 inteiro, não só até 30/10.
+  const nowV=a[n-1],k=pn-1,thenV=b[k];
   const netText=x=>x?`líquido ${x.approx?"≈ ":""}${money(x.net)}`:"";
   const legend=$("dashPaceLegend");
   if(legend)setHTML(legend,`<span class="lg"><i class="lg-line"></i>${esc(r.days===1?"Hoje":"Este período")}</span><span class="lg"><i class="lg-line is-prev"></i>${esc(r.prevLabel)}</span>`);
@@ -212,9 +213,9 @@ function renderPaceChart(cur,prev,r){
   if(hint){const diff=thenV?(nowV-thenV)/thenV*100:0,dir=!thenV?(nowV?"up":"flat"):window.DashCompare.trend(nowV,thenV);
     const pctText=Math.abs(diff).toLocaleString("pt-BR",{maximumFractionDigits:Math.abs(diff)<10?1:0})+"%";
     const nowNet=an&&an[n-1]?` (${netText(an[n-1])})`:"",thenNet=bn&&bn[k]?`; ${netText(bn[k])}`:"";
-    const vs=!thenV?"; no mesmo ponto do mês anterior não houve vendas":dir==="flat"?`, igual ao mesmo ponto do mês anterior (${money(thenV)}${thenNet})`:`, ${pctText} ${dir==="up"?"à frente do":"atrás do"} mesmo ponto do mês anterior (${money(thenV)}${thenNet})`;
+    const prevName=r.prevLabel,vs=!thenV?`; em ${prevName} não houve vendas`:dir==="flat"?`, igual a ${prevName} (${money(thenV)}${thenNet})`:`, ${pctText} ${dir==="up"?"acima de":"abaixo de"} ${prevName} (${money(thenV)}${thenNet})`;
     hint.textContent=!nowV&&!thenV?"Faturamento somado dia a dia. Nenhuma venda nos dois períodos.":`Faturamento somado dia a dia: ${money(nowV)} até ${shortDate(r.end)}${nowNet}${vs}. ${chartHow()} para ver cada dia.`}
-  box.setAttribute("aria-label",`Gráfico de linhas do faturamento acumulado: ${money(nowV)} neste período e ${money(thenV)} no mesmo ponto do mês anterior.`);
+  box.setAttribute("aria-label",`Gráfico de linhas do faturamento acumulado: ${money(nowV)} neste período e ${money(thenV)} em ${r.prevLabel}.`);
   const W=Math.round(box.clientWidth);
   if(!W){box._pending=true;box._geo=null;return}
   box._pending=false;box._width=W;
