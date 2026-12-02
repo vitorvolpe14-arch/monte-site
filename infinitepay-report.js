@@ -589,7 +589,8 @@
         extracted.pages.forEach((runs, pi) => {
             const items = runs.map(r => ({ x: r.x, y: r.y, s: clean(r.s) })).filter(r => r.s);
             for (const r of items) {
-                const m = /^(\d{2} \S+,? \d{4}) - (\d{2} \S+,? \d{4})$/.exec(r.s);
+                // "01 Dez, 2026 - 02 Dez, 2026", sozinho ou depois de "Período selecionado: " (versão nova do extrato).
+                const m = /^(?:Período selecionado:\s*)?(\d{2} \S+,? \d{4}) - (\d{2} \S+,? \d{4})$/.exec(r.s);
                 if (!summary.from && m && MONTH_DATE.test(m[1]) && MONTH_DATE.test(m[2])) {
                     summary.from = ymdOf(MONTH_DATE.exec(m[1]));
                     summary.to = ymdOf(MONTH_DATE.exec(m[2]));

@@ -219,6 +219,14 @@ const STATEMENT = [
     at(8, 583, "A Central de Ajuda está disponível todos os dias pelo chat no app"), at(785, 583, "Página 1 de 1")
 ];
 
+test("extrato: período depois de \"Período selecionado:\" (versão nova do app)", async () => {
+    const pages = STATEMENT.map(r => r.s === "01 Nov, 2026 - 08 Nov, 2026" ? { ...r, s: "Período selecionado: 01 Nov, 2026 - 08 Nov, 2026" } : r);
+    const st = await R.readInfinitePayPdf(makePdf(pages, "D:20261108223553+00'00'"));
+    assert.equal(st.summary.from, "2026-11-01");
+    assert.equal(st.summary.to, "2026-11-08");
+    assert.equal(st.check.ok, true);
+});
+
 test("extrato: período, totais e cada movimentação, sem os nomes", async () => {
     const st = await R.readInfinitePayPdf(makePdf(STATEMENT, "D:20261108223553+00'00'"));
     assert.equal(st.kind, "statement");
