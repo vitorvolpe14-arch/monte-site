@@ -380,6 +380,10 @@
         <div id="stockSyncStatus" class="stock-sync-status"></div>
         <div id="olistConference" class="olist-conference"></div>
       </div>
+      <div class="panel olist-new-panel">
+        <div class="panel-head"><div><h2>Produtos novos da Olist</h2><p class="field-help">Produto cadastrado na Olist (com SKU que o site ainda não tem) entra no site sozinho, a cada poucos minutos, <strong>oculto</strong>: com nome, preço, cores, medidas e fotos da Olist. Confira as fotos e a categoria e ative o produto para ele aparecer na loja; depois disso o estoque, o preço e as cores seguem a Olist.</p></div><button id="olistNewButton" type="button" class="secondary">BUSCAR NA OLIST AGORA</button></div>
+        <div id="olistNewStatus" class="stock-sync-status"></div>
+      </div>
       <div class="panel sku-sync-panel">
         <div class="panel-head"><div><h2>SKUs site × Olist</h2><p class="field-help">Compara os SKUs dos produtos do site com os da Olist. Se houver diferença, corrige só no site, apenas nos produtos que já existem. Nada é alterado na Olist.</p></div><div class="sku-head-actions"><a class="secondary-link" href="/api/olist/auth" target="_blank" rel="noopener">RECONECTAR OLIST</a><button id="compareSkuButton" type="button">COMPARAR COM A OLIST</button></div></div>
         <div id="skuSyncResult"></div>

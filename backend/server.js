@@ -8,6 +8,7 @@ const { pixLinkDiscountPercent, infinitePayPixQuote, isExpectedPixAmount, paidPr
 const { PROMOTION_GIFTS_CEILING, promotionGiftCount } = require("./gift-promotion.js");
 const { OLIST_SALE_SITUATIONS, olistSaleSummary, olistSaleDetail, olistSalesListNow } = require("./olist-sales.js");
 const { olistWaitingSales } = require("./olist-stock-waiting.js");
+const olistNewProducts = require("./olist-new-products.js");
 const { VariantsError, saveProductVariants } = require("./product-variants.js");
 const { infinitePayNet, currentInfinitePayFees, olistStoreNet, cardBillingByMonth, currentMachineFees } = require("./infinitepay-fees.js");
 const { sanitizeReportRow, reportRowKey, reportUntil, sanitizeSummary, mergeCoverage, reportTotals, sanitizeStatementRow, sanitizeStatementSummary, statementMatches, mergeStatement } = require("./infinitepay-report-import.js");
@@ -138,8 +139,9 @@ const PIX_DISCOUNT_LINK_MODE = "infinitepay_pix_discount";
 const CHECKOUT_FAILED_MESSAGE = "O pagamento não abriu. Tente novamente.";
 
 /* =====================================================
-   OLIST ERP — integração somente de pedidos
-   Olist NÃO sincroniza catálogo nem estoque do MONTÊ.
+   OLIST ERP — pedidos pagos vão para a Olist; da Olist vêm estoque,
+   preço, cores ("OLIST → SITE") e produtos novos, que entram ocultos
+   ("PRODUTO NOVO DA OLIST → SITE"). Nada do catálogo é alterado na Olist.
 ===================================================== */
 const OLIST_API_BASE = safeString(process.env.OLIST_API_BASE || "https://api.tiny.com.br/public-api/v3").replace(/\/$/, "");
 const OLIST_TOKEN = safeString(process.env.OLIST_TOKEN);
@@ -4089,6 +4091,246 @@ async function checkCartAgainstOlistStock(entries, budget) {
     return null;
 }
 
+/* =====================================================
+   PRODUTO NOVO DA OLIST → SITE (oculto até a loja ativar)
+   Veja backend/olist-new-products.js. A cada 5 minutos o cron lê a lista
+   da Olist (algumas páginas por vez) e importa um produto novo da fila:
+   nome, preço/promoção, cores, estoque, medidas e fotos (copiadas para o
+   bucket da loja). O produto nasce DESATIVADO e aparece no painel, em
+   "Olist → site", para conferir e ativar. Nada é alterado na Olist.
+   products.olist_product_id fica vazio de propósito: a limpeza antiga
+   ("/api/admin/olist/products/delete") apaga produtos com essa marca.
+===================================================== */
+const OLIST_NEW_PRODUCTS_KEY = "olist_new_products";
+const OLIST_NEW_SCAN_GAP_MS = 10 * 60 * 1000;
+const OLIST_NEW_SCAN_PAGES = 3;
+const OLIST_NEW_IMAGE_LIMIT = 6;
+const OLIST_NEW_IMAGE_MAX_BYTES = 10 * 1024 * 1024;
+
+async function readOlistNewProductsState() {
+    const rows = await supabaseRequest("kv_store_48db9b7e?key=eq." + OLIST_NEW_PRODUCTS_KEY + "&select=value&limit=1", { method: "GET" });
+    return olistNewProducts.normalizeState(Array.isArray(rows) && rows[0] ? rows[0].value : null);
+}
+
+async function writeOlistNewProductsState(state) {
+    const value = {
+        ...state,
+        known: [...new Set(state.known)],
+        queue: [...new Set(state.queue)],
+        imported: state.imported.slice(-60),
+        skipped: state.skipped.slice(-30),
+        updated_at: new Date().toISOString()
+    };
+    await supabaseRequest("kv_store_48db9b7e?on_conflict=key", {
+        method: "POST",
+        headers: { "Prefer": "resolution=merge-duplicates,return=minimal" },
+        body: JSON.stringify({ key: OLIST_NEW_PRODUCTS_KEY, value })
+    });
+}
+
+// Copia uma foto da Olist para o bucket da loja. "" quando não é uma foto válida.
+async function copyOlistImage(url, productId, index) {
+    const response = await fetchWithTimeout(url, { headers: { "Accept": "image/*" } }, 15000);
+    if (!response.ok) return "";
+    const type = safeString(response.headers.get("content-type")).split(";")[0].toLowerCase();
+    const contentType = type === "image/jpg" ? "image/jpeg" : type;
+    if (!["image/jpeg", "image/png", "image/webp"].includes(contentType)) return "";
+    if (Number(response.headers.get("content-length") || 0) > OLIST_NEW_IMAGE_MAX_BYTES) return "";
+    const buffer = Buffer.from(await response.arrayBuffer());
+    if (buffer.length > OLIST_NEW_IMAGE_MAX_BYTES) return "";
+    await validateImageBuffer(buffer, contentType);
+    const ext = contentType === "image/png" ? "png" : contentType === "image/webp" ? "webp" : "jpg";
+    return uploadStorageObject(productId + "/olist-" + Date.now() + "-" + index + "-" + crypto.randomBytes(4).toString("hex") + "." + ext, contentType, buffer);
+}
+
+// Importa o primeiro produto da fila. Devolve o que aconteceu (para o log).
+async function importOlistNewProduct(state, siteSkus, budget, pace) {
+    const id = state.queue[0];
+    const done = extra => {
+        state.queue = state.queue.filter(x => x !== id);
+        if (!state.known.includes(id)) state.known.push(id);
+        return extra;
+    };
+    const skip = (reason, name = "") => {
+        state.skipped.push({ olist_id: id, name, reason, at: new Date().toISOString() });
+        return done({ skipped: reason });
+    };
+
+    await pace();
+    spend(budget);
+    let detail;
+    try {
+        detail = await olistRequest("/produtos/" + encodeURIComponent(id));
+    } catch (error) {
+        if (error?.status === 404) return done({ gone: true });
+        throw error;
+    }
+    if (safeString(detail?.situacao).toUpperCase() !== "A") return done({ inactive: true });
+    // Variação de um produto: quem entra é o produto pai.
+    const pai = detail?.produtoPai;
+    if (pai?.id && String(pai.id) !== String(id)) {
+        const parentId = String(pai.id);
+        if (!state.known.includes(parentId) && !state.queue.includes(parentId)) state.queue.push(parentId);
+        return done({ parent: parentId });
+    }
+
+    const built = olistNewProducts.productFromOlistDetail(detail);
+    if (built.error) return skip(built.error, safeString(detail?.descricao));
+    // Alguma cor já está no site (outro SKU no produto pai): é produto do site, não novo.
+    if (built.variants.some(v => siteSkus.has(skuKey(v.sku)))) return done({ on_site: true });
+
+    // Produto, cores e gravação final (3) são obrigatórios. O estoque de cada cor (2 chamadas:
+    // ler na Olist e gravar) entra se sobrar; o que faltar a conferência Olist → site põe
+    // logo depois que a loja ativar o produto.
+    if (!budget.has(3)) throw Object.assign(new Error("CALL_BUDGET_EXHAUSTED"), { budget: true });
+    const ctx = { pace, budget };
+    for (const variant of built.variants) {
+        variant.stock = 0;
+        if (!variant.olist_id || !budget.has(3 + 2 + 2)) continue;
+        const stock = await olistStockById(variant.olist_id, ctx);
+        variant.stock = stock && stock.available > 0 ? stock.available : 0;
+    }
+
+    spend(budget);
+    const createdRows = await supabaseRequest("products", { method: "POST", body: JSON.stringify(built.product) });
+    const product = Array.isArray(createdRows) ? createdRows[0] : createdRows;
+    if (!product?.id) throw new Error("Produto da Olist não criado.");
+    // A partir daqui o produto existe: não volta para a fila, mesmo se algo falhar.
+    const record = { olist_id: id, product_id: product.id, name: built.product.name, at: new Date().toISOString(), colors: built.variants.length, images: 0 };
+    state.imported.push(record);
+    done();
+
+    spend(budget);
+    const variantRows = await supabaseRequest("product_variants", {
+        method: "POST",
+        body: JSON.stringify(built.variants.map(v => ({ product_id: product.id, color: v.color, sku: v.sku, stock: 0, active: true, olist_product_id: v.olist_id })))
+    });
+    for (const row of Array.isArray(variantRows) ? variantRows : []) {
+        const stock = built.variants.find(v => skuKey(v.sku) === skuKey(row.sku))?.stock || 0;
+        if (stock > 0 && budget.has(2)) {
+            spend(budget);
+            await supabaseRequest("rpc/adjust_product_variant_stock", {
+                method: "POST",
+                body: JSON.stringify({ p_variant_id: row.id, p_delta: stock, p_movement_type: "restock", p_reason: "Estoque inicial da Olist (produto novo)", p_created_by: "olist" })
+            });
+        }
+    }
+    record.stock = built.variants.reduce((n, v) => n + (v.stock || 0), 0);
+
+    // Fotos: duas chamadas cada (baixar da Olist e enviar ao bucket) e uma para salvar.
+    const images = [];
+    for (const [index, url] of built.images.slice(0, OLIST_NEW_IMAGE_LIMIT).entries()) {
+        if (!budget.has(3)) break;
+        spend(budget, 2);
+        try {
+            const saved = await copyOlistImage(url, product.id, index);
+            if (saved) images.push(saved);
+        } catch (error) {
+            console.warn("Produto novo da Olist — foto não copiada:", error.message);
+        }
+    }
+    if (images.length) {
+        spend(budget);
+        await supabaseRequest("products?id=eq." + encodeURIComponent(product.id), {
+            method: "PATCH",
+            headers: { "Prefer": "return=minimal" },
+            body: JSON.stringify({ images, updated_at: new Date().toISOString() })
+        });
+    }
+    record.images = images.length;
+    record.photos_total = built.images.length;
+    console.log("🆕 Produto novo da Olist no site (oculto):", record);
+    return { imported: record };
+}
+
+// Uma execução: importa um produto da fila ou lê as próximas páginas da lista da Olist.
+async function runOlistNewProducts({ calls = 20, force = false } = {}) {
+    if (!OLIST_SYNC_ENABLED) return { skipped: "disabled", calls: 0 };
+    const budget = createCallBudget(calls);
+    if (!budget.has(10)) return { skipped: "budget", calls: 0 };
+    budget.use();
+    const state = await readOlistNewProductsState();
+    const lastScan = Date.parse(state.last_scan_at || "") || 0;
+    const due = force || state.queue.length || state.offset || !state.baseline_done || Date.now() - lastScan >= OLIST_NEW_SCAN_GAP_MS;
+    if (!due) return { calls: 1 };
+    // Trava: o cron e o botão do painel não importam o mesmo produto ao mesmo tempo.
+    if (state.lease_until > Date.now()) return { skipped: "running", calls: 1 };
+    state.lease_until = Date.now() + 90 * 1000;
+    budget.use();
+    await writeOlistNewProductsState(state);
+
+    let result = {};
+    budget.use(); // gravação final
+    try {
+        await ensureOlistAccess(budget);
+        budget.use(2);
+        const [variantRows, productRows] = await Promise.all([
+            supabaseRequest("product_variants?select=sku&sku=not.is.null", { method: "GET" }),
+            supabaseRequest("products?select=sku&sku=not.is.null", { method: "GET" })
+        ]);
+        const siteSkus = new Set([...(variantRows || []), ...(productRows || [])].map(r => skuKey(r.sku)).filter(Boolean));
+        const pace = createOlistPacer();
+
+        if (state.queue.length) {
+            const id = state.queue[0];
+            try {
+                result = await importOlistNewProduct(state, siteSkus, budget, pace);
+            } catch (error) {
+                // Erro que não é de limite: depois de 3 tentativas o produto sai da fila.
+                if (!(error?.budget || error?.status === 429 || /OLIST_AUTH/.test(String(error.message))) && state.queue[0] === id) {
+                    state.attempts[id] = (state.attempts[id] || 0) + 1;
+                    if (state.attempts[id] >= 3) {
+                        state.queue.shift();
+                        state.known.push(id);
+                        state.skipped.push({ olist_id: id, name: "", reason: "erro", at: new Date().toISOString() });
+                        delete state.attempts[id];
+                    }
+                }
+                throw error;
+            }
+        } else {
+            if (!state.offset) state.scan_started_at = new Date().toISOString();
+            for (let page = 0; page < OLIST_NEW_SCAN_PAGES && budget.has(2); page++) {
+                await pace();
+                spend(budget);
+                const data = await olistRequest("/produtos?limit=100&offset=" + state.offset);
+                const items = olistItemsFromResponse(data);
+                const { toQueue, toKnow } = olistNewProducts.classifyListPage(items, { state, siteSkus });
+                state.queue.push(...toQueue);
+                state.known.push(...toKnow);
+                state.offset += items.length;
+                const total = Number(data?.paginacao?.total || 0);
+                if (items.length < 100 || (total && state.offset >= total)) {
+                    state.baseline_done = true;
+                    state.offset = 0;
+                    state.scan_started_at = null;
+                    state.last_scan_at = new Date().toISOString();
+                    break;
+                }
+            }
+            result = { scanned: true, queued: state.queue.length };
+        }
+    } catch (error) {
+        // Limite de chamadas ou da Olist: continua na próxima execução.
+        if (!(error?.budget || error?.status === 429)) console.error("Produto novo da Olist:", error.message);
+        result = { error: error.message };
+    }
+    state.lease_until = 0;
+    await writeOlistNewProductsState(state).catch(error => console.error("Produto novo da Olist — estado não salvo:", error.message));
+    return { ...result, calls: calls - budget.left };
+}
+
+// Para o painel: produtos importados da Olist que ainda estão ocultos.
+async function olistNewProductsPending() {
+    const state = await readOlistNewProductsState();
+    const ids = state.imported.map(x => x.product_id).filter(id => /^[0-9a-f-]{36}$/i.test(String(id)));
+    if (!ids.length) return { pending: [], queue: state.queue.length, scanning: !state.baseline_done };
+    const rows = await supabaseRequest("products?id=in.(" + ids.map(encodeURIComponent).join(",") + ")&active=eq.false&select=id,name", { method: "GET" });
+    const hidden = new Set((Array.isArray(rows) ? rows : []).map(r => String(r.id)));
+    const pending = state.imported.filter(x => hidden.has(String(x.product_id))).reverse();
+    return { pending, queue: state.queue.length, scanning: !state.baseline_done };
+}
+
 function olistStockStatusPayload(state) {
     const summary = cycle => cycle ? {
         id: cycle.id, started_at: cycle.started_at, finished_at: cycle.finished_at || null, trigger: cycle.trigger,
@@ -4128,11 +4370,29 @@ async function olistConferenceRows(state) {
     });
 }
 
+// Botão do painel: lê a Olist agora (ou importa o próximo produto da fila). O painel chama
+// de novo enquanto houver fila ou leitura em andamento.
+app.post("/api/admin/olist/new-products", requireAdmin, async (req, res) => {
+    try {
+        const result = await runOlistNewProducts({ calls: WORKER_CALL_LIMIT - 6, force: true });
+        const status = await olistNewProductsPending();
+        const state = await readOlistNewProductsState();
+        return res.json({ success: true, result, ...status, done: !state.queue.length && !state.offset && state.baseline_done && result.skipped !== "running" });
+    } catch (error) {
+        console.error("Produto novo da Olist — painel:", error);
+        return res.status(500).json({ success: false, message: "Não foi possível buscar produtos novos na Olist agora." });
+    }
+});
+
 app.get("/api/admin/olist/stock-sync", requireAdmin, async (req, res) => {
     try {
         const state = await readOlistStockState();
         const conference = req.query.conference === "1" ? await olistConferenceRows(state) : undefined;
-        return res.json({ success: true, enabled: OLIST_SYNC_ENABLED, ...olistStockStatusPayload(state), conference });
+        const newProducts = await olistNewProductsPending().catch(error => {
+            console.error("Produto novo da Olist — painel:", error.message);
+            return null;
+        });
+        return res.json({ success: true, enabled: OLIST_SYNC_ENABLED, ...olistStockStatusPayload(state), conference, new_products: newProducts });
     } catch (error) {
         console.error("Olist → site — status:", error);
         return res.status(500).json({ success: false, message: "Não foi possível ler a última sincronização." });
@@ -9178,6 +9438,11 @@ async function runScheduledTask(cron) {
         // ou ainda há o que ler). Sobram pelo menos 16 chamadas para o lote de estoque.
         if (new Date().getUTCMinutes() % 5 === 4) {
             used += (await syncOlistSales({ calls: Math.min(18, WORKER_CALL_LIMIT - 4 - used - 16), due: true }).catch(() => ({ calls: 18 })))?.calls || 0;
+        }
+        // A cada 5 minutos: produto novo cadastrado na Olist entra no site, oculto até a loja
+        // ativar no painel. Sobram pelo menos 16 chamadas para o lote de estoque.
+        if (new Date().getUTCMinutes() % 5 === 0) {
+            used += (await runOlistNewProducts({ calls: Math.min(24, WORKER_CALL_LIMIT - 4 - used - 16) }).catch(() => ({ calls: 24 })))?.calls || 0;
         }
         return syncOlistStockBatch({ calls: WORKER_CALL_LIMIT - 4 - used })
             .catch(error => console.error("Estoque Olist:", error.message));
