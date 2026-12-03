@@ -3841,9 +3841,13 @@ async function syncProductWithOlist(product, ctx) {
         if (!detail) continue;
         const variations = Array.isArray(detail.variacoes) ? detail.variacoes : [];
         const own = olistPricesOf(detail);
+        // Para o painel e para conferir divergências: o preço do produto pai e o de cada cor.
+        report.parent = { price: own.price, promo: own.promo, changed: safeString(detail.dataAlteracao) || null };
+        report.colors = [];
         checked.filter(v => sourceOf.get(v.id) === id).forEach(variant => {
             const variation = variations.find(x => skuKey(x?.sku) === skuKey(variant.sku));
             const prices = variation ? olistPricesOf(variation) : { price: null, promo: null };
+            report.colors.push({ sku: safeString(variant.sku), price: prices.price, promo: prices.promo });
             priceList.push(prices.price ? prices : own);
         });
     }
