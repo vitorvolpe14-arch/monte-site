@@ -3488,6 +3488,10 @@ const OLIST_STOCK_PAUSE_MS = 900;
 const OLIST_STOCK_STATUS_KEY = "olist_stock_sync";
 const OLIST_SYNC_SETTINGS_KEY = "olist_sync_settings";
 const OLIST_SYNC_DEFAULT_SETTINGS = { prices: true, colors: true };
+// Produtos do site que seguem o preço do PRODUTO PAI da Olist, mesmo que as cores lá tenham
+// outro preço ({ product_ids: [...] }). Sem a lista, vale o preço de cada cor (o normal).
+// A loja pediu em 03/12/2026: Bag Alemanha, Croácia, Saint-Tropez e Atenas (pai R$ 399).
+const OLIST_PARENT_PRICE_KEY = "olist_parent_price_products";
 // Produtos lidos do Supabase por lote (o lote para antes se acabarem as chamadas).
 const OLIST_SYNC_PRODUCT_PAGE = 12;
 const OLIST_STOCK_BATCH_MS = 40 * 1000;
@@ -3597,17 +3601,19 @@ function normalizeOlistStockState(value = {}) {
 
 async function readOlistStockState() {
     const rows = await supabaseRequest(
-        "kv_store_48db9b7e?key=in.(" + OLIST_STOCK_STATUS_KEY + "," + OLIST_SYNC_SETTINGS_KEY + ")&select=key,value",
+        "kv_store_48db9b7e?key=in.(" + OLIST_STOCK_STATUS_KEY + "," + OLIST_SYNC_SETTINGS_KEY + "," + OLIST_PARENT_PRICE_KEY + ")&select=key,value",
         { method: "GET" }
     );
     const byKey = new Map((Array.isArray(rows) ? rows : []).map(row => [row.key, row.value]));
     const state = normalizeOlistStockState(byKey.get(OLIST_STOCK_STATUS_KEY) || {});
     state.settings = { ...OLIST_SYNC_DEFAULT_SETTINGS, ...(byKey.get(OLIST_SYNC_SETTINGS_KEY) || {}) };
+    const parentPrice = byKey.get(OLIST_PARENT_PRICE_KEY)?.product_ids;
+    state.parentPrice = new Set(Array.isArray(parentPrice) ? parentPrice.map(String) : []);
     return state;
 }
 
 async function writeOlistStockState(state) {
-    const { settings, ...value } = state;
+    const { settings, parentPrice, ...value } = state;
     await supabaseRequest("kv_store_48db9b7e?on_conflict=key", {
         method: "POST",
         headers: { "Prefer": "resolution=merge-duplicates,return=minimal" },
@@ -3848,7 +3854,8 @@ async function syncProductWithOlist(product, ctx) {
             const variation = variations.find(x => skuKey(x?.sku) === skuKey(variant.sku));
             const prices = variation ? olistPricesOf(variation) : { price: null, promo: null };
             report.colors.push({ sku: safeString(variant.sku), price: prices.price, promo: prices.promo });
-            priceList.push(prices.price ? prices : own);
+            const useParent = own.price && state.parentPrice?.has(String(product.id));
+            priceList.push(useParent || !prices.price ? own : prices);
         });
     }
     const known = priceList.filter(p => p.price);
