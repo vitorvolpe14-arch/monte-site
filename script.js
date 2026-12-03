@@ -1816,7 +1816,7 @@ function shippingPriceLabel(option) {
 
 // Cada peça continua custando pelo menos R$ 1,00 (mesma regra do servidor).
 const COUPON_MIN_UNIT_CENTS = 100;
-const COUPON_ONLY_SALE_MESSAGE = "Este cupom não vale para peças da SALE.";
+const COUPON_ONLY_SALE_MESSAGE = "Cupom não elegível para peças da SALE.";
 
 // Peça da SALE: com preço de SALE (o servidor usa a mesma regra).
 const isSaleItem = item => !!item?.sale && item?.oldPrice != null;
@@ -1933,7 +1933,7 @@ function couponLabel(coupon) {
     const label = coupon?.discount_type === "percent"
         ? value.toLocaleString("pt-BR", { maximumFractionDigits: 2 }) + "% OFF nas peças"
         : formatPrice(value) + " OFF nas peças";
-    return coupon?.exclude_sale ? label + " fora da SALE" : label;
+    return coupon?.exclude_sale ? label + " · não elegível para peças da SALE" : label;
 }
 
 function renderCouponStatus(couponDiscount = checkoutTotals().couponDiscount, message = "", isError = false) {
@@ -1956,7 +1956,7 @@ function renderCouponStatus(couponDiscount = checkoutTotals().couponDiscount, me
         setHTML(status, `<strong>${escapeHTML(appliedCoupon.code)}</strong>: ${escapeHTML(COUPON_ONLY_SALE_MESSAGE)} Remova o cupom ou adicione uma peça fora da SALE.`);
     } else if (appliedCoupon) {
         const saleNote = appliedCoupon.exclude_sale && cart.some(isSaleItem)
-            ? `<br><small>Não vale para peças da SALE: o desconto é só nas outras peças.</small>`
+            ? `<br><small>O desconto é só nas peças fora da SALE.</small>`
             : "";
         setHTML(status, `<strong>${escapeHTML(appliedCoupon.code)}</strong> aplicado: ${escapeHTML(couponLabel(appliedCoupon))}` +
             (couponDiscount > 0 ? ` · <strong>-${formatPrice(couponDiscount)}</strong>` : "") + saleNote);

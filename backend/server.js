@@ -5350,7 +5350,7 @@ function couponMessage(reason) {
 }
 
 // Cupom que não vale na SALE e sacola só com peças da SALE (backend/coupon-discount.js).
-const COUPON_ONLY_SALE_MESSAGE = "Este cupom não vale para peças da SALE.";
+const COUPON_ONLY_SALE_MESSAGE = "Cupom não elegível para peças da SALE.";
 
 // Cupom do jeito que a sacola recebe (sem o id interno).
 function publicCoupon(coupon) {
