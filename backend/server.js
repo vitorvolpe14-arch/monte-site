@@ -9,6 +9,7 @@ const { PROMOTION_GIFTS_CEILING, promotionGiftCount } = require("./gift-promotio
 const { OLIST_SALE_SITUATIONS, olistSaleSummary, olistSaleDetail, olistSalesListNow } = require("./olist-sales.js");
 const { olistWaitingSales } = require("./olist-stock-waiting.js");
 const olistNewProducts = require("./olist-new-products.js");
+const { couponAppliesTo, couponDiscountCents, splitCouponDiscount } = require("./coupon-discount.js");
 const { VariantsError, saveProductVariants } = require("./product-variants.js");
 const { infinitePayNet, currentInfinitePayFees, olistStoreNet, cardBillingByMonth, currentMachineFees } = require("./infinitepay-fees.js");
 const { sanitizeReportRow, reportRowKey, reportUntil, sanitizeSummary, mergeCoverage, reportTotals, sanitizeStatementRow, sanitizeStatementSummary, statementMatches, mergeStatement } = require("./infinitepay-report-import.js");
@@ -5327,8 +5328,6 @@ function safeString(value) {
    incide depois do desconto do Pix.
 ===================================================== */
 
-// Cada peça continua custando pelo menos R$ 1,00 no checkout da InfinitePay.
-const COUPON_MIN_UNIT_CENTS = 100;
 const COUPON_MAX_FIXED_VALUE = 100000;
 const COUPON_REASON_MESSAGES = {
     invalid: "Cupom inválido.",
@@ -5350,40 +5349,17 @@ function couponMessage(reason) {
     return COUPON_REASON_MESSAGES[reason] || COUPON_REASON_MESSAGES.invalid;
 }
 
-// Desconto do cupom, em centavos, sobre o valor das peças (já com o Pix, se for o caso).
-function couponDiscountCents(coupon, productCents, units) {
-    const value = Number(coupon?.discount_value);
-    if (!Number.isFinite(value) || value <= 0) return 0;
-    const raw = coupon.discount_type === "percent"
-        ? Math.round(productCents * Math.min(value, 100) / 100)
-        : Math.round(value * 100);
-    return Math.max(0, Math.min(raw, productCents - units * COUPON_MIN_UNIT_CENTS));
-}
+// Cupom que não vale na SALE e sacola só com peças da SALE (backend/coupon-discount.js).
+const COUPON_ONLY_SALE_MESSAGE = "Este cupom não vale para peças da SALE.";
 
-// Divide o desconto entre as linhas da sacola (proporcional ao valor de cada uma), em
-// centavos inteiros. A InfinitePay cobra quantidade × preço unitário: quando o desconto
-// de uma linha não divide igual entre as unidades, ela vira duas (parte com 1 centavo a
-// menos) e a soma fecha exatamente o total do pedido.
-// lines: [{ quantity, unitCents }] → para cada linha, [{ quantity, unit_cents }].
-function splitCouponDiscount(lines, discountCents) {
-    const totals = lines.map(line => line.unitCents * line.quantity);
-    const capacity = lines.map(line => Math.max(0, line.quantity * (line.unitCents - COUPON_MIN_UNIT_CENTS)));
-    const sum = totals.reduce((a, b) => a + b, 0);
-    const shares = lines.map((line, i) => sum > 0 ? Math.min(capacity[i], Math.floor(discountCents * totals[i] / sum)) : 0);
-    let left = discountCents - shares.reduce((a, b) => a + b, 0);
-    for (let i = 0; left > 0 && i < lines.length; i++) {
-        const extra = Math.min(left, capacity[i] - shares[i]);
-        shares[i] += extra;
-        left -= extra;
-    }
-    return lines.map((line, i) => {
-        const each = Math.floor(shares[i] / line.quantity);
-        const rest = shares[i] % line.quantity;
-        return [
-            { quantity: rest, unit_cents: line.unitCents - each - 1 },
-            { quantity: line.quantity - rest, unit_cents: line.unitCents - each }
-        ].filter(part => part.quantity > 0);
-    });
+// Cupom do jeito que a sacola recebe (sem o id interno).
+function publicCoupon(coupon) {
+    return {
+        code: coupon.code,
+        discount_type: coupon.discount_type,
+        discount_value: Number(coupon.discount_value),
+        exclude_sale: coupon.exclude_sale === true
+    };
 }
 
 async function checkCoupon(code, cpf, email) {
@@ -5443,14 +5419,7 @@ app.post("/api/cupom", couponRateLimit, async (req, res) => {
             if (failures) await recordCouponFailure(failures).catch(() => {});
             return res.status(400).json({ success: false, message: couponMessage(result?.reason) });
         }
-        return res.json({
-            success: true,
-            coupon: {
-                code: result.coupon.code,
-                discount_type: result.coupon.discount_type,
-                discount_value: Number(result.coupon.discount_value)
-            }
-        });
+        return res.json({ success: true, coupon: publicCoupon(result.coupon) });
     } catch (error) {
         console.error("Cupom:", error);
         return res.status(500).json({ success: false, message: "Não foi possível conferir o cupom agora." });
@@ -5496,6 +5465,7 @@ function sanitizeCouponPayload(body, { partial = false } = {}) {
     }
     if (!partial || has("active")) coupon.active = b.active === undefined ? true : b.active === true;
     if (!partial || has("note")) coupon.note = safeString(b.note).slice(0, 200) || null;
+    if (!partial || has("exclude_sale")) coupon.exclude_sale = b.exclude_sale === true;
     return { coupon };
 }
 
@@ -7191,6 +7161,8 @@ app.post(
                 }
                 item.price = Number(serverPrice.toFixed(2));
                 item.presale = product.is_presale === true;
+                // Peça da SALE: o cupom marcado "não vale na SALE" não desconta nela.
+                item.sale = product.is_sale === true && product.sale_price != null;
                 item.name = product.name || item.name;
                 item.description = product.name || item.description;
             }
@@ -7435,6 +7407,9 @@ app.post(
                     });
                 }
                 coupon = couponResult.coupon;
+                if (!couponAppliesTo(coupon, productItems.map(item => ({ quantity: Number(item.quantity), sale: item.sale })))) {
+                    return res.status(400).json({ success: false, coupon_invalid: true, message: COUPON_ONLY_SALE_MESSAGE });
+                }
             }
 
             // A peça pode ter sido vendida na Olist depois da última sincronização.
@@ -7586,13 +7561,14 @@ app.post(
             const priceFor = (method, pixExtraCents = 0) => {
                 const lines = productItems.map(item => ({
                     quantity: Number(item.quantity),
+                    sale: item.sale === true,
                     unitCents: method === "pix"
                         ? pixDiscountedUnitCents(item.price, pixPercent)
                         : Math.round(Number(item.price) * 100)
                 }));
-                const couponCents = coupon ? couponDiscountCents(coupon, lines.reduce((sum, line) => sum + line.unitCents * line.quantity, 0), units) : 0;
+                const couponCents = coupon ? couponDiscountCents(coupon, lines) : 0;
                 const split = coupon || pixExtraCents > 0
-                    ? splitCouponDiscount(lines, couponCents + pixExtraCents)
+                    ? splitCouponDiscount(lines, couponCents, coupon, pixExtraCents)
                     : lines.map(line => [{ quantity: line.quantity, unit_cents: line.unitCents }]);
                 return {
                     couponCents,
