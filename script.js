@@ -1816,7 +1816,7 @@ function shippingPriceLabel(option) {
 
 // Cada peça continua custando pelo menos R$ 1,00 (mesma regra do servidor).
 const COUPON_MIN_UNIT_CENTS = 100;
-const COUPON_ONLY_SALE_MESSAGE = "Cupom não elegível para peças da SALE.";
+const COUPON_ONLY_SALE_MESSAGE = "Produtos da SALE não são elegíveis para usar o cupom.";
 
 // Peça da SALE: com preço de SALE (o servidor usa a mesma regra).
 const isSaleItem = item => !!item?.sale && item?.oldPrice != null;
