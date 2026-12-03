@@ -1816,6 +1816,14 @@ function shippingPriceLabel(option) {
 
 // Cada peça continua custando pelo menos R$ 1,00 (mesma regra do servidor).
 const COUPON_MIN_UNIT_CENTS = 100;
+const COUPON_ONLY_SALE_MESSAGE = "Este cupom não vale para peças da SALE.";
+
+// Peça da SALE: com preço de SALE (o servidor usa a mesma regra).
+const isSaleItem = item => !!item?.sale && item?.oldPrice != null;
+// Peça que recebe o desconto do cupom.
+const couponEligibleItem = (coupon, item) => !(coupon?.exclude_sale && isSaleItem(item));
+// O cupom desconta em alguma peça da sacola.
+const couponFitsCart = coupon => cart.some(item => Number(item.quantity || 0) > 0 && couponEligibleItem(coupon, item));
 
 // Totais do checkout. Mesmo cálculo do servidor: desconto do Pix por unidade, arredondado em
 // centavos; o cupom vale nas peças (depois do Pix) e o frete fica integral. No Pix, o total é o
@@ -1829,23 +1837,31 @@ function checkoutTotals(subtotal = getCartSubtotal(), method) {
         "pix";
     const unitCents = item => Math.round(Number(item.price || 0) * 100);
     const fullCents = cart.reduce((sum, item) => sum + unitCents(item) * Number(item.quantity || 0), 0);
-    const units = cart.reduce((sum, item) => sum + Number(item.quantity || 0), 0);
-    const couponFor = productCents => {
-        if (!appliedCoupon || productCents <= 0) return 0;
+    // Cupom "não vale na SALE": o desconto sai só das peças fora da SALE (mesma conta do
+    // servidor, backend/coupon-discount.js).
+    const couponFor = withPix => {
+        if (!appliedCoupon) return 0;
+        const eligible = cart.filter(item => couponEligibleItem(appliedCoupon, item));
+        const baseCents = eligible.reduce((sum, item) => {
+            const cents = unitCents(item);
+            return sum + (withPix ? cents - pixUnitDiscountCents(cents) : cents) * Number(item.quantity || 0);
+        }, 0);
+        const units = eligible.reduce((sum, item) => sum + Number(item.quantity || 0), 0);
+        if (baseCents <= 0) return 0;
         const value = Number(appliedCoupon.discount_value) || 0;
         const raw = appliedCoupon.discount_type === "percent"
-            ? Math.round(productCents * Math.min(value, 100) / 100)
+            ? Math.round(baseCents * Math.min(value, 100) / 100)
             : Math.round(value * 100);
-        return Math.max(0, Math.min(raw, productCents - units * COUPON_MIN_UNIT_CENTS));
+        return Math.max(0, Math.min(raw, baseCents - units * COUPON_MIN_UNIT_CENTS));
     };
     let pixDiscountCents = paymentMethod === "pix"
         ? cart.reduce((sum, item) => sum + pixUnitDiscountCents(unitCents(item)) * Number(item.quantity || 0), 0)
         : 0;
     const productCents = fullCents - pixDiscountCents;
-    const couponCents = couponFor(productCents);
+    const couponCents = couponFor(pixDiscountCents > 0);
     if (pixDiscountCents > 0) {
         const shippingCents = Math.round(Number(shipping || 0) * 100);
-        const linkCents = fullCents - couponFor(fullCents) + shippingCents;
+        const linkCents = fullCents - couponFor(false) + shippingCents;
         const pixCents = productCents - couponCents + shippingCents;
         pixDiscountCents += pixCents - infinitePayPixTotalCents(linkCents, pixCents);
     }
@@ -1914,9 +1930,10 @@ function updatePaymentSummary(subtotal = getCartSubtotal()) {
 
 function couponLabel(coupon) {
     const value = Number(coupon?.discount_value || 0);
-    return coupon?.discount_type === "percent"
+    const label = coupon?.discount_type === "percent"
         ? value.toLocaleString("pt-BR", { maximumFractionDigits: 2 }) + "% OFF nas peças"
         : formatPrice(value) + " OFF nas peças";
+    return coupon?.exclude_sale ? label + " fora da SALE" : label;
 }
 
 function renderCouponStatus(couponDiscount = checkoutTotals().couponDiscount, message = "", isError = false) {
@@ -1932,9 +1949,17 @@ function renderCouponStatus(couponDiscount = checkoutTotals().couponDiscount, me
     status.classList.toggle("is-error", isError);
     if (message) {
         status.textContent = message;
+    } else if (appliedCoupon && !couponFitsCart(appliedCoupon)) {
+        // A sacola ficou só com peças da SALE: o cupom não desconta nada e o checkout recusa.
+        status.classList.add("is-error");
+        input.closest(".field")?.classList.add("is-invalid");
+        setHTML(status, `<strong>${escapeHTML(appliedCoupon.code)}</strong>: ${escapeHTML(COUPON_ONLY_SALE_MESSAGE)} Remova o cupom ou adicione uma peça fora da SALE.`);
     } else if (appliedCoupon) {
+        const saleNote = appliedCoupon.exclude_sale && cart.some(isSaleItem)
+            ? `<br><small>Não vale para peças da SALE: o desconto é só nas outras peças.</small>`
+            : "";
         setHTML(status, `<strong>${escapeHTML(appliedCoupon.code)}</strong> aplicado: ${escapeHTML(couponLabel(appliedCoupon))}` +
-            (couponDiscount > 0 ? ` · <strong>-${formatPrice(couponDiscount)}</strong>` : ""));
+            (couponDiscount > 0 ? ` · <strong>-${formatPrice(couponDiscount)}</strong>` : "") + saleNote);
     } else {
         status.textContent = "";
     }
@@ -1969,6 +1994,12 @@ async function applyCoupon() {
             appliedCoupon = null;
             updatePaymentSummary();
             renderCouponStatus(0, data?.message || "Não foi possível conferir o cupom.", true);
+            return false;
+        }
+        if (!couponFitsCart(data.coupon)) {
+            appliedCoupon = null;
+            updatePaymentSummary();
+            renderCouponStatus(0, COUPON_ONLY_SALE_MESSAGE, true);
             return false;
         }
         appliedCoupon = data.coupon;
@@ -2668,6 +2699,12 @@ async function checkout() {
     const typedCoupon=String(document.getElementById("couponCode")?.value||"").trim();
     if(typedCoupon&&!appliedCoupon){
         if(!(await applyCoupon())){document.getElementById("couponBox")?.scrollIntoView({behavior:"smooth",block:"center"});return;}
+    }
+    // Cupom que não vale na SALE com a sacola só de peças da SALE: a cliente remove o cupom antes.
+    if(appliedCoupon&&!couponFitsCart(appliedCoupon)){
+        renderCouponStatus();
+        document.getElementById("couponBox")?.scrollIntoView({behavior:"smooth",block:"center"});
+        return;
     }
 
     const checkoutButton=document.querySelector(".checkout-button");
