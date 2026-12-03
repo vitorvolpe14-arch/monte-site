@@ -49,6 +49,8 @@ async function init(){
   const refreshStock=$("refreshStock"); if(refreshStock) refreshStock.onclick=loadStockMovements;
   const compareSkuButton=$("compareSkuButton"); if(compareSkuButton) compareSkuButton.onclick=compareSkus;
   const stockSyncButton=$("stockSyncButton"); if(stockSyncButton) stockSyncButton.onclick=runStockSync;
+  const olistNewButton=$("olistNewButton"); if(olistNewButton) olistNewButton.onclick=runOlistNewProducts;
+  const olistNewStatus=$("olistNewStatus"); if(olistNewStatus) olistNewStatus.addEventListener("click",e=>{const b=e.target.closest("[data-olist-new-open]");if(b)openProduct(b.dataset.olistNewOpen)});
   ["olistSyncPrices","olistSyncColors"].forEach(id=>{const el=$(id); if(el) el.onchange=saveOlistSyncSettings;});
   const refreshAnalytics=$("refreshAnalytics"); if(refreshAnalytics) refreshAnalytics.onclick=loadAnalytics;
   const analyticsDays=$("analyticsDays"); if(analyticsDays) analyticsDays.onchange=loadAnalytics;
@@ -425,9 +427,34 @@ function renderOlistConference(){
   setHTML(box, `<h3 class="olist-conference-title">Conferência site × Olist</h3>${head}${visible.length?`<div class="table-wrap"><table class="table sku-table olist-table"><thead><tr><th>PRODUTO</th><th>COR</th><th>SKU</th><th>SITE</th><th>OLIST</th><th>SITUAÇÃO</th></tr></thead><tbody>${rows}</tbody></table></div>`:'<p class="sku-empty">Tudo igual entre o site e a Olist na última conferência.</p>'}`);
   $("olistShowAll").onchange=e=>{olistShowAll=e.target.checked;renderOlistConference()};
 }
+/* Produtos novos da Olist: entram ocultos; a loja confere e ativa */
+function renderOlistNew(n){
+  const box=$("olistNewStatus");if(!box)return;
+  if(!n){setHTML(box,"");return}
+  const pending=Array.isArray(n.pending)?n.pending:[];
+  const fila=n.queue?`<p class="stock-sync-line">${n.queue} ${n.queue===1?"produto novo achado na Olist, entrando":"produtos novos achados na Olist, entrando"} no site nos próximos minutos.</p>`:"";
+  const lendo=n.scanning?'<p class="stock-sync-line">Lendo a lista de produtos da Olist pela primeira vez…</p>':"";
+  const list=pending.length?`<p class="stock-sync-line"><strong>${pending.length===1?"1 produto novo da Olist esperando você ativar":pending.length+" produtos novos da Olist esperando você ativar"}:</strong></p><ul class="stock-sync-list">${pending.map(x=>{const p=products.find(y=>String(y.id)===String(x.product_id));const fotos=x.images?`${x.images} foto${x.images>1?"s":""}`:"sem fotos (adicione no produto)";return`<li>${esc(p?p.name:x.name)} — ${x.colors} ${x.colors===1?"cor":"cores"} · ${fotos} · entrou ${esc(date(x.at))} <button type="button" class="secondary" data-olist-new-open="${esc(x.product_id)}">CONFERIR E ATIVAR</button></li>`}).join("")}</ul>`:(fila||lendo?"":'<p class="field-help">Nenhum produto novo da Olist esperando. Quando você cadastrar um na Olist, ele aparece aqui em alguns minutos.</p>');
+  setHTML(box,lendo+fila+list);
+}
+async function runOlistNewProducts(){
+  const btn=$("olistNewButton"),box=$("olistNewStatus");
+  btn.disabled=true;btn.textContent="BUSCANDO NA OLIST...";
+  try{
+    let d=null,rounds=0;
+    do{
+      d=await api("/api/admin/olist/new-products",{method:"POST",body:"{}"});
+      renderOlistNew(d);
+      if(!d.done)await sleep(d.result&&d.result.skipped==="running"?5000:1500);
+    }while(!d.done&&rounds++<40);
+    await loadProducts();renderOlistNew(d);
+  }
+  catch(e){setHTML(box,'<p class="error">'+esc(e.message)+'</p>')}
+  finally{btn.disabled=false;btn.textContent="BUSCAR NA OLIST AGORA"}
+}
 async function loadStockSyncStatus(){
   const box=$("stockSyncStatus");if(!box)return;
-  try{const d=await api("/api/admin/olist/stock-sync?conference=1");renderStockSync(d);if(Array.isArray(d.conference)){olistConference=d.conference;renderOlistConference()}}
+  try{const d=await api("/api/admin/olist/stock-sync?conference=1");renderStockSync(d);renderOlistNew(d.new_products);if(Array.isArray(d.conference)){olistConference=d.conference;renderOlistConference()}}
   catch(e){setHTML(box, '<p class="error">'+esc(e.message)+'</p>')}
 }
 async function saveOlistSyncSettings(){
