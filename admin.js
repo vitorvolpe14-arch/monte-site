@@ -1085,7 +1085,10 @@ function monthLabel(ym){const [y,m]=String(ym).split("-").map(Number);return y&&
 function netTotals(range){
   const inRange=t=>t>=range.start&&t<=range.end,cents=v=>Math.round(Number(v||0)*100),sum=(list,f)=>list.reduce((n,x)=>n+cents(f(x)),0);
   const rows=dashRows().filter(s=>inRange(s.time)),pay=rows.filter(s=>s.pay);
-  const txs=ipTxIn(range.start,range.end,dashSource),calc=pay.filter(s=>!ipCovered(s.time,s.source==="site")),bal=balancePayments(range.start,range.end);
+  // Venda já ligada a uma cobrança do relatório entra pela cobrança (txs), nunca também pelo calculado:
+  // a venda da Olist do último dia do relatório fica fora da cobertura (só tem o dia), mas pode já estar nele.
+  const M=ipReport.coverage.length&&window.InfinitePayReport?ipMatches():null,charged=s=>M&&M.saleTxs.has(saleKey(s));
+  const txs=ipTxIn(range.start,range.end,dashSource),calc=pay.filter(s=>!charged(s)&&!ipCovered(s.time,s.source==="site")),bal=balancePayments(range.start,range.end);
   return{rows,pay,txs,calc,bal,sold:sumTotal(rows),sale:sumPay(pay,"sale"),interest:sumPay(pay,"interest"),
     charged:(sum(txs,t=>t.valor)+sum(calc,s=>s.pay.paid))/100,fee:(sum(txs,t=>t.taxa)+sum(calc,s=>s.pay.fee))/100,net:(sum(txs,t=>t.liquido)+sum(calc,s=>s.pay.net)-cents(bal.paid))/100};
 }
