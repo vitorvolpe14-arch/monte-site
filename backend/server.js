@@ -8,6 +8,7 @@ const { pixLinkDiscountPercent, infinitePayPixQuote, isExpectedPixAmount, paidPr
 const { PROMOTION_GIFTS_CEILING, promotionGiftCount } = require("./gift-promotion.js");
 const { OLIST_SALE_SITUATIONS, olistSaleSummary, olistSaleDetail, olistSalesListNow } = require("./olist-sales.js");
 const { olistWaitingSales } = require("./olist-stock-waiting.js");
+const { olistPriceSourceChange } = require("./olist-price-source.js");
 const olistNewProducts = require("./olist-new-products.js");
 const { couponAppliesTo, couponDiscountCents, splitCouponDiscount } = require("./coupon-discount.js");
 const { VariantsError, saveProductVariants } = require("./product-variants.js");
@@ -3489,8 +3490,11 @@ const OLIST_STOCK_STATUS_KEY = "olist_stock_sync";
 const OLIST_SYNC_SETTINGS_KEY = "olist_sync_settings";
 const OLIST_SYNC_DEFAULT_SETTINGS = { prices: true, colors: true };
 // Produtos do site que seguem o preço do PRODUTO PAI da Olist, mesmo que as cores lá tenham
-// outro preço ({ product_ids: [...] }). Sem a lista, vale o preço de cada cor (o normal).
-// A loja pediu em 03/12/2026: Bag Alemanha, Croácia, Saint-Tropez e Atenas (pai R$ 399).
+// outro preço ({ product_ids: [...], names: [...] }). Fora da lista, vale o preço de cada cor.
+// A sincronização mexe na lista sozinha: quando a loja muda na Olist o preço do pai e as cores
+// ficam com o antigo, o produto entra; quando muda o de uma cor e o pai não, sai
+// (olist-price-source.js). Começou à mão em 03/12/2026 (Alemanha, Croácia, Saint-Tropez,
+// Atenas) e 09/12/2026 (Escócia, Genebra).
 const OLIST_PARENT_PRICE_KEY = "olist_parent_price_products";
 // Produtos lidos do Supabase por lote (o lote para antes se acabarem as chamadas).
 const OLIST_SYNC_PRODUCT_PAGE = 12;
@@ -3607,13 +3611,35 @@ async function readOlistStockState() {
     const byKey = new Map((Array.isArray(rows) ? rows : []).map(row => [row.key, row.value]));
     const state = normalizeOlistStockState(byKey.get(OLIST_STOCK_STATUS_KEY) || {});
     state.settings = { ...OLIST_SYNC_DEFAULT_SETTINGS, ...(byKey.get(OLIST_SYNC_SETTINGS_KEY) || {}) };
-    const parentPrice = byKey.get(OLIST_PARENT_PRICE_KEY)?.product_ids;
-    state.parentPrice = new Set(Array.isArray(parentPrice) ? parentPrice.map(String) : []);
+    const parentPrice = byKey.get(OLIST_PARENT_PRICE_KEY) || {};
+    state.parentPrice = new Set(Array.isArray(parentPrice.product_ids) ? parentPrice.product_ids.map(String) : []);
+    state.parentPriceNames = new Set(Array.isArray(parentPrice.names) ? parentPrice.names.map(String) : []);
     return state;
 }
 
+// O produto passa a seguir o preço do produto pai da Olist (follow=true) ou o das cores (false).
+async function setOlistParentPrice(product, follow, ctx) {
+    const { state } = ctx;
+    const id = String(product.id);
+    const name = safeString(product.name);
+    if (state.parentPrice.has(id) === follow) return;
+    if (follow) { state.parentPrice.add(id); if (name) state.parentPriceNames.add(name); }
+    else { state.parentPrice.delete(id); state.parentPriceNames.delete(name); }
+    spend(ctx.budget);
+    await supabaseRequest("kv_store_48db9b7e?on_conflict=key", {
+        method: "POST",
+        headers: { "Prefer": "resolution=merge-duplicates,return=minimal" },
+        body: JSON.stringify({ key: OLIST_PARENT_PRICE_KEY, value: {
+            product_ids: [...state.parentPrice].sort(),
+            names: [...state.parentPriceNames].sort((a, b) => a.localeCompare(b, "pt-BR")),
+            updated_at: new Date().toISOString()
+        } })
+    });
+    console.log("💲 " + name + ": passa a seguir o preço " + (follow ? "do produto pai" : "das cores") + " da Olist.");
+}
+
 async function writeOlistStockState(state) {
-    const { settings, parentPrice, ...value } = state;
+    const { settings, parentPrice, parentPriceNames, ...value } = state;
     await supabaseRequest("kv_store_48db9b7e?on_conflict=key", {
         method: "POST",
         headers: { "Prefer": "resolution=merge-duplicates,return=minimal" },
@@ -3840,24 +3866,28 @@ async function syncProductWithOlist(product, ctx) {
         if (!sources.get(id)) checked.filter(v => sourceOf.get(v.id) === id).forEach(v => delete state.links[v.id]);
     }
 
-    // 3. Preço e promoção: a variação tem preço próprio; se não tiver, vale o do produto pai.
-    const report = { at: now, st: "igual", price: null, promo: null };
-    const priceList = [];
+    // 3. Preço e promoção: o do produto pai ou o de cada cor, o que a loja mudou por último
+    // na Olist (olist-price-source.js). Cor sem preço próprio usa o do produto pai.
+    const report = { at: now, st: "igual", price: null, promo: null, parents: {}, colors: [] };
+    const pairs = [];
     for (const [id, detail] of sources) {
         if (!detail) continue;
         const variations = Array.isArray(detail.variacoes) ? detail.variacoes : [];
         const own = olistPricesOf(detail);
-        // Para o painel e para conferir divergências: o preço do produto pai e o de cada cor.
+        // Para o painel e para a próxima conferência: o preço do produto pai e o de cada cor.
         report.parent = { price: own.price, promo: own.promo, changed: safeString(detail.dataAlteracao) || null };
-        report.colors = [];
+        report.parents[id] = { price: own.price, promo: own.promo };
         checked.filter(v => sourceOf.get(v.id) === id).forEach(variant => {
             const variation = variations.find(x => skuKey(x?.sku) === skuKey(variant.sku));
             const prices = variation ? olistPricesOf(variation) : { price: null, promo: null };
             report.colors.push({ sku: safeString(variant.sku), price: prices.price, promo: prices.promo });
-            const useParent = own.price && state.parentPrice?.has(String(product.id));
-            priceList.push(useParent || !prices.price ? own : prices);
+            pairs.push({ own, prices });
         });
     }
+    const source = olistPriceSourceChange(state.snapshot.products[product.id], report);
+    if (source) await setOlistParentPrice(product, source === "pai", ctx);
+    const useParent = state.parentPrice.has(String(product.id));
+    const priceList = pairs.map(({ own, prices }) => (useParent && own.price) || !prices.price ? own : prices);
     const known = priceList.filter(p => p.price);
     if (known.length) Object.assign(report, { price: known[0].price, promo: known[0].promo });
     if (!known.length) {
