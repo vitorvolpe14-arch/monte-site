@@ -1,18 +1,44 @@
 /* Página do vale-presente: escolha do valor, dados e pagamento pela InfinitePay.
-   Na volta do pagamento (?pedido=VP-...), mostra se o e-mail já foi enviado.
-   No link do e-mail (?revelar=...), mostra o cartão com o código escondido e o botão REVELAR CÓDIGO. */
+   Na volta do pagamento (?pedido=VP-...), mostra a confirmação e, com o vale pago, o cartão e o
+   botão para baixar o PDF (e enviar pelo WhatsApp ou e-mail). O e-mail é só a confirmação. */
 (function () {
   "use strict";
 
   const $ = id => document.getElementById(id);
   const params = new URLSearchParams(location.search);
   const orderNsu = params.get("pedido") || "";
-  const revealToken = params.get("revelar") || "";
   const form = $("giftForm");
   const payButton = $("payButton");
   const formError = $("formError");
   const money = value => "R$ " + Number(value || 0).toLocaleString("pt-BR", { maximumFractionDigits: 2 });
+  const moneyCents = value => "R$ " + Number(value || 0).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const WHATSAPP = "(85) 99216-3305";
+
+  /* Vídeo: toca (sem som) quando aparece na tela e pausa quando sai. Com "reduzir movimento",
+     não toca sozinho: mostra os controles. */
+  function setupVideos() {
+    const videos = document.querySelectorAll(".gift-video");
+    if (!videos.length) return;
+    const reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (reduce || !("IntersectionObserver" in window)) {
+      videos.forEach(video => { video.controls = true; });
+      return;
+    }
+    const observer = new IntersectionObserver(entries => {
+      entries.forEach(entry => {
+        const video = entry.target;
+        if (entry.isIntersecting) {
+          video.muted = true;
+          const playing = video.play();
+          if (playing && playing.catch) playing.catch(() => { video.controls = true; });
+        } else {
+          video.pause();
+        }
+      });
+    }, { threshold: 0.5 });
+    videos.forEach(video => observer.observe(video));
+  }
+  setupVideos();
 
   function selectedAmount() {
     const checked = form.querySelector('input[name="amount"]:checked');
@@ -42,7 +68,7 @@
   function updateCard() {
     const amount = selectedAmount();
     const amountEl = $("cardAmount");
-    amountEl.textContent = money(amount);
+    amountEl.textContent = moneyCents(amount);
     amountEl.classList.remove("bump");
     void amountEl.offsetWidth;
     amountEl.classList.add("bump");
@@ -141,8 +167,13 @@
       const response = await fetch("/api/vale-presente/status?" + query.toString(), { cache: "no-store" });
       const body = await response.json().catch(() => ({}));
       if (!response.ok || !body.success) throw new Error(body.message || "Vale-presente não encontrado.");
-      renderStatus(body.gift_card);
-      if (body.gift_card.status !== "sent" && polls < 40) setTimeout(checkStatus, polls < 10 ? 3000 : 8000);
+      const card = body.gift_card;
+      if (card.card && card.pdf_url) {
+        renderReady(card);
+        return;
+      }
+      renderPending(card);
+      if (polls < 40) setTimeout(checkStatus, polls < 10 ? 3000 : 8000);
     } catch (error) {
       if (polls < 5) { setTimeout(checkStatus, 4000); return; }
       $("kicker").textContent = "VALE-PRESENTE";
@@ -151,101 +182,88 @@
     }
   }
 
-  function renderStatus(card) {
+  function renderPending(card) {
     const name = card.recipient_name || "quem você vai presentear";
-    const email = card.buyer_email_hint ? " (" + card.buyer_email_hint + ")" : "";
-    $("resultAmount").textContent = money(card.amount);
-    if (card.status === "sent") {
-      $("kicker").textContent = "PAGAMENTO CONFIRMADO";
-      $("title").textContent = "Vale-presente pronto.";
-      $("subtitle").textContent = "Obrigada! O cartão para " + name + " já está no seu e-mail.";
-      $("resultLabel").textContent = "VALE-PRESENTE PARA " + name.toUpperCase();
-      $("resultText").textContent = "Enviamos para o seu e-mail" + email + " o resumo da compra e o cartão em PDF, " +
-        "pronto para você enviar para " + name + " pelo WhatsApp ou por e-mail. Não chegou? Confira a caixa de spam.";
-    } else {
-      setPending($("kicker"), "PAGAMENTO EM CONFIRMAÇÃO");
-      $("title").textContent = "Quase lá.";
-      $("subtitle").textContent = "Assim que a InfinitePay confirmar o pagamento, o cartão em PDF chega no seu e-mail e esta página se atualiza sozinha.";
-      $("resultLabel").textContent = "VALE-PRESENTE";
-      $("resultText").textContent = card.status === "paid"
-        ? "Pagamento confirmado. Estamos enviando o vale para o seu e-mail."
-        : "Aguardando a confirmação do pagamento.";
-    }
+    setPending($("kicker"), "PAGAMENTO EM CONFIRMAÇÃO");
+    $("title").textContent = "Quase lá.";
+    $("subtitle").textContent = "Assim que a InfinitePay confirmar o pagamento, o vale para " + name + " fica pronto aqui para baixar em PDF. Esta página se atualiza sozinha.";
+    $("resultLabel").textContent = "VALE-PRESENTE";
+    $("resultAmount").textContent = moneyCents(card.amount);
+    $("resultText").textContent = "Aguardando a confirmação do pagamento.";
   }
 
-  /* Link do e-mail: REVELAR CÓDIGO */
-  let revealedCode = "";
+  let shareFile = null;
+  let code = "";
 
-  async function loadReveal() {
-    try {
-      const response = await fetch("/api/vale-presente/revelar", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ token: revealToken }),
-        cache: "no-store"
-      });
-      const body = await response.json().catch(() => ({}));
-      if (!response.ok || !body.success) throw new Error(body.message || "Vale-presente não encontrado. Confira o link do e-mail.");
-      renderReveal(body.gift_card);
-    } catch (error) {
-      $("giftCard").hidden = true;
-      $("reveal").hidden = true;
-      $("kicker").textContent = "VALE-PRESENTE";
-      $("title").textContent = "Não encontramos este vale.";
-      $("subtitle").textContent = error.message + " Precisa de ajuda? Fale com a MONTÊ pelo WhatsApp " + WHATSAPP + ".";
-    }
-  }
+  function renderReady(status) {
+    const card = status.card;
+    const name = card.to || status.recipient_name || "quem vai ganhar";
+    code = card.code || "";
+    $("kicker").textContent = "PAGAMENTO CONFIRMADO";
+    $("title").textContent = "Vale-presente pronto.";
+    $("subtitle").textContent = "Baixe o PDF e envie para " + name + " pelo WhatsApp ou por e-mail.";
 
-  function renderReveal(card) {
-    $("kicker").textContent = "VALE-PRESENTE";
-    $("cardAmount").textContent = money(card.amount);
-    $("cardTo").textContent = card.to ? "para " + card.to : "para você";
+    $("cardAmount").textContent = moneyCents(card.amount);
+    $("cardTo").textContent = card.to ? "para " + card.to : "";
+    $("cardCode").textContent = code || "VENCIDO";
     $("cardValid").textContent = card.expires_on ? (card.expired ? "Venceu em " : "Válido até ") + card.expires_on + " · uso único" : "";
     $("cardValid").hidden = !card.expires_on;
     $("giftCard").classList.add("is-live");
     $("giftCard").hidden = false;
-    $("reveal").hidden = false;
 
     if (card.message) {
-      $("revealMessageText").textContent = card.message;
-      $("revealFrom").textContent = card.from ? "— " + card.from : "";
-      $("revealMessage").hidden = false;
+      $("resultMessageText").textContent = card.message;
+      $("resultFrom").textContent = card.from ? "— " + card.from : "";
+      $("resultMessage").hidden = false;
     }
 
-    if (card.expired || !card.code) {
+    $("resultBox").hidden = true;
+    $("resultReady").hidden = false;
+    $("pdfLink").href = status.pdf_url;
+    $("copyButton").hidden = !code;
+    $("resultNote").textContent = "A confirmação da compra foi para o seu e-mail" +
+      (status.buyer_email_hint ? " (" + status.buyer_email_hint + ")" : "") + ". O vale fica só aqui: baixe o PDF antes de fechar a página.";
+
+    if (card.expired) {
       $("title").textContent = "Este vale venceu.";
-      $("subtitle").textContent = "O prazo para usar o vale-presente terminou" + (card.expires_on ? " em " + card.expires_on : "") + ".";
-      $("cardCode").textContent = "VENCIDO";
-      $("revealButton").hidden = true;
+      $("subtitle").textContent = "O prazo para usar o vale-presente terminou em " + card.expires_on + ".";
+      $("pdfLink").hidden = true;
       return;
     }
-
-    revealedCode = card.code;
-    $("title").textContent = card.to ? "Para " + card.to + ", com carinho." : "Um presente para você.";
-    $("subtitle").textContent = "Um vale-presente MONTÊ de " + money(card.amount) + (card.from ? ", de " + card.from : "") +
-      ". Toque no botão para revelar o código.";
-    $("cardCode").textContent = "• • • • • •";
-    $("cardCode").classList.add("concealed");
+    prepareShare(status.pdf_url, code);
   }
 
-  function reveal() {
-    if (!revealedCode) return;
-    const codeEl = $("cardCode");
-    codeEl.textContent = revealedCode;
-    codeEl.classList.remove("concealed");
-    codeEl.classList.add("revealed");
-    $("giftCard").classList.add("is-revealed");
-    $("revealButton").hidden = true;
-    $("revealAfter").hidden = false;
-    $("subtitle").textContent = "Use o código abaixo na finalização da compra, no site da MONTÊ.";
-    $("copyButton").focus({ preventScroll: true });
+  // Celular: o botão ENVIAR abre o compartilhar do aparelho com o PDF (WhatsApp, e-mail...).
+  // O arquivo é baixado antes, para o toque abrir o compartilhar na hora.
+  async function prepareShare(url, codeText) {
+    if (!navigator.canShare || !window.File) return;
+    try {
+      const probe = new File(["%PDF"], "teste.pdf", { type: "application/pdf" });
+      if (!navigator.canShare({ files: [probe] })) return;
+      const response = await fetch(url, { cache: "no-store" });
+      if (!response.ok) return;
+      const blob = await response.blob();
+      shareFile = new File([blob], "vale-presente-MONTE-" + codeText + ".pdf", { type: "application/pdf" });
+      $("shareButton").hidden = false;
+    } catch {
+      // Sem compartilhar: fica o botão de baixar.
+    }
+  }
+
+  async function share() {
+    if (!shareFile) return;
+    try {
+      await navigator.share({ files: [shareFile], title: "Vale-presente MONTÊ" });
+    } catch {
+      // Cancelado pela pessoa ou sem permissão: nada a fazer.
+    }
   }
 
   async function copyCode() {
     const button = $("copyButton");
     try {
-      await navigator.clipboard.writeText(revealedCode);
-      button.textContent = "CÓDIGO COPIADO";
+      await navigator.clipboard.writeText(code);
+      button.textContent = "Código copiado";
     } catch {
       // Sem acesso à área de transferência: seleciona o código para copiar à mão.
       const range = document.createRange();
@@ -253,32 +271,22 @@
       const selection = window.getSelection();
       selection.removeAllRanges();
       selection.addRange(range);
-      button.textContent = "SELECIONADO: COPIE O CÓDIGO";
+      button.textContent = "Código selecionado: copie";
     }
-    setTimeout(() => { button.textContent = "COPIAR CÓDIGO"; }, 2500);
-  }
-
-  if (revealToken) {
-    form.hidden = true;
-    $("giftCard").hidden = true;
-    setPending($("kicker"), "ABRINDO O VALE");
-    $("title").textContent = "Um momento…";
-    $("subtitle").textContent = "";
-    $("revealButton").addEventListener("click", reveal);
-    $("copyButton").addEventListener("click", copyCode);
-    $("pdfLink").href = "/api/vale-presente/pdf?revelar=" + encodeURIComponent(revealToken);
-    loadReveal();
-    return;
+    setTimeout(() => { button.textContent = "Copiar só o código"; }, 2500);
   }
 
   if (orderNsu) {
     form.hidden = true;
+    $("giftMedia").hidden = true;
     $("giftCard").hidden = true;
     $("result").hidden = false;
     setPending($("kicker"), "PAGAMENTO EM CONFIRMAÇÃO");
     $("title").textContent = "Um momento…";
     $("subtitle").textContent = "Estamos conferindo o seu pagamento.";
     $("resultAmount").textContent = "";
+    $("shareButton").addEventListener("click", share);
+    $("copyButton").addEventListener("click", copyCode);
     checkStatus();
     return;
   }

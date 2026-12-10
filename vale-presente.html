@@ -5,12 +5,12 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <link rel="icon" href="/favicon.ico?v=1" sizes="32x32"><link rel="icon" href="/favicon.svg?v=1" type="image/svg+xml"><link rel="apple-touch-icon" href="/apple-touch-icon.png?v=1">
 <title>Vale-presente — MONTÊ</title>
-<meta name="description" content="Presenteie com MONTÊ: vale-presente digital de R$ 250 a R$ 650, enviado por e-mail com um código para usar no site.">
+<meta name="description" content="Presenteie com MONTÊ: vale-presente digital de R$ 250 a R$ 650. Depois do pagamento, você baixa o cartão em PDF para enviar.">
 <link rel="canonical" href="https://oficialmontee.com.br/vale-presente.html">
 <meta property="og:title" content="Vale-presente MONTÊ">
-<meta property="og:description" content="Um cartão digital com um código para escolher a bolsa no site.">
-<meta property="og:image" content="https://oficialmontee.com.br/assets/vale-presente.jpg">
-<link rel="stylesheet" href="vale-presente.css?v=20261210-vale6">
+<meta property="og:description" content="Um cartão em PDF com o código para escolher a bolsa no site.">
+<meta property="og:image" content="https://oficialmontee.com.br/assets/vale-presente-og.jpg">
+<link rel="stylesheet" href="vale-presente.css?v=20261210-vale8">
 </head>
 <body>
 <div class="backdrop" aria-hidden="true">
@@ -22,6 +22,22 @@
 </header>
 
 <main class="stage">
+  <!-- Foto e vídeo do vale-presente (a foto primeiro, o vídeo em seguida). -->
+  <section class="gift-media" id="giftMedia" aria-label="Fotos do vale-presente">
+    <figure class="gift-media-item">
+      <img src="assets/vale-presente-envelope-900.webp"
+           srcset="assets/vale-presente-envelope-540.webp 540w, assets/vale-presente-envelope-900.webp 900w"
+           sizes="(max-width: 1023px) 72vw, 400px"
+           width="900" height="1600" decoding="async"
+           alt="Vale-presente MONTÊ: envelope preto com laço vermelho">
+    </figure>
+    <figure class="gift-media-item">
+      <video class="gift-video" src="assets/vale-presente-video.mp4" poster="assets/vale-presente-video-poster.jpg"
+             width="720" height="1280" muted loop playsinline preload="none"
+             aria-label="Vídeo: o envelope abre e mostra o cartão do vale-presente"></video>
+    </figure>
+  </section>
+
   <article class="letter" aria-labelledby="title">
     <div class="letter-border" aria-hidden="true"></div>
     <div class="letter-inner">
@@ -36,17 +52,21 @@
       <span class="letter-rule" aria-hidden="true"></span>
       <p class="letter-kicker" id="kicker">VALE-PRESENTE</p>
       <h1 class="letter-title" id="title">Presenteie com MONTÊ.</h1>
-      <p class="letter-text" id="subtitle">Um vale-presente digital: você recebe por e-mail o cartão em PDF, com o código, pronto para enviar para quem vai ganhar.</p>
+      <p class="letter-text" id="subtitle">Um vale-presente digital: depois do pagamento, você baixa o cartão em PDF, com o código, para enviar para quem vai ganhar.</p>
 
-      <!-- Cartão: prévia no formulário (muda com o valor e o nome) e o vale de verdade no link do e-mail. -->
+      <!-- Cartão no padrão do cartão impresso: prévia no formulário e o vale pronto depois do pagamento. -->
       <div class="gift-card" id="giftCard">
-        <span class="gift-card-kicker">VALE-PRESENTE</span>
-        <span class="gift-card-brand">MONTÊ</span>
-        <span class="gift-card-rule"></span>
+        <svg class="gift-card-frame" viewBox="0 0 600 420" preserveAspectRatio="none" aria-hidden="true">
+          <rect x="14" y="14" width="572" height="392"/>
+          <path d="M23 78V23H78M30 64V30H64 M522 23H577V78M570 30V64H536 M23 342V397H78M30 356V390H64 M522 397H577V342M570 390V356H536"/>
+        </svg>
+        <span class="gift-card-gift">GIFT</span>
+        <span class="gift-card-title">VALE PRESENTE</span>
+        <span class="gift-card-amount" id="cardAmount">R$ 350,00</span>
         <span class="gift-card-to" id="cardTo">para alguém especial</span>
-        <span class="gift-card-amount" id="cardAmount">R$ 350</span>
         <span class="gift-card-code">CÓDIGO <b id="cardCode">NOME350-••</b></span>
         <span class="gift-card-valid" id="cardValid" hidden></span>
+        <span class="gift-card-brand">Montê</span>
       </div>
 
       <form class="gift-form" id="giftForm" novalidate>
@@ -68,12 +88,12 @@
         <fieldset class="group">
           <legend class="letter-label">DE QUEM</legend>
           <label class="field"><span>Seu nome</span><input type="text" id="buyerName" name="buyerName" maxlength="80" autocomplete="name" required></label>
-          <label class="field"><span>Seu e-mail (o vale chega aqui)</span><input type="email" id="buyerEmail" name="buyerEmail" maxlength="160" autocomplete="email" inputmode="email" required></label>
+          <label class="field"><span>Seu e-mail (para a confirmação da compra)</span><input type="email" id="buyerEmail" name="buyerEmail" maxlength="160" autocomplete="email" inputmode="email" required></label>
           <label class="field"><span>Seu WhatsApp</span><input type="tel" id="buyerPhone" name="buyerPhone" maxlength="20" autocomplete="tel" inputmode="tel" placeholder="(85) 99999-9999" required></label>
         </fieldset>
 
         <ul class="terms">
-          <li>Assim que o pagamento for confirmado (Pix ou cartão), você recebe por e-mail o resumo da compra e o cartão em PDF (valor, código, validade e a sua mensagem) para enviar pelo WhatsApp ou por e-mail.</li>
+          <li>Logo depois do pagamento (Pix ou cartão), o vale fica pronto aqui para baixar em PDF, com valor, código, validade e a sua mensagem. No seu e-mail chega a confirmação da compra.</li>
           <li>O código leva o primeiro nome de quem ganha e o valor do vale, como BIA350-47.</li>
           <li>Vale por 30 dias a partir da compra, em uma única compra no site, nas peças; o frete é à parte.</li>
           <li>Se a compra for menor que o vale, a diferença não fica de saldo. Não acumula com outro cupom.</li>
@@ -83,38 +103,27 @@
         <button type="submit" class="letter-button" id="payButton">PAGAR R$ 350</button>
       </form>
 
-      <!-- Retorno da InfinitePay (?pedido=VP-...). -->
+      <!-- Retorno da InfinitePay (?pedido=VP-...): confirmação e, com o vale pago, o PDF para baixar. -->
       <section class="result" id="result" hidden aria-live="polite">
-        <div class="result-box">
+        <div class="result-box" id="resultBox">
           <span class="letter-label" id="resultLabel">VALE-PRESENTE</span>
           <strong class="result-amount" id="resultAmount"></strong>
           <p class="result-text" id="resultText"></p>
         </div>
+        <div class="result-ready" id="resultReady" hidden>
+          <figure class="result-message" id="resultMessage" hidden>
+            <blockquote id="resultMessageText"></blockquote>
+            <figcaption id="resultFrom"></figcaption>
+          </figure>
+          <a class="letter-button" id="pdfLink" href="/vale-presente.html" download>BAIXAR VALE-PRESENTE EM PDF</a>
+          <button type="button" class="letter-button letter-button-ghost" id="shareButton" hidden>ENVIAR PELO WHATSAPP OU E-MAIL</button>
+          <button type="button" class="letter-link letter-link-button" id="copyButton">Copiar só o código</button>
+          <p class="result-note" id="resultNote"></p>
+        </div>
         <div class="result-actions">
-          <a class="letter-button" href="/">VOLTAR À LOJA</a>
+          <a class="letter-link" href="/">Voltar à loja</a>
           <a class="letter-link" href="/vale-presente.html">Comprar outro vale-presente</a>
         </div>
-      </section>
-
-      <!-- Botão REVELAR CÓDIGO do e-mail (?revelar=...): o código aparece ao tocar. -->
-      <section class="reveal" id="reveal" hidden aria-live="polite">
-        <figure class="reveal-message" id="revealMessage" hidden>
-          <blockquote id="revealMessageText"></blockquote>
-          <figcaption id="revealFrom"></figcaption>
-        </figure>
-        <button type="button" class="letter-button" id="revealButton">REVELAR CÓDIGO</button>
-        <div class="reveal-after" id="revealAfter" hidden>
-          <button type="button" class="letter-button" id="copyButton">COPIAR CÓDIGO</button>
-          <a class="letter-button letter-button-ghost" id="pdfLink" href="/vale-presente.html" download>BAIXAR CARTÃO EM PDF</a>
-          <p class="letter-label reveal-how">COMO USAR</p>
-          <ol class="reveal-steps">
-            <li>Escolha suas peças no site da MONTÊ.</li>
-            <li>Na finalização, digite o código no campo <strong>Cupom ou vale-presente</strong> e toque em APLICAR.</li>
-            <li>O valor do vale sai do total das peças.</li>
-          </ol>
-          <a class="letter-link" href="/">Escolher meu presente</a>
-        </div>
-        <p class="reveal-terms">Uma única compra no site, nas peças; o frete é à parte. Se a compra for menor que o vale, a diferença não fica de saldo. Não acumula com outro cupom.</p>
       </section>
 
       <p class="letter-sign">Com carinho,<span>MONTÊ</span></p>
@@ -122,6 +131,6 @@
   </article>
 </main>
 
-<script src="vale-presente.js?v=20261210-vale6"></script>
+<script src="vale-presente.js?v=20261210-vale8"></script>
 </body>
 </html>

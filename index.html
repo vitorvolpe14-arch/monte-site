@@ -37,7 +37,7 @@
     <meta name="twitter:description" content="Conheça a coleção MONTÊ e compre online.">
     <meta name="twitter:image" content="https://oficialmontee.com.br/og-image.jpg?v=1">
 
-    <link rel="stylesheet" href="style.css?v=20261210-vale-presente">
+    <link rel="stylesheet" href="style.css?v=20261210-vale-video">
     <!-- PRELOAD DO BANNER -->
 
     <link rel="preload" href="/fonts/dm-sans-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
@@ -450,17 +450,25 @@
 ===================================================== -->
 
 <section id="vale-presente" class="gift-showcase" aria-labelledby="giftShowcaseTitle">
-    <a class="gift-showcase-media" href="/vale-presente.html">
-        <img src="assets/vale-presente-1200.webp"
-             srcset="assets/vale-presente-800.webp 800w, assets/vale-presente-1200.webp 1200w"
-             sizes="(max-width: 1023px) 100vw, 50vw"
-             width="1200" height="1200" loading="lazy" decoding="async"
-             alt="Vale-presente MONTÊ: cartão preto com dourado">
-    </a>
+    <!-- A foto primeiro, o vídeo em seguida (no celular, lado a lado para deslizar). -->
+    <div class="gift-showcase-media">
+        <a class="gift-showcase-item" href="/vale-presente.html">
+            <img src="assets/vale-presente-envelope-900.webp"
+                 srcset="assets/vale-presente-envelope-540.webp 540w, assets/vale-presente-envelope-900.webp 900w"
+                 sizes="(max-width: 1023px) 70vw, 24vw"
+                 width="900" height="1600" loading="lazy" decoding="async"
+                 alt="Vale-presente MONTÊ: envelope preto com laço vermelho">
+        </a>
+        <div class="gift-showcase-item">
+            <video class="gift-video" src="assets/vale-presente-video.mp4" poster="assets/vale-presente-video-poster.jpg"
+                   width="720" height="1280" muted loop playsinline preload="none"
+                   aria-label="Vídeo: o envelope abre e mostra o cartão do vale-presente"></video>
+        </div>
+    </div>
     <div class="gift-showcase-copy reveal">
         <p class="eyebrow">VALE-PRESENTE DIGITAL</p>
         <h2 id="giftShowcaseTitle">Presenteie<br>com <em>MONTÊ</em>.</h2>
-        <p>Um cartão em PDF com o nome de quem ganha no código, que chega no seu e-mail pronto para enviar pelo WhatsApp.</p>
+        <p>Escolha o valor e, logo depois do pagamento, baixe o vale em PDF com o nome de quem ganha no código, pronto para enviar pelo WhatsApp.</p>
         <ul class="gift-showcase-values" aria-label="Valores do vale-presente">
             <li>R$ 250</li>
             <li>R$ 350</li>
@@ -1205,7 +1213,7 @@
 
 <!-- CATÁLOGO -->
 <script src="safe-html.js?v=20261007-seguranca"></script>
-<script src="script.js?v=20261203-cupom-sale"></script>
+<script src="script.js?v=20261210-vale-video"></script>
 
 </body>
 </html>

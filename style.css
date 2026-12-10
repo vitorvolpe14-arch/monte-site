@@ -6072,35 +6072,52 @@ canvas {
 
 
 /* =====================================================
-   VALE-PRESENTE (home): foto do cartão + texto. A compra é à parte,
-   em /vale-presente.html (não entra na sacola nem no estoque).
+   VALE-PRESENTE (home): a foto (envelope) primeiro e o vídeo em seguida,
+   no bordô do vídeo, com o texto ao lado. A compra é à parte, em
+   /vale-presente.html (não entra na sacola nem no estoque).
 ===================================================== */
 
 .gift-showcase {
+    --gift-wine: #3d0611;
+    --gift-cream: #f7f3ed;
     display: grid;
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
     align-items: center;
-    background: #e6ddd0;
-    color: var(--black);
+    gap: clamp(28px, 4vw, 64px);
+    padding: clamp(40px, 5vw, 80px) clamp(24px, 5vw, 80px);
+    background: radial-gradient(90% 120% at 30% 40%, #57101f 0%, var(--gift-wine) 70%);
+    color: var(--gift-cream);
     overflow: hidden;
 }
 
 .gift-showcase-media {
-    display: block;
-    overflow: hidden;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: clamp(10px, 1.4vw, 18px);
+    max-width: 760px;
+    justify-self: end;
+    width: 100%;
 }
 
-.gift-showcase-media img {
+.gift-showcase-item {
+    display: block;
+    aspect-ratio: 9 / 16;
+    overflow: hidden;
+    background: #2b040c;
+    box-shadow: 0 40px 70px -40px rgba(0, 0, 0, .8);
+}
+
+.gift-showcase-item img,
+.gift-showcase-item video {
     display: block;
     width: 100%;
-    height: auto;
-    aspect-ratio: 1;
+    height: 100%;
     object-fit: cover;
     transition: transform 1.2s cubic-bezier(.2, .7, .2, 1);
 }
 
-.gift-showcase-media:hover img,
-.gift-showcase-media:focus-visible img {
+a.gift-showcase-item:hover img,
+a.gift-showcase-item:focus-visible img {
     transform: scale(1.03);
 }
 
@@ -6108,7 +6125,11 @@ canvas {
     display: flex;
     flex-direction: column;
     justify-content: center;
-    padding: clamp(40px, 5vw, 80px) clamp(32px, 6vw, 96px);
+    max-width: 460px;
+}
+
+.gift-showcase-copy .eyebrow {
+    color: rgba(247, 243, 237, .7);
 }
 
 .gift-showcase-copy h2 {
@@ -6125,11 +6146,11 @@ canvas {
 }
 
 .gift-showcase-copy > p:not(.eyebrow) {
-    max-width: 360px;
+    max-width: 380px;
     margin: 0 0 26px;
     font-size: 13px;
     line-height: 1.7;
-    color: rgba(13, 13, 13, .72);
+    color: rgba(247, 243, 237, .78);
 }
 
 .gift-showcase-values {
@@ -6143,44 +6164,71 @@ canvas {
 
 .gift-showcase-values li {
     padding: 10px 14px;
-    border: 1px solid rgba(13, 13, 13, .22);
-    font: italic 400 16px/1 "Playfair Display", Georgia, serif;
+    border: 1px solid rgba(247, 243, 237, .3);
+    font: 400 16px/1 "Playfair Display", Georgia, serif;
+    font-variant-numeric: lining-nums;
 }
 
 .gift-showcase-button {
-    background: var(--black);
-    color: var(--white);
+    background: var(--gift-cream);
+    color: var(--gift-wine);
 }
 
 .gift-showcase-button:hover,
 .gift-showcase-button:focus-visible {
-    background: var(--areia-texto);
-    color: var(--white);
+    background: var(--white);
+    color: var(--gift-wine);
 }
 
 .gift-showcase-copy small {
     margin-top: 14px;
     font-size: 11px;
-    color: rgba(13, 13, 13, .55);
+    color: rgba(247, 243, 237, .6);
 }
 
 @media (max-width: 1023px) {
     .gift-showcase {
         grid-template-columns: 1fr;
+        padding: 0 0 64px;
+        gap: 36px;
+    }
+
+    /* Celular e tablet: a foto e o vídeo lado a lado para deslizar (o vídeo aparece na beirada). */
+    .gift-showcase-media {
+        display: flex;
+        gap: 10px;
+        max-width: none;
+        justify-self: stretch;
+        overflow-x: auto;
+        scroll-snap-type: x mandatory;
+        padding: 28px 6vw 0;
+        scroll-padding: 0 6vw;
+        scrollbar-width: none;
+    }
+
+    .gift-showcase-media::-webkit-scrollbar {
+        display: none;
+    }
+
+    .gift-showcase-item {
+        flex: 0 0 min(70vw, 360px);
+        scroll-snap-align: start;
     }
 
     .gift-showcase-copy {
-        padding: 40px 6vw 64px;
+        padding: 0 6vw;
+        max-width: none;
     }
 }
 
 @media (max-width: 760px) {
-    .gift-showcase-media img {
-        aspect-ratio: 4 / 3;
+    .gift-showcase-media {
+        padding: 24px 22px 0;
+        scroll-padding: 0 22px;
     }
 
     .gift-showcase-copy {
-        padding: 36px 22px 64px;
+        padding: 0 22px;
     }
 
     .gift-showcase-copy h2 {
@@ -6206,7 +6254,8 @@ canvas {
 }
 
 @media (prefers-reduced-motion: reduce) {
-    .gift-showcase-media img {
+    .gift-showcase-item img,
+    .gift-showcase-item video {
         transition: none;
     }
 }

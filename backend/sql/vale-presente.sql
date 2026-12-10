@@ -1,18 +1,19 @@
 -- Vale-presente da MONTÊ, só digital (aplicado no Supabase como as migrações
--- "monte_gift_cards", "monte_gift_cards_v2", "monte_gift_cards_v3_reveal" e
--- "monte_gift_cards_v4_short_code"; este arquivo já é o resultado de todas).
+-- "monte_gift_cards", "monte_gift_cards_v2", "monte_gift_cards_v3_reveal",
+-- "monte_gift_cards_v4_short_code" e "monte_gift_cards_v5_download_key"; este arquivo já é o
+-- resultado de todas).
 --
 -- Quem compra escolhe R$ 250, 350, 450, 550 ou 650 na página /vale-presente.html e paga pela
 -- InfinitePay (order_nsu começando com "VP-"). Com o pagamento confirmado, o servidor gera o
--- código (primeiro nome de quem ganha, até 8 letras, + valor + "-" + 2 números, ex.: BIA350-47; se já
--- existir, sorteia de novo e depois passa a 3 e 4 números) e cria um cupom de valor fixo,
+-- código (primeiro nome de quem ganha, até 8 letras, + valor + "-" + 2 números, ex.: BIA350-47;
+-- se já existir, sorteia de novo e depois passa a 3 e 4 números) e cria um cupom de valor fixo,
 -- uso único, válido por 30 dias a partir da compra (tabela coupons, note "Vale-presente
 -- VP-..."). O resgate é o mesmo do cupom: campo "Cupom ou vale-presente" no checkout, com a
 -- trava da claim_coupon (cupons.sql).
 --
--- O e-mail vai para quem comprou, com o código escondido e o botão REVELAR CÓDIGO, que abre
--- /vale-presente.html?revelar=<reveal_token>. recipient_email ficou da primeira versão e não é
--- usado (o vale não vai mais por e-mail para quem ganha).
+-- A página de retorno (/vale-presente.html?pedido=VP-...) mostra o cartão e baixa o PDF
+-- (/api/vale-presente/pdf?chave=<reveal_token>). O e-mail de quem comprou é só a confirmação da
+-- compra; a loja recebe o código e o PDF. recipient_email ficou da primeira versão e não é usado.
 --
 -- status: pending (aguardando pagamento) → issuing (gerando o código) → paid (código criado)
 -- → sent (e-mails enviados). error: a geração falhou e o próximo aviso da InfinitePay tenta
