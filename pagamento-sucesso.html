@@ -3,96 +3,18 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="theme-color" content="#ffffff">
 <link rel="icon" href="/favicon.ico?v=1" sizes="32x32"><link rel="icon" href="/favicon.svg?v=1" type="image/svg+xml"><link rel="apple-touch-icon" href="/apple-touch-icon.png?v=1">
 <meta name="robots" content="noindex">
-<title>Pedido — MONTÊ</title>
-<link rel="stylesheet" href="pagamento-sucesso.css?v=20261007-seguranca">
+<title>Obrigado pela compra — MONTÊ</title>
+<link rel="stylesheet" href="pagamento-sucesso.css?v=20261210-simples">
 </head>
 <body>
-<div class="scene" id="scene">
-  <div class="backdrop" aria-hidden="true">
-  <svg class="bg-monogram" viewBox="0 0 64 64" aria-hidden="true"><path d="M20.95 54L12.16 54L12.16 10L14.94 10L32.04 29.03L49.12 10L51.84 10L51.84 54L43.05 54L43.11 29.83L32.04 41.45L20.95 29.83L20.95 54Z"/></svg>
-  <div class="dust" aria-hidden="true"></div>
-  </div>
-
-  <main class="stage">
-    <article class="letter" id="letter" aria-live="polite">
-      <div class="letter-border" aria-hidden="true"></div>
-      <div class="letter-inner">
-        <svg class="letter-logo layer rise ps-s0" viewBox="8 -90.3 402.4 91.8" role="img" aria-label="MONTÊ">
-          <defs>
-            <linearGradient id="goldBase" x1="0" y1="-90" x2="0" y2="2" gradientUnits="userSpaceOnUse">
-              <stop offset="0" stop-color="#f4e3ad"/><stop offset=".45" stop-color="#c9a45c"/><stop offset=".62" stop-color="#8f6d2f"/><stop offset="1" stop-color="#d9b56d"/>
-            </linearGradient>
-            <linearGradient id="goldShine" x1="0" y1="0" x2="160" y2="0" gradientUnits="userSpaceOnUse">
-              <stop offset="0" stop-color="#fff6d8" stop-opacity="0"/><stop offset=".5" stop-color="#fff6d8" stop-opacity=".95"/><stop offset="1" stop-color="#fff6d8" stop-opacity="0"/>
-              <animateTransform attributeName="gradientTransform" type="translate" values="-200 0; 460 0; 460 0" keyTimes="0; .55; 1" dur="3.6s" repeatCount="indefinite"/>
-            </linearGradient>
-          </defs>
-          <path fill="url(#goldBase)" d="M22.5 0L8.0 0L8.0-72.6L12.6-72.6L40.8-41.2L69.0-72.6L73.5-72.6L73.5 0L59.0 0L59.1-39.9L40.8-20.7L22.5-39.9L22.5 0Z M107.9-22.3Q105.5-29.0 105.5-35.9Q105.5-42.8 107.9-49.4Q110.3-56.0 114.8-61.2Q119.2-66.4 126.4-69.5Q133.6-72.7 142.5-72.7Q151.4-72.7 158.6-69.5Q165.8-66.4 170.2-61.2Q174.7-56.0 177.1-49.4Q179.5-42.8 179.5-35.9Q179.5-29.0 177.1-22.3Q174.7-15.7 170.2-10.5Q165.8-5.4 158.6-2.2Q151.4 1.0 142.5 1.0Q133.6 1.0 126.4-2.2Q119.2-5.4 114.8-10.5Q110.3-15.7 107.9-22.3ZM122.4-44.0Q121.0-40.0 121.0-35.9Q121.0-31.8 122.4-27.8Q123.8-23.8 126.4-20.7Q129.0-17.6 133.1-15.7Q137.3-13.8 142.5-13.8Q147.7-13.8 151.8-15.7Q156.0-17.6 158.6-20.7Q161.2-23.8 162.6-27.8Q164.0-31.8 164.0-35.9Q164.0-40.0 162.6-44.0Q161.2-48.0 158.6-51.1Q156.0-54.2 151.8-56.1Q147.7-58.0 142.5-58.0Q137.3-58.0 133.1-56.1Q129.0-54.2 126.4-51.1Q123.8-48.0 122.4-44.0Z M225.6 0L211.3 0L211.3-73.0L215.1-73.0L251.2-31.0L251.2-71.4L265.6-71.4L265.6 1.5L261.8 1.5L225.6-38.9L225.6 0Z M312.0-57.2L294.2-57.2L294.2-71.4L344.1-71.4L344.1-57.2L326.3-57.2L326.3 0L312.0 0L312.0-57.2Z M388.1-76.9L373.2-76.9L387.1-90.3L396.2-90.3L410.3-76.9L395.3-76.9L391.6-81.4L388.1-76.9ZM410.4 0L373.4 0L373.4-71.5L409.2-71.5L409.2-57.2L387.7-57.2L387.7-42.9L406.5-42.9L406.5-28.6L387.7-28.6L387.7-14.3L410.4-14.3L410.4 0Z"/>
-          <path fill="url(#goldShine)" d="M22.5 0L8.0 0L8.0-72.6L12.6-72.6L40.8-41.2L69.0-72.6L73.5-72.6L73.5 0L59.0 0L59.1-39.9L40.8-20.7L22.5-39.9L22.5 0Z M107.9-22.3Q105.5-29.0 105.5-35.9Q105.5-42.8 107.9-49.4Q110.3-56.0 114.8-61.2Q119.2-66.4 126.4-69.5Q133.6-72.7 142.5-72.7Q151.4-72.7 158.6-69.5Q165.8-66.4 170.2-61.2Q174.7-56.0 177.1-49.4Q179.5-42.8 179.5-35.9Q179.5-29.0 177.1-22.3Q174.7-15.7 170.2-10.5Q165.8-5.4 158.6-2.2Q151.4 1.0 142.5 1.0Q133.6 1.0 126.4-2.2Q119.2-5.4 114.8-10.5Q110.3-15.7 107.9-22.3ZM122.4-44.0Q121.0-40.0 121.0-35.9Q121.0-31.8 122.4-27.8Q123.8-23.8 126.4-20.7Q129.0-17.6 133.1-15.7Q137.3-13.8 142.5-13.8Q147.7-13.8 151.8-15.7Q156.0-17.6 158.6-20.7Q161.2-23.8 162.6-27.8Q164.0-31.8 164.0-35.9Q164.0-40.0 162.6-44.0Q161.2-48.0 158.6-51.1Q156.0-54.2 151.8-56.1Q147.7-58.0 142.5-58.0Q137.3-58.0 133.1-56.1Q129.0-54.2 126.4-51.1Q123.8-48.0 122.4-44.0Z M225.6 0L211.3 0L211.3-73.0L215.1-73.0L251.2-31.0L251.2-71.4L265.6-71.4L265.6 1.5L261.8 1.5L225.6-38.9L225.6 0Z M312.0-57.2L294.2-57.2L294.2-71.4L344.1-71.4L344.1-57.2L326.3-57.2L326.3 0L312.0 0L312.0-57.2Z M388.1-76.9L373.2-76.9L387.1-90.3L396.2-90.3L410.3-76.9L395.3-76.9L391.6-81.4L388.1-76.9ZM410.4 0L373.4 0L373.4-71.5L409.2-71.5L409.2-57.2L387.7-57.2L387.7-42.9L406.5-42.9L406.5-28.6L387.7-28.6L387.7-14.3L410.4-14.3L410.4 0Z"/>
-        </svg>
-        <span class="letter-rule rise ps-s1"></span>
-        <p class="letter-kicker layer rise ps-s2" id="kicker">SEU PEDIDO</p>
-        <h1 class="letter-title layer rise ps-s3" id="title">Um momento…</h1>
-        <p class="letter-text layer rise ps-s4" id="subtitle">Estamos abrindo a sua carta.</p>
-
-        <section class="letter-section layer rise ps-s5">
-          <span class="letter-label">PEDIDO</span>
-          <div class="order-meta" id="orderMeta"><span class="loading-line"></span></div>
-        </section>
-
-        <section class="letter-section layer rise ps-s6">
-          <span class="letter-label">O QUE VOCÊ LEVOU</span>
-          <div id="items"><span class="loading-line"></span><span class="loading-line"></span></div>
-          <div class="totals" id="totals"></div>
-        </section>
-
-        <p class="letter-sign layer rise ps-s7">Com carinho,<span>MONTÊ</span></p>
-
-        <div class="letter-actions rise ps-s8">
-          <button type="button" class="letter-return" id="returnButton">RETORNAR AO SITE</button>
-          <a class="letter-link" href="/minhas-compras.html">Acompanhar em Minhas compras</a>
-        </div>
-      </div>
-    </article>
-  </main>
-
-  <div class="fold-stage" id="foldStage" hidden aria-hidden="true">
-    <div class="fold" id="fold">
-      <div class="fold-panel top"></div>
-      <div class="fold-panel mid"></div>
-      <div class="fold-panel bottom"></div>
-    </div>
-    <div class="seal-wrap" id="sealWrap">
-      <span class="seal-ring" id="sealRing"></span>
-      <svg class="seal" id="seal" viewBox="0 0 120 120">
-        <defs>
-          <radialGradient id="wax" cx="38%" cy="32%" r="75%">
-            <stop offset="0" stop-color="#a8455a"/><stop offset=".5" stop-color="#6D2234"/><stop offset="1" stop-color="#3a0d18"/>
-          </radialGradient>
-          <filter id="waxEdge" x="-20%" y="-20%" width="140%" height="140%">
-            <feTurbulence type="fractalNoise" baseFrequency=".045" numOctaves="2" seed="11"/>
-            <feDisplacementMap in="SourceGraphic" scale="10"/>
-          </filter>
-        </defs>
-        <circle cx="60" cy="60" r="50" fill="url(#wax)" filter="url(#waxEdge)"/>
-        <circle cx="60" cy="60" r="35" fill="#5e1b2c"/>
-        <circle cx="60" cy="60" r="35" fill="none" stroke="rgba(0,0,0,.35)" stroke-width="2.4"/>
-        <circle cx="59.2" cy="59.2" r="35" fill="none" stroke="rgba(255,255,255,.14)" stroke-width="1"/>
-        <g transform="translate(28 28)">
-          <path d="M24.46 47L18.47 47L18.47 17L20.37 17L32.03 29.97L43.67 17L45.53 17L45.53 47L39.54 47L39.58 30.52L32.03 38.45L24.46 30.52L24.46 47Z" fill="rgba(0,0,0,.4)" transform="translate(1.1 1.3)"/>
-          <path d="M24.46 47L18.47 47L18.47 17L20.37 17L32.03 29.97L43.67 17L45.53 17L45.53 47L39.54 47L39.58 30.52L32.03 38.45L24.46 30.52L24.46 47Z" fill="rgba(255,255,255,.2)" transform="translate(-.7 -.7)"/>
-          <path d="M24.46 47L18.47 47L18.47 17L20.37 17L32.03 29.97L43.67 17L45.53 17L45.53 47L39.54 47L39.58 30.52L32.03 38.45L24.46 30.52L24.46 47Z" fill="#7a2a3d"/>
-        </g>
-        <ellipse cx="44" cy="36" rx="15" ry="7" fill="rgba(255,255,255,.16)" transform="rotate(-32 44 36)"/>
-      </svg>
-    </div>
-  </div>
-  <div class="veil" id="veil"></div>
-</div>
-
-<script src="safe-html.js?v=20261007-seguranca"></script>
-<script src="pagamento-sucesso.js?v=20261101-cinto"></script>
+<!-- Página de volta do pagamento (InfinitePay): só o agradecimento, nas fontes do site.
+     Os dados do pedido seguem no e-mail de confirmação e em Minhas compras. -->
+<main class="thanks">
+  <h1>Obrigado pela compra.</h1>
+  <a class="back" href="/">Voltar à loja</a>
+</main>
 </body>
 </html>
