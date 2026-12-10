@@ -11,6 +11,8 @@ const { olistWaitingSales } = require("./olist-stock-waiting.js");
 const { olistPriceSourceChange } = require("./olist-price-source.js");
 const olistNewProducts = require("./olist-new-products.js");
 const { couponAppliesTo, couponDiscountCents, splitCouponDiscount } = require("./coupon-discount.js");
+// Vale-presente: vira um cupom de valor fixo e uso único (backend/gift-cards.js).
+const { isGiftCardOrderNsu, newGiftCardOrderNsu, generateGiftCardCode, giftCardExpiresAt, formatGiftCardAmount, validateGiftCardRequest, giftCardRecipientEmail, giftCardBuyerEmail, giftCardAdminEmail } = require("./gift-cards.js");
 const { VariantsError, saveProductVariants } = require("./product-variants.js");
 const { infinitePayNet, currentInfinitePayFees, olistStoreNet, cardBillingByMonth, currentMachineFees } = require("./infinitepay-fees.js");
 const { sanitizeReportRow, reportRowKey, reportUntil, sanitizeSummary, mergeCoverage, reportTotals, sanitizeStatementRow, sanitizeStatementSummary, statementMatches, mergeStatement } = require("./infinitepay-report-import.js");
@@ -7871,6 +7873,286 @@ app.post(
     }
 );
 /* =====================================================
+   VALE-PRESENTE (backend/gift-cards.js, backend/sql/vale-presente.sql)
+   Quem compra paga pela InfinitePay (order_nsu "VP-..."). Com o pagamento confirmado
+   (webhook ou retorno da InfinitePay), o servidor cria um cupom de valor fixo, uso único,
+   válido por 6 meses, com um código de 6 dígitos que nenhum outro cupom tem, e manda o
+   cartão digital por e-mail para quem ganha (com cópia para quem comprou e aviso à loja).
+===================================================== */
+
+async function loadGiftCard(orderNsu) {
+    const rows = await supabaseRequest(
+        "gift_cards?order_nsu=eq." + encodeURIComponent(orderNsu) + "&select=*&limit=1",
+        { method: "GET" }
+    );
+    return Array.isArray(rows) ? rows[0] || null : null;
+}
+
+async function patchGiftCard(id, fields) {
+    const rows = await supabaseRequest("gift_cards?id=eq." + encodeURIComponent(id), {
+        method: "PATCH",
+        body: JSON.stringify({ ...fields, updated_at: new Date().toISOString() })
+    });
+    return Array.isArray(rows) ? rows[0] || null : rows;
+}
+
+// Cupom do vale. Se um aviso anterior já criou o cupom (e caiu antes de guardar o código no
+// vale), usa o mesmo: um vale nunca gera dois códigos.
+async function issueGiftCardCoupon(card) {
+    const note = "Vale-presente " + card.order_nsu;
+    const existing = await supabaseRequest(
+        "coupons?note=eq." + encodeURIComponent(note) + "&select=id,code,expires_at&limit=1",
+        { method: "GET" }
+    );
+    if (Array.isArray(existing) && existing[0]) {
+        return { code: existing[0].code, coupon_id: existing[0].id, expires_at: existing[0].expires_at };
+    }
+    const expiresAt = giftCardExpiresAt(new Date()).toISOString();
+    // Código repetido (outro cupom já tem): sorteia de novo. Com 900 mil códigos, repetir é raro.
+    for (let attempt = 0; attempt < 6; attempt++) {
+        const code = generateGiftCardCode(crypto.randomBytes);
+        try {
+            const rows = await supabaseRequest("coupons", {
+                method: "POST",
+                body: JSON.stringify({
+                    code,
+                    discount_type: "fixed",
+                    discount_value: Number(card.amount),
+                    max_uses: 1,
+                    starts_at: null,
+                    expires_at: expiresAt,
+                    active: true,
+                    exclude_sale: false,
+                    note
+                })
+            });
+            const coupon = Array.isArray(rows) ? rows[0] : rows;
+            return { code, coupon_id: coupon?.id ?? null, expires_at: expiresAt };
+        } catch (error) {
+            const text = String(error?.message || "");
+            if (text.includes("23505") || text.includes("coupons_code_key")) continue;
+            throw error;
+        }
+    }
+    throw new Error("Não foi possível gerar um código único para o vale-presente.");
+}
+
+// Reserva o vale para criar o código (dois avisos ao mesmo tempo não criam dois cupons).
+// Um "issuing" parado há mais de 2 minutos (execução que caiu no meio) pode ser retomado.
+// Devolve o vale com o código, ou null se outro aviso está cuidando dele agora.
+async function issueGiftCard(card, transactionNsu) {
+    const now = new Date().toISOString();
+    const staleBefore = new Date(Date.now() - 2 * 60 * 1000).toISOString();
+    const claimed = await supabaseRequest(
+        "gift_cards?id=eq." + encodeURIComponent(card.id) + "&code=is.null" +
+        "&or=(status.in.(pending,error,failed),and(status.eq.issuing,claimed_at.lt." + encodeURIComponent(staleBefore) + "))",
+        {
+            method: "PATCH",
+            body: JSON.stringify({ status: "issuing", claimed_at: now, transaction_nsu: transactionNsu || null, updated_at: now })
+        }
+    );
+    if (!Array.isArray(claimed) || !claimed[0]) {
+        const current = await loadGiftCard(card.order_nsu);
+        return current?.code ? current : null;
+    }
+    try {
+        const issued = await issueGiftCardCoupon(card);
+        return await patchGiftCard(card.id, {
+            status: "paid",
+            code: issued.code,
+            coupon_id: issued.coupon_id,
+            expires_at: issued.expires_at,
+            paid_at: now
+        });
+    } catch (error) {
+        await patchGiftCard(card.id, { status: "error" }).catch(() => {});
+        throw error;
+    }
+}
+
+async function sendGiftCardEmail({ to, subject, html, text, idempotencyKey, orderNsu }) {
+    const response = await fetch("https://api.resend.com/emails", {
+        method: "POST",
+        headers: {
+            "Authorization": "Bearer " + RESEND_API_KEY,
+            "Content-Type": "application/json",
+            "Accept": "application/json",
+            "Idempotency-Key": idempotencyKey
+        },
+        body: JSON.stringify({
+            from: RESEND_FROM_NAME ? RESEND_FROM_NAME + " <" + RESEND_FROM_EMAIL + ">" : RESEND_FROM_EMAIL,
+            to,
+            subject,
+            html,
+            text,
+            tags: [{ name: "type", value: "gift_card" }, { name: "order_nsu", value: String(orderNsu) }]
+        })
+    });
+    const responseText = await response.text();
+    let data = {};
+    try { data = responseText ? JSON.parse(responseText) : {}; } catch { data = { raw: responseText }; }
+    if (!response.ok) throw new Error("Resend API " + response.status + ": " + JSON.stringify(data));
+    return data?.id || null;
+}
+
+// Cartão para quem ganha (obrigatório), cópia para quem comprou e aviso para a loja.
+async function sendGiftCardEmails(card) {
+    if (!RESEND_API_KEY || !RESEND_FROM_EMAIL) {
+        await patchGiftCard(card.id, { email_status: "not_configured" }).catch(() => {});
+        return { sent: false, status: "not_configured" };
+    }
+    const data = { card, code: card.code, expiresAt: card.expires_at, siteUrl: PUBLIC_SITE_URL || SITE_URL };
+    const nsu = card.order_nsu;
+    try {
+        const recipient = giftCardRecipientEmail(data);
+        await sendGiftCardEmail({ to: [card.recipient_email], ...recipient, idempotencyKey: "monte-giftcard-recipient-" + nsu, orderNsu: nsu });
+        if (String(card.buyer_email).toLowerCase() !== String(card.recipient_email).toLowerCase()) {
+            const buyer = giftCardBuyerEmail(data);
+            await sendGiftCardEmail({ to: [card.buyer_email], ...buyer, idempotencyKey: "monte-giftcard-buyer-" + nsu, orderNsu: nsu });
+        }
+    } catch (error) {
+        console.error("Vale-presente: e-mail não enviado", nsu, error.message);
+        await patchGiftCard(card.id, { email_status: "error" }).catch(() => {});
+        return { sent: false, status: "error" };
+    }
+    const admins = String(ORDER_NOTIFICATION_EMAILS || "").split(",").map(v => v.trim().toLowerCase()).filter(Boolean);
+    if (admins.length) {
+        const admin = giftCardAdminEmail(data);
+        await sendGiftCardEmail({ to: admins, ...admin, idempotencyKey: "monte-giftcard-admin-" + nsu, orderNsu: nsu })
+            .catch(error => console.error("Vale-presente: aviso da loja não enviado", nsu, error.message));
+    }
+    await patchGiftCard(card.id, { status: "sent", email_status: "sent", sent_at: new Date().toISOString() });
+    return { sent: true, status: "sent" };
+}
+
+// Confere o pagamento, cria o código e manda os e-mails. Chamado pelo webhook e pelo retorno
+// da InfinitePay (o que chegar primeiro). Devolve { http, body } para a resposta.
+async function processGiftCardPayment(card, { transactionNsu, invoiceSlug }) {
+    if (card.status === "sent") {
+        return { http: 200, body: { success: true, paid: true, already_processed: true } };
+    }
+    let current = card;
+    if (!current.code) {
+        if (!transactionNsu || !invoiceSlug) {
+            return { http: 400, body: { success: false, message: "Pagamento ainda não confirmado pela InfinitePay." } };
+        }
+        const verification = await verifyInfinitePayPayment({
+            orderNsu: current.order_nsu,
+            transactionNsu,
+            invoiceSlug,
+            expectedAmount: Number(current.amount)
+        });
+        if (!verification.verified) {
+            console.warn("⏳ Vale-presente: pagamento ainda não confirmado:", current.order_nsu);
+            return { http: 400, body: { success: false, message: "Pagamento ainda não confirmado pela InfinitePay." } };
+        }
+        current = await issueGiftCard(current, transactionNsu);
+        if (!current) {
+            return { http: 409, body: { success: false, message: "Vale-presente em processamento." } };
+        }
+        console.log("🎁 Vale-presente pago:", current.order_nsu, formatGiftCardAmount(current.amount));
+    }
+    if (current.status === "sent") {
+        return { http: 200, body: { success: true, paid: true, already_processed: true } };
+    }
+    const emails = await sendGiftCardEmails(current);
+    // Sem o e-mail para quem ganha, responde erro: a InfinitePay avisa de novo e o envio é refeito.
+    if (!emails.sent && emails.status === "error") {
+        return { http: 502, body: { success: false, paid: true, message: "Vale-presente pago; e-mail pendente." } };
+    }
+    return { http: 200, body: { success: true, paid: true, email: emails.status } };
+}
+
+app.post("/api/vale-presente/checkout", checkoutRateLimit, async (req, res) => {
+    try {
+        const parsed = validateGiftCardRequest(req.body, { isEmail: isEmailAddress, mobileDigits: brazilMobileDigits });
+        if (!parsed.ok) {
+            return res.status(400).json({ success: false, field: parsed.field, message: parsed.message });
+        }
+        const { amount, message, buyer, recipient } = parsed.data;
+        const phone = `(${buyer.phoneDigits.slice(0, 2)}) ${buyer.phoneDigits.slice(2, 7)}-${buyer.phoneDigits.slice(7)}`;
+        const orderNsu = newGiftCardOrderNsu(crypto.randomBytes);
+
+        const saved = await supabaseRequest("gift_cards", {
+            method: "POST",
+            body: JSON.stringify({
+                order_nsu: orderNsu,
+                amount,
+                buyer_name: buyer.name,
+                buyer_email: buyer.email,
+                buyer_phone: phone,
+                recipient_name: recipient.name,
+                recipient_email: recipient.email,
+                message,
+                status: "pending"
+            })
+        });
+        const card = Array.isArray(saved) ? saved[0] : saved;
+
+        const payload = {
+            handle: INFINITEPAY_HANDLE,
+            order_nsu: orderNsu,
+            redirect_url: `${SITE_URL}/vale-presente.html?pedido=${encodeURIComponent(orderNsu)}`,
+            webhook_url: `${SITE_URL}/webhook-infinitepay`,
+            items: [{ quantity: 1, price: Math.round(amount * 100), description: "Vale-presente MONTÊ " + formatGiftCardAmount(amount) }],
+            customer: { name: buyer.name, email: buyer.email, phone_number: phone }
+        };
+        // Com a chave, o link vale 24 horas e aceita um pagamento só (como os pedidos).
+        let link = INFINITEPAY_API_KEY
+            ? await createInfinitePayLink({ ...payload, options: { single_payment: true, valid_until: infinitePayLinkValidUntil() } }, INFINITEPAY_API_KEY)
+            : await createInfinitePayLink(payload);
+        if (INFINITEPAY_API_KEY && link.status >= 400 && link.status < 500) {
+            console.error("⚠️ Vale-presente: InfinitePay recusou as options do link; segue sem prazo:", orderNsu, link.status, link.data);
+            link = await createInfinitePayLink(payload);
+        }
+        if (!link.ok || !link.data?.url) {
+            console.error("❌ Vale-presente: InfinitePay não criou o link:", orderNsu, link.status, link.data);
+            if (card?.id) await patchGiftCard(card.id, { status: "failed" }).catch(() => {});
+            return res.status(502).json({ success: false, message: CHECKOUT_FAILED_MESSAGE });
+        }
+        if (card?.id) await patchGiftCard(card.id, { checkout_url: link.data.url }).catch(() => {});
+        console.log("🎁 Vale-presente: link de pagamento criado:", orderNsu, formatGiftCardAmount(amount));
+        return res.json({ success: true, url: link.data.url, order_nsu: orderNsu });
+    } catch (error) {
+        console.error("❌ Vale-presente: erro no checkout:", error);
+        return res.status(500).json({ success: false, message: CHECKOUT_FAILED_MESSAGE });
+    }
+});
+
+// Situação do vale para a página de retorno. Com transaction_nsu e slug (retorno da
+// InfinitePay), também confirma o pagamento se o webhook ainda não chegou.
+app.get("/api/vale-presente/status", orderStatusRateLimit, async (req, res) => {
+    try {
+        const orderNsu = safeString(req.query.pedido || req.query.order_nsu);
+        if (!isGiftCardOrderNsu(orderNsu) || orderNsu.length > 80) {
+            return res.status(404).json({ success: false, message: "Vale-presente não encontrado." });
+        }
+        let card = await loadGiftCard(orderNsu);
+        if (!card) return res.status(404).json({ success: false, message: "Vale-presente não encontrado." });
+        const transactionNsu = safeString(req.query.transaction_nsu).slice(0, 120);
+        const invoiceSlug = safeString(req.query.slug || req.query.invoice_slug).slice(0, 120);
+        if (!card.code && transactionNsu && invoiceSlug) {
+            await processGiftCardPayment(card, { transactionNsu, invoiceSlug })
+                .catch(error => console.error("Vale-presente: confirmação pelo retorno falhou:", orderNsu, error.message));
+            card = await loadGiftCard(orderNsu) || card;
+        }
+        const paid = Boolean(card.code) || ["paid", "sent"].includes(card.status);
+        return res.json({
+            success: true,
+            gift_card: {
+                status: paid ? (card.status === "sent" ? "sent" : "paid") : "pending",
+                amount: Number(card.amount),
+                recipient_name: String(card.recipient_name || "").split(/\s+/)[0] || "",
+                recipient_email_hint: String(card.recipient_email || "").replace(/^(.).*(@.*)$/, "$1•••$2")
+            }
+        });
+    } catch (error) {
+        console.error("Vale-presente: status:", error);
+        return res.status(500).json({ success: false, message: "Não foi possível consultar o vale-presente agora." });
+    }
+});
+
+/* =====================================================
    INFINITEPAY
    WEBHOOK DE PAGAMENTO
 ===================================================== */
@@ -7939,6 +8221,17 @@ app.post(
                     success: false,
                     message: "Webhook sem order_nsu, transaction_nsu ou invoice_slug."
                 });
+            }
+
+            // Vale-presente (order_nsu "VP-..."): não é um pedido de peças.
+            if (isGiftCardOrderNsu(orderNsu)) {
+                const card = await loadGiftCard(orderNsu);
+                if (!card) {
+                    console.error("❌ Vale-presente não encontrado:", orderNsu);
+                    return res.status(400).json({ success: false, message: "Vale-presente não encontrado." });
+                }
+                const result = await processGiftCardPayment(card, { transactionNsu, invoiceSlug });
+                return res.status(result.http).json(result.body);
             }
 
             const persistedOrders = await supabaseRequest(
