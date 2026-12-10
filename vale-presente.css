@@ -29,15 +29,16 @@ body{
 /* ---------- Estrutura ---------- */
 .page{min-height:100vh;display:flex;flex-direction:column}
 
-/* Foto do cartão impresso, deitado, no bege, com sombra suave. Só no computador (coluna fixa à
-   esquerda); no celular o cartão de prévia do formulário já aparece logo no começo. */
+/* O envelope preto com o laço vermelho, deitado, no bege (recortado, com a sombra da própria foto).
+   Só no computador (coluna fixa à esquerda); no celular o cartão de prévia do formulário já
+   aparece logo no começo. */
 .hero{
   position:relative;display:none;flex-direction:column;align-items:center;justify-content:center;gap:22px;
   background:var(--beige)
 }
 .hero-back{position:absolute;top:16px;left:18px;display:inline-flex;align-items:center;gap:8px;min-height:36px;font-size:13px;font-weight:500;letter-spacing:.04em;color:var(--ink-2);text-decoration:none}
 .hero-back:hover{color:var(--wine)}
-.hero-card{display:block;width:min(100%,520px);height:auto;box-shadow:0 2px 6px rgba(60,40,25,.08),0 28px 52px -28px rgba(60,40,25,.5)}
+.hero-card{display:block;width:min(100%,520px);height:auto}
 .hero-caption{margin:0;font:italic 400 17px/1 "Playfair Display",Georgia,serif;letter-spacing:.02em;color:var(--ink-2)}
 .hero-caption em{font-style:italic;color:var(--wine)}
 
@@ -169,10 +170,10 @@ fieldset{margin:0;padding:0;border:0;min-width:0}
   .gift-card{padding:26px 18px 20px}
   .lead{font-size:15px}
 }
-/* ---------- Computador: o cartão à esquerda (fixo) e a folha à direita, tela cheia ---------- */
+/* ---------- Computador: o envelope à esquerda (fixo) e a folha à direita, tela cheia ---------- */
 @media (min-width:1024px){
   .page{display:grid;grid-template-columns:minmax(380px,44%) 1fr;min-height:100vh}
-  /* Linha dourada fina separando a coluna do cartão da folha. */
+  /* Linha dourada fina separando a coluna do envelope da folha. */
   .hero{display:flex;position:sticky;top:0;height:100vh;padding:72px clamp(32px,4vw,64px) 40px;border-right:1px solid var(--gold-line)}
   .hero-back{top:24px;left:32px}
   .hero-caption{font-size:20px}
