@@ -6073,7 +6073,7 @@ canvas {
 
 /* =====================================================
    VALE-PRESENTE (home): o envelope preto com o laço vermelho, deitado, com o texto ao
-   lado, nas cores do cartão: fundo bege, texto marrom-escuro e o bordô do "Montê" no botão.
+   lado, nas cores do cartão: fundo bege, texto marrom-escuro e o vermelho da fita no botão.
    Os valores ficam na página de compra, /vale-presente.html (não entra na sacola nem
    no estoque).
 ===================================================== */
@@ -6084,7 +6084,7 @@ canvas {
     --gift-ink: #2b2220;
     --gift-ink-2: #4a3d37;
     --gift-gold: #b4925a;
-    --gift-wine: #6d2234;
+    --gift-wine: #b51222;
     display: grid;
     grid-template-columns: auto minmax(0, 420px);
     justify-content: center;
@@ -6155,7 +6155,7 @@ canvas {
 
 .gift-showcase-button:hover,
 .gift-showcase-button:focus-visible {
-    background: #521827;
+    background: #8f0d1a;
     color: var(--gift-paper);
 }
 
