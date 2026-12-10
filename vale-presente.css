@@ -1,0 +1,157 @@
+/* Página do vale-presente (mesma linguagem da carta de pagamento-sucesso.css). */
+@font-face { font-family: "DM Sans"; src: url("/fonts/dm-sans-latin-400-normal.woff2") format("woff2"); font-weight: 400; font-display: swap; }
+@font-face { font-family: "DM Sans"; src: url("/fonts/dm-sans-latin-500-normal.woff2") format("woff2"); font-weight: 500; font-display: swap; }
+@font-face { font-family: "Playfair Display"; src: url("/fonts/playfair-display-latin-400-normal.woff2") format("woff2"); font-weight: 400; font-display: swap; }
+@font-face { font-family: "Playfair Display"; src: url("/fonts/playfair-display-latin-400-italic.woff2") format("woff2"); font-weight: 400; font-style: italic; font-display: swap; }
+
+:root{
+  --ink:#0b0b0b; --paper:#efe8de; --ivory:#f5efe6; --muted:#a79f95;
+  --gold:#c9a45c; --gold-soft:rgba(201,164,92,.34); --wine:#6D2234; --error:#e3a08f;
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+html{background:#e4dbcf}
+body{
+  min-height:100vh; color:var(--ivory); font-family:"DM Sans",Arial,sans-serif;
+  background:radial-gradient(120% 80% at 50% 0%, #f7f2ea 0%, var(--paper) 55%, #e4dbcf 100%) fixed;
+  overflow-x:hidden;
+}
+.backdrop{position:fixed;inset:0;overflow:hidden;pointer-events:none}
+.bg-monogram{position:absolute;left:50%;top:50%;width:min(120vw,1100px);aspect-ratio:1;translate:-50% -50%;opacity:.5}
+.bg-monogram path{fill:none;stroke:rgba(109,34,52,.07);stroke-width:.14}
+
+.topbar{position:relative;z-index:2;padding:18px 22px}
+.back{font-size:11px;letter-spacing:.14em;color:#5f574e;text-decoration:none}
+.back:hover{color:var(--ink)}
+
+.stage{position:relative;z-index:1;display:flex;justify-content:center;padding:8px 18px 64px}
+.letter{
+  position:relative;width:min(600px,100%);
+  background:radial-gradient(90% 60% at 30% 0%, rgba(255,255,255,.06), transparent 60%),linear-gradient(180deg,#111 0%,#0b0b0b 55%,#080808 100%);
+  box-shadow:0 50px 90px -30px rgba(40,18,10,.55),0 18px 40px -20px rgba(40,18,10,.45);
+  animation:letterIn 1s cubic-bezier(.2,.8,.2,1) both;
+}
+@keyframes letterIn{from{opacity:0;transform:translateY(40px)}to{opacity:1}}
+.letter-border{position:absolute;inset:14px;border:1px solid var(--gold-soft);pointer-events:none}
+.letter-border::before,.letter-border::after{content:"";position:absolute;width:22px;height:22px;border:1px solid var(--gold)}
+.letter-border::before{top:-5px;left:-5px;border-right:0;border-bottom:0}
+.letter-border::after{bottom:-5px;right:-5px;border-left:0;border-top:0}
+.letter-inner{position:relative;padding:58px 52px 46px;text-align:center}
+
+.letter-logo{display:block;width:120px;height:auto;margin:0 auto;filter:drop-shadow(0 0 10px rgba(201,164,92,.18))}
+.letter-rule{display:block;width:54px;height:1px;margin:22px auto 20px;background:linear-gradient(90deg,transparent,var(--gold),transparent)}
+.letter-kicker{margin:0 0 16px;font-size:9.5px;letter-spacing:.34em;color:var(--gold)}
+.letter-kicker .dot{display:inline-block;width:6px;height:6px;margin-right:9px;border-radius:50%;background:var(--gold);vertical-align:1px;animation:pulse 1.6s ease-in-out infinite}
+@keyframes pulse{50%{opacity:.25;transform:scale(.7)}}
+.letter-title{margin:0;font:italic 400 clamp(32px,7vw,44px)/1.08 "Playfair Display",Georgia,serif;letter-spacing:-.02em;color:var(--ivory)}
+.letter-text{max-width:420px;margin:18px auto 0;font-size:13.5px;line-height:1.75;color:var(--muted)}
+.letter-label{display:block;margin:0 0 12px;padding:0;font-size:9px;letter-spacing:.3em;color:var(--gold)}
+
+/* Prévia do cartão */
+.gift-card{
+  position:relative;display:grid;justify-items:center;gap:0;margin:34px auto 6px;max-width:380px;aspect-ratio:1.6;
+  padding:26px 20px;background:linear-gradient(150deg,#161616 0%,#0a0a0a 60%,#121212 100%);
+  outline:1px solid var(--gold);outline-offset:-8px;box-shadow:0 26px 50px -24px rgba(0,0,0,.9),inset 0 0 0 1px rgba(255,255,255,.04);
+  align-content:center;
+}
+.gift-card::after{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(115deg,transparent 35%,rgba(255,246,216,.08) 50%,transparent 65%);background-size:250% 100%;animation:shine 6s ease-in-out infinite}
+@keyframes shine{0%,60%{background-position:120% 0}100%{background-position:-120% 0}}
+.gift-card-kicker{font-size:8.5px;letter-spacing:.42em;color:var(--gold);padding-left:.42em}
+.gift-card-brand{margin-top:10px;font:400 20px/1 "Playfair Display",Georgia,serif;letter-spacing:.42em;padding-left:.42em;color:var(--ivory)}
+.gift-card-rule{width:42px;height:1px;margin:14px 0 10px;background:var(--gold)}
+.gift-card-to{font:italic 400 14px/1.3 "Playfair Display",Georgia,serif;color:var(--muted);max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.gift-card-amount{margin-top:4px;font:italic 400 clamp(36px,9vw,46px)/1.1 "Playfair Display",Georgia,serif;color:var(--gold);transition:transform .35s cubic-bezier(.2,.8,.2,1)}
+.gift-card-amount.bump{transform:scale(1.08)}
+.gift-card-code{display:flex;align-items:baseline;justify-content:center;max-width:100%;margin-top:10px;font-size:8.5px;letter-spacing:.3em;color:var(--muted)}
+.gift-card-code b{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:600 13px/1 "Courier New",monospace;letter-spacing:.12em;color:var(--ivory);margin-left:6px}
+
+/* No link do e-mail o cartão tem uma linha a mais (validade): cresce em vez de cortar. */
+.gift-card.is-live{aspect-ratio:auto;padding:32px 20px 28px}
+.gift-card-valid{margin-top:10px;font-size:9px;letter-spacing:.14em;color:var(--muted)}
+/* Código escondido (link do e-mail) e revelado ao tocar no botão. */
+.gift-card-code b.concealed{color:var(--muted);filter:blur(1.5px);letter-spacing:.3em}
+.gift-card-code b.revealed{font-size:17px;letter-spacing:.14em;color:var(--gold);animation:codeIn .9s cubic-bezier(.2,.8,.2,1) both}
+@keyframes codeIn{from{opacity:0;filter:blur(8px);transform:scale(1.15)}to{opacity:1;filter:none;transform:none}}
+.gift-card.is-revealed{animation:cardGlow 1.4s ease-out both}
+@keyframes cardGlow{0%{box-shadow:0 26px 50px -24px rgba(0,0,0,.9),0 0 0 0 rgba(201,164,92,.55)}100%{box-shadow:0 26px 50px -24px rgba(0,0,0,.9),0 0 0 22px rgba(201,164,92,0)}}
+
+/* Link do e-mail: mensagem, REVELAR CÓDIGO e como usar */
+.reveal{margin-top:30px}
+.reveal-message{margin:0 0 6px;padding:20px 18px;border-top:1px solid var(--gold-soft);border-bottom:1px solid var(--gold-soft)}
+.reveal-message blockquote{margin:0;white-space:pre-line;font:italic 400 18px/1.6 "Playfair Display",Georgia,serif;color:var(--ivory)}
+.reveal-message figcaption{margin-top:10px;font-size:11px;letter-spacing:.14em;color:var(--gold)}
+.reveal-after{display:grid;justify-items:center}
+.reveal-how{margin-top:28px}
+.reveal-steps{margin:0 0 22px;padding:0 0 0 20px;max-width:400px;text-align:left;font-size:13.5px;line-height:1.75;color:var(--muted)}
+.reveal-steps strong{color:var(--ivory);font-weight:500}
+.reveal-terms{margin:26px auto 0;max-width:400px;font-size:11.5px;line-height:1.6;color:rgba(167,159,149,.75)}
+
+/* Formulário */
+.gift-form{margin-top:34px;text-align:left}
+fieldset{margin:0;padding:0;border:0;min-width:0}
+.amounts{display:grid;grid-template-columns:repeat(5,1fr);gap:8px}
+.amounts legend{grid-column:1 / -1}
+.amount{position:relative;cursor:pointer}
+.amount input{position:absolute;opacity:0;pointer-events:none}
+.amount span{display:block;padding:15px 6px;border:1px solid var(--gold-soft);text-align:center;font:400 18px/1 "Playfair Display",Georgia,serif;color:var(--ivory);transition:border-color .25s ease,background .25s ease,color .25s ease}
+.amount input:checked + span{border-color:var(--gold);background:var(--gold);color:var(--ink)}
+.amount input:focus-visible + span{outline:2px solid var(--ivory);outline-offset:2px}
+.amount:hover span{border-color:var(--gold)}
+
+.group{margin-top:30px;display:grid;gap:16px}
+.field{position:relative;display:grid;gap:7px}
+.field > span{font-size:10px;letter-spacing:.14em;color:var(--muted)}
+.field input,.field textarea{
+  width:100%;padding:10px 0;border:0;border-bottom:1px solid var(--gold-soft);border-radius:0;background:transparent;
+  color:var(--ivory);font:400 15px/1.4 "DM Sans",Arial,sans-serif;outline:none;transition:border-color .25s ease
+}
+.field textarea{resize:vertical;min-height:72px;font:italic 400 16px/1.5 "Playfair Display",Georgia,serif}
+.field input::placeholder{color:rgba(167,159,149,.5)}
+.field input:focus,.field textarea:focus{border-bottom-color:var(--gold)}
+.field.invalid input,.field.invalid textarea{border-bottom-color:var(--error)}
+.counter{justify-self:end;font-size:10px;color:var(--muted)}
+
+.terms{margin:30px 0 0;padding:16px 0 0;border-top:1px solid var(--gold-soft);list-style:none;display:grid;gap:8px}
+.terms li{position:relative;padding-left:16px;font-size:12px;line-height:1.6;color:var(--muted)}
+.terms li::before{content:"";position:absolute;left:0;top:.65em;width:6px;height:1px;background:var(--gold)}
+
+.form-error{margin:20px 0 0;padding:12px 14px;border-left:2px solid var(--error);background:rgba(227,160,143,.08);font-size:13px;line-height:1.5;color:var(--error)}
+.letter-button{
+  display:block;width:100%;margin-top:26px;padding:18px 24px;border:1px solid var(--gold);background:var(--gold);color:var(--ink);
+  font:500 11px/1 "DM Sans",Arial,sans-serif;letter-spacing:.32em;text-align:center;text-decoration:none;cursor:pointer;
+  transition:background .3s ease,color .3s ease
+}
+.letter-button:hover,.letter-button:focus-visible{background:transparent;color:var(--gold);outline:none}
+.letter-button:disabled{opacity:.6;cursor:default}
+.letter-button-ghost{margin-top:12px;background:transparent;color:var(--gold)}
+.letter-button-ghost:hover,.letter-button-ghost:focus-visible{background:var(--gold);color:var(--ink)}
+
+/* Retorno do pagamento */
+.result{margin-top:30px}
+.result-box{padding:22px 18px;border-top:1px solid var(--gold-soft);border-bottom:1px solid var(--gold-soft)}
+.result-amount{display:block;font:italic 400 40px/1.1 "Playfair Display",Georgia,serif;color:var(--gold)}
+.result-text{margin:12px auto 0;max-width:400px;font-size:13.5px;line-height:1.7;color:var(--muted)}
+.result-actions{display:grid;justify-items:center;gap:14px}
+.letter-link{font-size:11px;letter-spacing:.08em;color:var(--muted);text-decoration:none;border-bottom:1px solid rgba(167,159,149,.35);padding-bottom:3px}
+.letter-link:hover{color:var(--ivory)}
+
+.letter-sign{margin:40px 0 0;font:italic 400 16px/1.4 "Playfair Display",Georgia,serif;color:var(--muted)}
+.letter-sign span{display:block;margin-top:6px;font:normal 400 11px/1 "DM Sans",Arial,sans-serif;letter-spacing:.5em;color:var(--gold);padding-left:.5em}
+
+[hidden]{display:none !important}
+
+@media (max-width:600px){
+  .stage{padding:0 10px 40px}
+  .letter-inner{padding:48px 22px 38px}
+  .letter-border{inset:10px}
+  .gift-card{padding:20px 14px}
+  /* 5 valores no celular: 3 em cima e 2 centralizados embaixo. */
+  .amounts{grid-template-columns:repeat(6,1fr)}
+  .amount{grid-column:span 2}
+  .amount:nth-of-type(4){grid-column:2 / span 2}
+  .amount span{font-size:16px;padding:14px 4px}
+}
+@media (prefers-reduced-motion:reduce){
+  .letter,.gift-card::after,.letter-kicker .dot,.gift-card-code b.revealed,.gift-card.is-revealed{animation:none}
+  .gift-card-amount{transition:none}
+}
