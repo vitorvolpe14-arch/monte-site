@@ -226,9 +226,11 @@ function receiptBlock(card, expiresAt) {
         "</table>";
 }
 
-// E-mail para quem comprou: só a confirmação da compra. O código e o PDF não vão no e-mail: o
-// vale em PDF fica para baixar na página que abre logo depois do pagamento.
-function giftCardBuyerEmail({ card, expiresAt }) {
+// E-mail para quem comprou: a confirmação da compra com o vale em PDF anexo (pdfAttached), como
+// garantia se a página que abre depois do pagamento for fechada antes de baixar. O código não vai
+// no texto do e-mail, só no PDF. Se o PDF não puder ser gerado, o e-mail sai sem o anexo e
+// manda baixar na página.
+function giftCardBuyerEmail({ card, expiresAt, pdfAttached = false }) {
     const buyer = firstName(card.buyer_name);
     const toFull = cleanLine(card.recipient_name);
     const to = firstName(toFull);
@@ -237,13 +239,18 @@ function giftCardBuyerEmail({ card, expiresAt }) {
         '<h1 style="margin:0 0 18px;font-size:28px;font-weight:500;">' + escapeHtml(buyer ? "Obrigada, " + buyer + "." : "Obrigada.") + "</h1>" +
         '<p style="font-size:15px;line-height:1.7;color:#555;">Recebemos o pagamento do seu vale-presente MONTÊ de <strong>' + escapeHtml(amount) +
         "</strong> para <strong>" + escapeHtml(toFull) + "</strong>.</p>" +
-        '<p style="font-size:15px;line-height:1.7;color:#555;">O vale em PDF, com o código, fica para baixar na página que abriu logo depois do pagamento, para você enviar para ' +
+        '<p style="font-size:15px;line-height:1.7;color:#555;">' +
+        (pdfAttached
+            ? "O vale em PDF, com o código, está anexo neste e-mail (é o mesmo da página que abriu logo depois do pagamento), para você enviar para "
+            : "O vale em PDF, com o código, fica para baixar na página que abriu logo depois do pagamento, para você enviar para ") +
         escapeHtml(to || "quem vai ganhar") + " pelo WhatsApp ou por e-mail.</p>" +
         receiptBlock(card, expiresAt) +
         '<p style="font-size:14px;line-height:1.7;color:#555;margin:24px 0 0;">Precisa de ajuda? Fale com a MONTÊ pelo WhatsApp ' + STORE_WHATSAPP + ".</p>" +
         termsBlock());
     const text = "Compra confirmada. Recebemos o pagamento do seu vale-presente MONTÊ de " + amount + " para " + toFull + ".\n\n" +
-        "O vale em PDF, com o código, fica para baixar na página que abriu logo depois do pagamento.\n\n" +
+        (pdfAttached
+            ? "O vale em PDF, com o código, está anexo neste e-mail (é o mesmo da página que abriu logo depois do pagamento).\n\n"
+            : "O vale em PDF, com o código, fica para baixar na página que abriu logo depois do pagamento.\n\n") +
         "Validade: até " + formatGiftCardDate(expiresAt) + " (" + GIFT_CARD_VALID_DAYS + " dias, uso único).\nTotal pago: " + amount + "\n\n" +
         "Precisa de ajuda? WhatsApp " + STORE_WHATSAPP + ".\n\n" + TERMS;
     return {

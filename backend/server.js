@@ -7880,7 +7880,8 @@ app.post(
    válido por 30 dias, com um código que nenhum outro cupom tem (nome de quem ganha + valor
    + 2 números, ex.: BIA350-47). A página de retorno (/vale-presente.html?pedido=VP-...)
    mostra o cartão e baixa o PDF (backend/gift-card-pdf.js) para quem comprou enviar; o
-   e-mail de quem comprou é só a confirmação da compra, e a loja recebe o código e o PDF.
+   e-mail de quem comprou é a confirmação da compra com o mesmo PDF anexo, e a loja recebe o
+   código e o PDF.
 ===================================================== */
 
 async function loadGiftCard(orderNsu) {
@@ -8017,8 +8018,8 @@ async function sendGiftCardEmail({ to, subject, html, text, idempotencyKey, orde
     return data?.id || null;
 }
 
-// E-mail para quem comprou (obrigatório; só a confirmação da compra, sem código nem PDF) e aviso
-// para a loja, com o código e o PDF anexo (se o PDF falhar, o aviso sai sem o anexo).
+// E-mail para quem comprou (obrigatório; a confirmação da compra com o PDF anexo) e aviso para a
+// loja, com o código e o mesmo PDF. Se o PDF falhar, os dois e-mails saem sem o anexo.
 async function sendGiftCardEmails(card) {
     if (!RESEND_API_KEY || !RESEND_FROM_EMAIL) {
         await patchGiftCard(card.id, { email_status: "not_configured" }).catch(() => {});
@@ -8026,9 +8027,16 @@ async function sendGiftCardEmails(card) {
     }
     const nsu = card.order_nsu;
     const data = { card, code: card.code, expiresAt: card.expires_at };
+    let attachments = [];
     try {
-        const buyer = giftCardBuyerEmail(data);
-        await sendGiftCardEmail({ to: [card.buyer_email], ...buyer, idempotencyKey: "monte-giftcard-confirmation-" + nsu, orderNsu: nsu });
+        const pdf = await buildGiftCardPdf(card);
+        attachments = [{ filename: pdf.filename, content: Buffer.from(pdf.bytes).toString("base64"), content_type: "application/pdf" }];
+    } catch (error) {
+        console.error("Vale-presente: PDF não gerado", nsu, error.message);
+    }
+    try {
+        const buyer = giftCardBuyerEmail({ ...data, pdfAttached: attachments.length > 0 });
+        await sendGiftCardEmail({ to: [card.buyer_email], ...buyer, attachments, idempotencyKey: "monte-giftcard-confirmation-" + nsu, orderNsu: nsu });
     } catch (error) {
         console.error("Vale-presente: e-mail não enviado", nsu, error.message);
         await patchGiftCard(card.id, { email_status: "error" }).catch(() => {});
@@ -8036,13 +8044,6 @@ async function sendGiftCardEmails(card) {
     }
     const admins = String(ORDER_NOTIFICATION_EMAILS || "").split(",").map(v => v.trim().toLowerCase()).filter(Boolean);
     if (admins.length) {
-        let attachments = [];
-        try {
-            const pdf = await buildGiftCardPdf(card);
-            attachments = [{ filename: pdf.filename, content: Buffer.from(pdf.bytes).toString("base64"), content_type: "application/pdf" }];
-        } catch (error) {
-            console.error("Vale-presente: PDF não gerado", nsu, error.message);
-        }
         const admin = giftCardAdminEmail(data);
         await sendGiftCardEmail({ to: admins, ...admin, attachments, idempotencyKey: "monte-giftcard-store-" + nsu, orderNsu: nsu })
             .catch(error => console.error("Vale-presente: aviso da loja não enviado", nsu, error.message));

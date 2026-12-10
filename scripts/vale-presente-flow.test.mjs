@@ -1,6 +1,6 @@
 // Compra do vale-presente de ponta a ponta, com Supabase, InfinitePay e Resend simulados:
 // checkout → aviso de pagamento → cupom BIA350-NN (valor fixo, uso único, 30 dias) → e-mail para quem
-// comprou só de confirmação → página de retorno com o cartão e o PDF para baixar.
+// comprou com a confirmação e o PDF anexo → página de retorno com o cartão e o PDF para baixar.
 // Rodar: node --test scripts/*.test.mjs
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -113,7 +113,7 @@ const form = {
     recipient: { name: "Bia Lima" }
 };
 
-test("vale-presente: compra, pagamento, código com o nome, PDF para baixar e e-mail só de confirmação", async () => {
+test("vale-presente: compra, pagamento, código com o nome, PDF para baixar e PDF anexo no e-mail", async () => {
     await withServer(async base => {
         const bad = await call(base, "/api/vale-presente/checkout", { ...form, amount: 300 });
         assert.equal(bad.status, 400);
@@ -158,18 +158,22 @@ test("vale-presente: compra, pagamento, código com o nome, PDF para baixar e e-
         const days = (new Date(coupon.expires_at) - Date.now()) / 86400000;
         assert.ok(days > 29.9 && days < 31.1, "validade: " + days);
 
-        // Quem comprou recebe só a confirmação (sem código, sem PDF); a loja, o código e o PDF.
+        // Quem comprou recebe a confirmação com o PDF anexo (o código só no PDF); a loja, o código e o PDF.
         assert.equal(sent.length, 2);
         assert.deepEqual(sent.map(m => m.to[0]), ["ana@exemplo.com", "dono@exemplo.com"]);
         const [buyerMail, adminMail] = sent;
         assert.equal(buyerMail.html.includes(card.code), false, "o código não vai no e-mail de quem comprou");
         assert.equal(buyerMail.text.includes(card.code), false);
-        assert.equal(buyerMail.attachments, undefined, "o PDF não vai no e-mail de quem comprou");
+        assert.equal(buyerMail.attachments?.length, 1, "o PDF vai anexo no e-mail de quem comprou");
+        assert.equal(buyerMail.attachments[0].filename, "vale-presente-MONTE-" + card.code + ".pdf");
+        assert.equal(buyerMail.attachments[0].content_type, "application/pdf");
+        assert.match(buyerMail.html, /está anexo neste e-mail/);
         assert.match(buyerMail.subject, /^Compra confirmada/);
         assert.ok(adminMail.html.includes(card.code));
         assert.equal(adminMail.attachments?.length, 1);
         assert.equal(adminMail.attachments[0].filename, "vale-presente-MONTE-" + card.code + ".pdf");
         assert.equal(Buffer.from(adminMail.attachments[0].content, "base64").subarray(0, 5).toString(), "%PDF-");
+        assert.equal(buyerMail.attachments[0].content, adminMail.attachments[0].content, "o mesmo PDF para quem comprou e para a loja");
 
         // Aviso repetido: nada muda (nem cupom novo, nem e-mail novo).
         const again = await call(base, "/webhook-infinitepay", hook);

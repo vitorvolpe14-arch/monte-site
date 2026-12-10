@@ -6073,9 +6073,12 @@ canvas {
 
 /* =====================================================
    VALE-PRESENTE (home): só o vídeo (o envelope abre e mostra o cartão), com o texto
-   ao lado, nas cores do cartão: fundo bege, moldura dourada fina, texto marrom-escuro
+   ao lado, nas cores do cartão: fundo bege, linha dourada fina, texto marrom-escuro
    e o bordô do "Montê" no botão. Os valores ficam na página de compra,
    /vale-presente.html (não entra na sacola nem no estoque).
+   O vídeo preenche a área dele inteira, sem cortar nada: a área tem o formato do vídeo
+   (em pé, 9:16). Celular: de uma borda à outra da tela. Computador: da altura da seção,
+   encostado na borda esquerda, e o texto ao lado.
 ===================================================== */
 
 .gift-showcase {
@@ -6086,11 +6089,8 @@ canvas {
     --gift-gold: #b4925a;
     --gift-wine: #6d2234;
     display: grid;
-    grid-template-columns: auto minmax(0, 440px);
-    justify-content: center;
+    grid-template-columns: auto minmax(0, 1fr);
     align-items: center;
-    gap: clamp(32px, 5vw, 72px);
-    padding: clamp(36px, 4vw, 56px) clamp(24px, 5vw, 72px);
     background: var(--gift-beige);
     color: var(--gift-ink);
     border-top: 1px solid rgba(180, 146, 90, .3);
@@ -6102,24 +6102,21 @@ canvas {
     display: block;
 }
 
-/* Vídeo com a moldura dourada dupla do cartão. */
+/* O vídeo ocupa a caixa toda (mesmo formato do vídeo: nada é cortado), com uma linha
+   dourada fina por dentro, como a moldura do cartão. */
 .gift-showcase-item {
     position: relative;
     display: block;
-    /* Grande, mas cabendo na altura da tela do computador. */
-    width: min(clamp(260px, 27vw, 400px), calc((100vh - 120px) * 9 / 16));
+    height: clamp(560px, 88vh, 880px);
     aspect-ratio: 9 / 16;
-    padding: 10px;
-    background: var(--gift-paper);
-    border: 1px solid rgba(180, 146, 90, .45);
-    box-shadow: 0 24px 44px -28px rgba(60, 40, 25, .45);
+    background: #4a0f1c;
 }
 
 .gift-showcase-item::after {
     content: "";
     position: absolute;
-    inset: 5px;
-    border: 1px solid rgba(180, 146, 90, .32);
+    inset: 12px;
+    border: 1px solid rgba(201, 168, 112, .55);
     pointer-events: none;
 }
 
@@ -6128,13 +6125,15 @@ canvas {
     width: 100%;
     height: 100%;
     object-fit: cover;
-    background: #e7dccd;
 }
 
 .gift-showcase-copy {
     display: flex;
     flex-direction: column;
     justify-content: center;
+    justify-self: center;
+    max-width: 560px;
+    padding: 48px clamp(40px, 6vw, 96px);
 }
 
 .gift-showcase-copy .eyebrow {
@@ -6186,22 +6185,32 @@ canvas {
     color: #7a6c62;
 }
 
-/* Celular e tablet: o vídeo centralizado em cima e o texto embaixo. */
+/* Celular e tablet: o vídeo em cima, de uma borda à outra da tela (no tablet, da altura
+   da tela, no meio), e o texto embaixo. */
 @media (max-width: 1023px) {
     .gift-showcase {
         grid-template-columns: 1fr;
         justify-items: center;
         gap: 28px;
-        padding: 32px 22px 44px;
+        padding: 0 0 44px;
+    }
+
+    .gift-showcase-media {
+        width: 100%;
+        display: flex;
+        justify-content: center;
     }
 
     .gift-showcase-item {
-        width: min(84vw, 380px);
+        height: auto;
+        width: min(100%, calc(92vh * 9 / 16));
+        width: min(100%, calc(92svh * 9 / 16));
     }
 
     .gift-showcase-copy {
         width: 100%;
-        max-width: 460px;
+        max-width: 504px;
+        padding: 0 22px;
     }
 }
 
