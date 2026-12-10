@@ -204,7 +204,7 @@ async function giftCardPdf({ amount, to, from, message, code, expiresOn, date = 
     return doc.save();
 }
 
-// Nome do arquivo: vale-presente-MONTE-BIA350-47.pdf
+// Nome do arquivo: vale-presente-MONTE-350-K7Q4M.pdf
 function giftCardPdfFilename(code) {
     return "vale-presente-MONTE-" + String(code || "").replace(/[^A-Za-z0-9-]/g, "") + ".pdf";
 }
