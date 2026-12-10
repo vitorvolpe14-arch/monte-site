@@ -1,6 +1,7 @@
 /* Página do vale-presente de Natal: escolha do valor, dados e pagamento pela InfinitePay.
    Na volta do pagamento (?pedido=VP-...), mostra a confirmação e, com o vale pago, o cartão e o
-   botão para baixar o PDF (e enviar pelo WhatsApp ou e-mail). O e-mail é só a confirmação. */
+   botão para baixar o PDF (e enviar pelo WhatsApp ou e-mail). O mesmo PDF vai anexo no e-mail
+   de confirmação de quem comprou. */
 (function () {
   "use strict";
 
@@ -274,8 +275,8 @@
     $("resultReady").hidden = false;
     $("pdfLink").href = status.pdf_url;
     $("copyButton").hidden = !code;
-    $("resultNote").textContent = "A confirmação da compra foi para o seu e-mail" +
-      (status.buyer_email_hint ? " (" + status.buyer_email_hint + ")" : "") + ". O vale fica só aqui: baixe o PDF antes de fechar a página.";
+    $("resultNote").textContent = "O vale em PDF também vai para o seu e-mail" +
+      (status.buyer_email_hint ? " (" + status.buyer_email_hint + ")" : "") + ", junto com a confirmação da compra.";
 
     if (card.expired) {
       $("title").textContent = "Este vale venceu.";

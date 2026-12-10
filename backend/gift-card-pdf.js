@@ -1,8 +1,9 @@
-// PDF do vale-presente, no padrão do cartão impresso da MONTÊ: papel creme, moldura dourada fina
-// com os cantos em degrau, "GIFT / VALE PRESENTE / R$ 350,00" e "Montê" em bordô. Além disso:
-// para quem, código, validade e a mensagem de quem comprou.
-// Quem comprou baixa o PDF na página logo depois do pagamento (/api/vale-presente/pdf) e manda
-// para quem vai ganhar (WhatsApp ou e-mail). A loja recebe o mesmo PDF no aviso de venda.
+// PDF do vale-presente, no padrão do cartão impresso da MONTÊ: deitado (A4 horizontal), papel
+// creme, moldura dourada fina com os cantos em degrau, "GIFT / VALE PRESENTE / Montê" e o valor.
+// Além disso: para quem, código, validade e a mensagem de quem comprou.
+// Quem comprou baixa o PDF na página logo depois do pagamento (/api/vale-presente/pdf) e também o
+// recebe anexo no e-mail de confirmação, para mandar para quem vai ganhar (WhatsApp ou e-mail).
+// A loja recebe o mesmo PDF no aviso de venda.
 // Feito com pdf-lib (JavaScript puro: roda no Render e no Cloudflare Workers) e as fontes do site
 // (backend/gift-card-pdf-fonts.js, gerado por scripts/gift-card-pdf-fonts.py).
 
@@ -25,8 +26,9 @@ function pdfLib() {
     return lib;
 }
 
-const W = 620;
-const H = 700;
+// A4 deitado (mais largo que alto, como o cartão impresso; também dá para imprimir).
+const W = 842;
+const H = 595;
 
 // Só os caracteres que a fonte tem (emoji e outros somem), com os espaços juntos.
 function fitToFont(text, font) {
@@ -127,64 +129,74 @@ async function giftCardPdf({ amount, to, from, message, code, expiresOn, date = 
     page.drawRectangle({ x: 0, y: 0, width: W, height: H, color: PAPER });
     drawFrame(page, GOLD);
 
-    // GIFT / VALE PRESENTE / R$ 350,00 (como no cartão impresso)
-    drawCentered(page, "GIFT", { y: H - 120, font: serif, size: 15, color: INK, spacing: 3 });
-    drawCentered(page, "VALE PRESENTE", { y: H - 162, font: serif, size: 31, color: INK, spacing: 2.2 });
-    drawCentered(page, fitToFont(amount, serif), { y: H - 248, font: serif, size: 68, color: INK });
-
-    const toName = fitToFont(to, serifItalic);
-    if (toName) drawCentered(page, "para " + toName, { y: H - 294, font: serifItalic, size: 20, color: MUTED });
-
-    // Código numa caixa (a letra diminui se o código for comprido)
-    drawCentered(page, "CÓDIGO", { y: H - 336, font: sansMedium, size: 8, color: MUTED, spacing: 3 });
-    const codeText = fitToFont(code, sansMedium);
-    let codeSize = 22;
-    let codeSpacing = 2.4;
-    while (codeSize > 11 && spacedWidth(codeText, sansMedium, codeSize, codeSpacing) > W - 200) {
-        codeSize -= 1;
-        codeSpacing = codeSize / 10;
-    }
-    const codeWidth = spacedWidth(codeText, sansMedium, codeSize, codeSpacing);
-    const boxWidth = Math.min(W - 160, Math.max(230, codeWidth + 60));
-    page.drawRectangle({ x: W / 2 - boxWidth / 2, y: H - 396, width: boxWidth, height: 46, borderColor: GOLD, borderWidth: 0.8 });
-    drawCentered(page, codeText, { y: H - 380 + (22 - codeSize) * 0.35, font: sansMedium, size: codeSize, color: INK, spacing: codeSpacing });
-
-    drawCentered(page, "Válido até " + expiresOn + "  ·  uso único", { y: H - 420, font: sans, size: 9.5, color: MUTED, spacing: 0.4 });
-
     // Mensagem de quem comprou (opcional): até 4 linhas na letra maior, 5 na menor; muitas quebras
     // de linha viram espaço e o que ainda sobrar termina em "…".
     const note = fitToFont(message, serifItalic);
+    const fromName = fitToFont(from, sansMedium);
+    let lines = [];
+    let size = 14;
+    let lead = 19.5;
     if (note) {
-        page.drawLine({ start: { x: W / 2 - 22, y: H - 446 }, end: { x: W / 2 + 22, y: H - 446 }, thickness: 0.7, color: GOLD });
-        const width = W - 180;
-        let size = 14.5;
-        let lead = 20;
-        let lines = wrapLines(note, serifItalic, size, width);
-        if (lines.length > 4) { size = 12.5; lead = 17; lines = wrapLines(note, serifItalic, size, width); }
+        const width = W - 260;
+        lines = wrapLines(note, serifItalic, size, width);
+        if (lines.length > 4) { size = 12.5; lead = 16.5; lines = wrapLines(note, serifItalic, size, width); }
         if (lines.length > 5) lines = wrapLines(note.replace(/\n+/g, " "), serifItalic, size, width);
         if (lines.length > 5) {
             lines = lines.slice(0, 5);
             lines[4] = lines[4].replace(/\s*\S*$/, "") + "…";
         }
-        let y = H - 474;
+    }
+    // O bloco (do GIFT até a mensagem) fica no meio da altura, entre a moldura e as letras miúdas
+    // de baixo; sem mensagem ele desce. "top" é a referência de cima do bloco.
+    const lastLine = 417 + (lines.length - 1) * lead;
+    const blockBottom = !note ? 377 : (fromName ? lastLine + lead + 7 : lastLine + 4);
+    const top = Math.min(H, (H - 60 + 84) / 2 + (76 + blockBottom) / 2);
+
+    // GIFT / VALE PRESENTE / Montê e o valor (como no cartão impresso)
+    drawCentered(page, "GIFT", { y: top - 88, font: serif, size: 14, color: INK, spacing: 3 });
+    drawCentered(page, "VALE PRESENTE", { y: top - 124, font: serif, size: 28, color: INK, spacing: 2.2 });
+    drawCentered(page, "Montê", { y: top - 158, font: serifItalic, size: 24, color: WINE });
+    drawCentered(page, fitToFont(amount, serif), { y: top - 228, font: serif, size: 60, color: INK });
+
+    const toName = fitToFont(to, serifItalic);
+    if (toName) drawCentered(page, "para " + toName, { y: top - 262, font: serifItalic, size: 19, color: MUTED });
+
+    // Código numa caixa (a letra diminui se o código for comprido)
+    drawCentered(page, "CÓDIGO", { y: top - 294, font: sansMedium, size: 8, color: MUTED, spacing: 3 });
+    const codeText = fitToFont(code, sansMedium);
+    let codeSize = 22;
+    let codeSpacing = 2.4;
+    while (codeSize > 11 && spacedWidth(codeText, sansMedium, codeSize, codeSpacing) > W - 300) {
+        codeSize -= 1;
+        codeSpacing = codeSize / 10;
+    }
+    const codeWidth = spacedWidth(codeText, sansMedium, codeSize, codeSpacing);
+    const boxWidth = Math.min(W - 260, Math.max(230, codeWidth + 60));
+    const boxY = top - 352;
+    page.drawRectangle({ x: W / 2 - boxWidth / 2, y: boxY, width: boxWidth, height: 44, borderColor: GOLD, borderWidth: 0.8 });
+    drawCentered(page, codeText, { y: boxY + 15 + (22 - codeSize) * 0.35, font: sansMedium, size: codeSize, color: INK, spacing: codeSpacing });
+
+    drawCentered(page, "Válido até " + expiresOn + "  ·  uso único", { y: top - 374, font: sans, size: 9.5, color: MUTED, spacing: 0.4 });
+
+    if (note) {
+        page.drawLine({ start: { x: W / 2 - 22, y: top - 394 }, end: { x: W / 2 + 22, y: top - 394 }, thickness: 0.7, color: GOLD });
+        let y = top - 417;
         for (const line of lines) {
             if (line) drawCentered(page, line, { y, font: serifItalic, size, color: INK });
             y -= lead;
         }
-        const fromName = fitToFont(from, sansMedium);
         if (fromName) drawCentered(page, "— " + fromName.toUpperCase(), { y: y - 4, font: sansMedium, size: 8.5, color: WINE, spacing: 2 });
     }
 
-    // Montê em bordô e, bem pequeno, como usar.
-    drawCentered(page, "Montê", { y: 100, font: serif, size: 21, color: WINE });
+    // Bem pequeno, embaixo: como usar e as regras.
     const how = "Use em " + siteLabel + ": na finalização da compra, digite o código no campo \"Cupom ou vale-presente\".";
-    let y = 76;
-    for (const line of wrapLines(how, sans, 8, W - 170)) {
+    let y = 66;
+    for (const line of wrapLines(how, sans, 8, W - 260)) {
         drawCentered(page, line, { y, font: sans, size: 8, color: MUTED });
         y -= 11;
     }
     const terms = "Uma única compra no site, nas peças; o frete é à parte. Se a compra for menor que o vale, a diferença não fica de saldo. Não acumula com outro cupom.";
-    for (const line of wrapLines(terms, sans, 6.5, W - 170)) {
+    for (const line of wrapLines(terms, sans, 6.5, W - 260)) {
         drawCentered(page, line, { y, font: sans, size: 6.5, color: MUTED });
         y -= 9;
     }

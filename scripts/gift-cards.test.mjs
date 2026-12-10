@@ -111,8 +111,16 @@ const card = {
     expires_at: "2027-01-10T02:59:59Z"
 };
 
-test("e-mail de quem comprou: só a confirmação da compra (sem código, sem PDF, sem link)", () => {
+test("e-mail de quem comprou: confirmação da compra com o PDF anexo (o código só no PDF, sem link)", () => {
+    const attached = gift.giftCardBuyerEmail({ card: { ...card, paid_at: "2026-12-10T12:20:00Z" }, code: card.code, expiresAt: card.expires_at, pdfAttached: true });
+    assert.match(attached.html, /está anexo neste e-mail/);
+    assert.match(attached.text, /está anexo neste e-mail/);
+    assert.doesNotMatch(attached.html + attached.text + attached.subject, /BIA450-47/, "o código vai no PDF, não no texto");
+    assert.doesNotMatch(attached.html, /href=/);
+
+    // Sem o PDF (falhou ao gerar): manda baixar na página.
     const mail = gift.giftCardBuyerEmail({ card: { ...card, paid_at: "2026-12-10T12:20:00Z" }, code: card.code, expiresAt: card.expires_at });
+    assert.doesNotMatch(mail.html, /anexo/);
     assert.match(mail.subject, /Compra confirmada: vale-presente MONTÊ para Bia \(R\$ 450,00\)/);
     assert.doesNotMatch(mail.html + mail.text + mail.subject, /BIA450-47/);
     assert.doesNotMatch(mail.html, /href=/);
