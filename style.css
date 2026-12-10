@@ -6072,22 +6072,29 @@ canvas {
 
 
 /* =====================================================
-   VALE-PRESENTE (home): só o vídeo (o envelope abre e mostra o cartão), no bordô do
-   veludo, com o texto ao lado. Os valores ficam na página de compra,
+   VALE-PRESENTE (home): só o vídeo (o envelope abre e mostra o cartão), com o texto
+   ao lado, nas cores do cartão: fundo bege, moldura dourada fina, texto marrom-escuro
+   e o bordô do "Montê" no botão. Os valores ficam na página de compra,
    /vale-presente.html (não entra na sacola nem no estoque).
 ===================================================== */
 
 .gift-showcase {
-    --gift-wine: #3b030c;
-    --gift-cream: #f7f3ed;
+    --gift-beige: #efe7dc;
+    --gift-paper: #f8f4ee;
+    --gift-ink: #2b2220;
+    --gift-ink-2: #4a3d37;
+    --gift-gold: #b4925a;
+    --gift-wine: #6d2234;
     display: grid;
     grid-template-columns: auto minmax(0, 440px);
     justify-content: center;
     align-items: center;
     gap: clamp(32px, 5vw, 72px);
     padding: clamp(36px, 4vw, 56px) clamp(24px, 5vw, 72px);
-    background: radial-gradient(90% 120% at 35% 45%, #5a0c1c 0%, var(--gift-wine) 70%);
-    color: var(--gift-cream);
+    background: var(--gift-beige);
+    color: var(--gift-ink);
+    border-top: 1px solid rgba(180, 146, 90, .3);
+    border-bottom: 1px solid rgba(180, 146, 90, .3);
     overflow: hidden;
 }
 
@@ -6095,22 +6102,23 @@ canvas {
     display: block;
 }
 
+/* Vídeo com a moldura dourada dupla do cartão. */
 .gift-showcase-item {
     position: relative;
     display: block;
     width: clamp(220px, 21vw, 300px);
     aspect-ratio: 9 / 16;
-    overflow: hidden;
-    background: #2b040c;
-    box-shadow: 0 34px 60px -36px rgba(0, 0, 0, .85);
+    padding: 10px;
+    background: var(--gift-paper);
+    border: 1px solid rgba(180, 146, 90, .45);
+    box-shadow: 0 24px 44px -28px rgba(60, 40, 25, .45);
 }
 
-/* Moldura dourada fina, como a do cartão. */
 .gift-showcase-item::after {
     content: "";
     position: absolute;
-    inset: 8px;
-    border: 1px solid rgba(214, 182, 128, .5);
+    inset: 5px;
+    border: 1px solid rgba(180, 146, 90, .32);
     pointer-events: none;
 }
 
@@ -6119,6 +6127,7 @@ canvas {
     width: 100%;
     height: 100%;
     object-fit: cover;
+    background: #e7dccd;
 }
 
 .gift-showcase-copy {
@@ -6130,7 +6139,7 @@ canvas {
 .gift-showcase-copy .eyebrow {
     font-size: 11px;
     letter-spacing: .24em;
-    color: #d6b680;
+    color: var(--gift-wine);
 }
 
 .gift-showcase-copy h2 {
@@ -6140,10 +6149,12 @@ canvas {
     line-height: .95;
     letter-spacing: -.03em;
     margin: 0 0 22px;
+    color: var(--gift-ink);
 }
 
 .gift-showcase-copy h2 em {
     font-style: italic;
+    color: var(--gift-wine);
 }
 
 .gift-showcase-copy > p:not(.eyebrow) {
@@ -6151,12 +6162,12 @@ canvas {
     margin: 0 0 28px;
     font-size: 15px;
     line-height: 1.65;
-    color: rgba(247, 243, 237, .82);
+    color: var(--gift-ink-2);
 }
 
 .gift-showcase-button {
-    background: var(--gift-cream);
-    color: var(--gift-wine);
+    background: var(--gift-wine);
+    color: var(--gift-paper);
     font-size: 11px;
     letter-spacing: .2em;
     min-height: 50px;
@@ -6164,14 +6175,14 @@ canvas {
 
 .gift-showcase-button:hover,
 .gift-showcase-button:focus-visible {
-    background: var(--white);
-    color: var(--gift-wine);
+    background: #521827;
+    color: var(--gift-paper);
 }
 
 .gift-showcase-copy small {
     margin-top: 14px;
     font-size: 12.5px;
-    color: rgba(247, 243, 237, .66);
+    color: #7a6c62;
 }
 
 /* Celular e tablet: o vídeo centralizado em cima e o texto embaixo. */
