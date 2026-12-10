@@ -7,18 +7,20 @@
 // menor que o vale, a diferença não fica de saldo (como o cupom de valor fixo; cada peça custa
 // pelo menos R$ 1).
 //
-// Código: primeiro nome de quem ganha + valor + "-" + 2 números sorteados (ex.: BIA350-47).
+// Código: valor + "-" + 5 letras e números sorteados (ex.: 350-K7Q4M), sem o nome de quem ganha.
 // Logo depois do pagamento, a página /vale-presente.html?pedido=VP-... mostra o cartão e baixa o
 // PDF (backend/gift-card-pdf.js) para quem comprou mandar para quem vai ganhar. O e-mail de quem
 // comprou é só a confirmação da compra (sem código); a loja recebe o aviso com o código e o PDF.
 
 const GIFT_CARD_AMOUNTS = Object.freeze([250, 350, 450, 550, 650]);
 const GIFT_CARD_VALID_DAYS = 30;
-// Nome no código: até 8 letras, para o código ficar curto (no máximo 14 caracteres, como
-// GABRIELA350-47; "Alexandra" vira ALEXANDR).
-const GIFT_CARD_CODE_NAME_MAX = 8;
-// Código repetido: 8 tentativas com 2 números, 8 com 3 e 8 com 4.
-const GIFT_CARD_CODE_ATTEMPTS = 24;
+// Sorteio do código: letras e números sem os que se confundem (0 e O, 1, I e L).
+const GIFT_CARD_CODE_LETTERS = "ABCDEFGHJKMNPQRSTUVWXYZ";
+const GIFT_CARD_CODE_DIGITS = "23456789";
+const GIFT_CARD_CODE_CHARS = GIFT_CARD_CODE_LETTERS + GIFT_CARD_CODE_DIGITS;
+const GIFT_CARD_CODE_RANDOM_LENGTH = 5;
+// Código repetido (raro: são uns 28 milhões de combinações para cada valor): sorteia de novo.
+const GIFT_CARD_CODE_ATTEMPTS = 5;
 const GIFT_CARD_NSU_PREFIX = "VP-";
 const GIFT_CARD_MESSAGE_MAX = 300;
 const GIFT_CARD_NAME_MAX = 80;
@@ -65,14 +67,6 @@ function cleanMessage(value) {
 
 const firstName = value => cleanLine(value).split(" ")[0] || "";
 
-// Primeiro nome de quem ganha, sem acento, em maiúsculas e só com letras
-// ("Ágata Lima" → "AGATA", "Maria-Clara" → "MARIACLA"), até 8 letras. Sem letras, "MONTE".
-function giftCardCodeName(recipientName) {
-    const letters = firstName(recipientName).normalize("NFD").replace(/[̀-ͯ]/g, "").toUpperCase()
-        .replace(/[^A-Z]/g, "").slice(0, GIFT_CARD_CODE_NAME_MAX);
-    return letters || "MONTE";
-}
-
 // Número de 0 a max-1 sorteado de forma uniforme: descarta o que passa do último múltiplo
 // de max para nenhum número sair mais que os outros.
 function randomBelow(max, randomBytes) {
@@ -84,12 +78,17 @@ function randomBelow(max, randomBytes) {
     throw new Error("Não foi possível sortear o código do vale-presente.");
 }
 
-// Código do vale: NOME + VALOR + "-" + números sorteados (BIA350-47).
-// attempt: tentativa, quando o código já existe: 2 números nas 8 primeiras, depois 3, depois 4.
-function generateGiftCardCode(recipientName, amount, randomBytes, attempt = 0) {
-    const digits = attempt < 8 ? 2 : attempt < 16 ? 3 : 4;
-    const number = String(randomBelow(10 ** digits, randomBytes)).padStart(digits, "0");
-    return giftCardCodeName(recipientName) + String(Math.round(Number(amount))) + "-" + number;
+// Código do vale: VALOR + "-" + 5 letras e números sorteados (350-K7Q4M): 8 caracteres divididos
+// pelo hífen. Sempre com pelo menos uma letra e um número no sorteio; sem isso, sorteia de novo.
+function generateGiftCardCode(amount, randomBytes) {
+    for (let attempt = 0; attempt < 100; attempt++) {
+        let part = "";
+        for (let i = 0; i < GIFT_CARD_CODE_RANDOM_LENGTH; i++) {
+            part += GIFT_CARD_CODE_CHARS[randomBelow(GIFT_CARD_CODE_CHARS.length, randomBytes)];
+        }
+        if (/[A-Z]/.test(part) && /[0-9]/.test(part)) return String(Math.round(Number(amount))) + "-" + part;
+    }
+    throw new Error("Não foi possível sortear o código do vale-presente.");
 }
 
 // Fim do dia (23:59:59 em Fortaleza) 30 dias depois da compra: comprado em 10/12, vale até 09/01.
@@ -288,7 +287,6 @@ module.exports = {
     newGiftCardOrderNsu,
     newGiftCardDownloadKey,
     isGiftCardDownloadKey,
-    giftCardCodeName,
     generateGiftCardCode,
     giftCardExpiresAt,
     formatGiftCardDate,

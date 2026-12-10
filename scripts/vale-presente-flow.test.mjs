@@ -1,5 +1,5 @@
 // Compra do vale-presente de ponta a ponta, com Supabase, InfinitePay e Resend simulados:
-// checkout → aviso de pagamento → cupom BIA350-NN (valor fixo, uso único, 30 dias) → e-mail para quem
+// checkout → aviso de pagamento → cupom 350-XXXXX (valor fixo, uso único, 30 dias) → e-mail para quem
 // comprou com a confirmação e o PDF anexo → página de retorno com o cartão e o PDF para baixar.
 // Rodar: node --test scripts/*.test.mjs
 import test from "node:test";
@@ -27,6 +27,8 @@ const db = { gift_cards: [], coupons: [] };
 const sent = [];
 const links = [];
 let nextId = 1;
+// Próximas criações de cupom que respondem "código já existe" (simula um sorteio repetido).
+let collideNextCoupons = 0;
 
 function matches(row, key, value) {
     if (key === "select" || key === "limit" || key === "order") return true;
@@ -57,6 +59,10 @@ function supabase(url, options) {
     if (method === "GET") return json(200, rows);
     if (method === "POST") {
         const body = JSON.parse(options.body);
+        if (path === "coupons" && collideNextCoupons > 0) {
+            collideNextCoupons--;
+            return json(409, { code: "23505", message: 'duplicate key value violates unique constraint "coupons_code_key"' });
+        }
         if (path === "coupons" && db.coupons.some(c => c.code === body.code)) {
             return json(409, { code: "23505", message: 'duplicate key value violates unique constraint "coupons_code_key"' });
         }
@@ -113,7 +119,7 @@ const form = {
     recipient: { name: "Bia Lima" }
 };
 
-test("vale-presente: compra, pagamento, código com o nome, PDF para baixar e PDF anexo no e-mail", async () => {
+test("vale-presente: compra, pagamento, código com valor e letras e números (sem o nome), PDF para baixar e PDF anexo no e-mail", async () => {
     await withServer(async base => {
         const bad = await call(base, "/api/vale-presente/checkout", { ...form, amount: 300 });
         assert.equal(bad.status, 400);
@@ -148,7 +154,8 @@ test("vale-presente: compra, pagamento, código com o nome, PDF para baixar e PD
         assert.equal(paid.status, 200, JSON.stringify(paid.body));
 
         assert.equal(card.status, "sent");
-        assert.match(card.code, /^BIA350-[0-9]{2}$/);
+        assert.match(card.code, /^350-[A-HJKMNP-Z2-9]{5}$/);
+        assert.ok(!card.code.includes("BIA"), "o nome de quem ganha não vai no código");
         const coupon = db.coupons.find(c => c.id === card.coupon_id);
         assert.equal(coupon.code, card.code);
         assert.equal(coupon.discount_type, "fixed");
@@ -198,7 +205,7 @@ test("vale-presente: compra, pagamento, código com o nome, PDF para baixar e PD
         const pdf = await realFetch(base + shown.pdf_url);
         assert.equal(pdf.status, 200);
         assert.equal(pdf.headers.get("content-type"), "application/pdf");
-        assert.match(pdf.headers.get("content-disposition"), /vale-presente-MONTE-BIA350-\d{2}\.pdf/);
+        assert.match(pdf.headers.get("content-disposition"), /vale-presente-MONTE-350-[A-Z0-9]{5}\.pdf/);
         assert.ok(Buffer.from(await pdf.arrayBuffer()).equals(Buffer.from(adminMail.attachments[0].content, "base64")),
             "o PDF da página é o mesmo do aviso da loja");
         for (const key of ["y".repeat(32), card.reveal_token.slice(0, 31), ""]) {
@@ -224,29 +231,30 @@ test("vale-presente: cupom criado num aviso que caiu é reaproveitado (sem segun
         const nsu = checkout.body.order_nsu;
         const card = db.gift_cards.find(c => c.order_nsu === nsu);
         // Simula: o cupom foi criado, mas o vale ficou "issuing" (a execução caiu há 5 minutos).
-        db.coupons.push({ id: nextId++, code: "BIA250-77", discount_type: "fixed", discount_value: 250, max_uses: 1, note: "Vale-presente " + nsu, expires_at: "2027-01-10T02:59:59Z" });
+        db.coupons.push({ id: nextId++, code: "250-K7Q4M", discount_type: "fixed", discount_value: 250, max_uses: 1, note: "Vale-presente " + nsu, expires_at: "2027-01-10T02:59:59Z" });
         Object.assign(card, { status: "issuing", claimed_at: new Date(Date.now() - 5 * 60000).toISOString() });
         const before = sent.length;
 
         const paid = await call(base, "/webhook-infinitepay", { order_nsu: nsu, transaction_nsu: "tx-2", invoice_slug: "slug-2" });
         assert.equal(paid.status, 200, JSON.stringify(paid.body));
-        assert.equal(card.code, "BIA250-77");
+        assert.equal(card.code, "250-K7Q4M");
         assert.equal(card.status, "sent");
         assert.equal(db.coupons.filter(c => c.note === "Vale-presente " + nsu).length, 1);
         assert.equal(sent.length - before, 2);
     });
 });
 
-test("vale-presente: com todos os BIA450-00 a 99 ocupados, o código ganha 3 números", async () => {
+test("vale-presente: código que já existe em outro cupom é sorteado de novo", async () => {
     await withServer(async base => {
         const checkout = await call(base, "/api/vale-presente/checkout", { ...form, amount: 450 });
         const nsu = checkout.body.order_nsu;
-        for (let i = 0; i < 100; i++) db.coupons.push({ id: nextId++, code: "BIA450-" + String(i).padStart(2, "0"), note: "ocupado" });
+        collideNextCoupons = 2;
         const paid = await call(base, "/webhook-infinitepay", { order_nsu: nsu, transaction_nsu: "tx-3", invoice_slug: "slug-3" });
         assert.equal(paid.status, 200, JSON.stringify(paid.body));
         const card = db.gift_cards.find(c => c.order_nsu === nsu);
-        assert.match(card.code, /^BIA450-[0-9]{3}$/);
-        assert.equal(new Set(db.coupons.map(c => c.code)).size, db.coupons.length, "códigos repetidos");
+        assert.equal(collideNextCoupons, 0, "as duas primeiras tentativas deram código repetido");
+        assert.match(card.code, /^450-[A-Z0-9]{5}$/);
+        assert.equal(db.coupons.filter(c => c.note === "Vale-presente " + nsu).length, 1);
         assert.equal(card.status, "sent");
     });
 });

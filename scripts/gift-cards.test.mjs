@@ -46,38 +46,34 @@ test("dados do formulário limpos e conferidos (sem e-mail de quem ganha)", () =
     assert.equal(gift.validateGiftCardRequest(null).ok, false);
 });
 
-test("código: primeiro nome de quem ganha + valor + 2 números", () => {
-    assert.equal(gift.giftCardCodeName("Bia Lima"), "BIA");
-    assert.equal(gift.giftCardCodeName("  ágata   souza"), "AGATA");
-    assert.equal(gift.giftCardCodeName("Gabriela Souza"), "GABRIELA");
-    assert.equal(gift.giftCardCodeName("Conceição"), "CONCEICA");
-    assert.equal(gift.giftCardCodeName("Maria-Clara Dias"), "MARIACLA");
-    assert.equal(gift.giftCardCodeName("Alexandra"), "ALEXANDR");
-    assert.equal(gift.giftCardCodeName("123"), "MONTE");
-
+test("código: valor + hífen + 5 letras e números sorteados, sem o nome", () => {
     const seen = new Set();
+    const chars = new Set();
     for (let i = 0; i < 3000; i++) {
-        const code = gift.generateGiftCardCode("Bia Lima", 350, randomBytes);
-        assert.match(code, /^BIA350-[0-9]{2}$/);
+        const code = gift.generateGiftCardCode(350, randomBytes);
+        assert.match(code, /^350-[A-HJKMNP-Z2-9]{5}$/, code);
+        const part = code.slice(4);
+        assert.ok(/[A-Z]/.test(part) && /[0-9]/.test(part), "letras e números: " + code);
+        assert.equal(code.replace("-", "").length, 8, "8 caracteres além do hífen");
+        assert.ok(/^[A-Z0-9_-]{3,30}$/.test(code), "cabe no formato do cupom");
         seen.add(code);
+        for (const c of part) chars.add(c);
     }
-    assert.equal(seen.size, 100, "os 100 finais saem");
+    assert.ok(seen.size > 2990, "quase nunca repete");
+    // Sem os que se confundem (0 e O, 1, I e L); os outros 31 aparecem.
+    for (const c of "0O1IL") assert.equal(chars.has(c), false, c);
+    assert.equal(chars.size, 31);
+    for (const amount of gift.GIFT_CARD_AMOUNTS) {
+        assert.match(gift.generateGiftCardCode(amount, randomBytes), new RegExp("^" + amount + "-[A-Z0-9]{5}$"));
+    }
+    assert.equal(gift.GIFT_CARD_CODE_ATTEMPTS, 5);
 
-    // Código curto: no máximo 14 caracteres com 2 números (GABRIELA350-47).
-    assert.match(gift.generateGiftCardCode("Maximilianoaugusto Ferreira", 650, randomBytes), /^MAXIMILI650-[0-9]{2}$/);
-    assert.ok(gift.generateGiftCardCode("Maximilianoaugusto", 650, randomBytes).length <= 14);
-
-    // Depois de 8 tentativas repetidas, 3 números; depois de 16, 4. Cabe no limite do cupom (30).
-    assert.match(gift.generateGiftCardCode("Bia", 650, randomBytes, 8), /^BIA650-[0-9]{3}$/);
-    assert.match(gift.generateGiftCardCode("Bia", 650, randomBytes, 16), /^BIA650-[0-9]{4}$/);
-    const longest = gift.generateGiftCardCode("Maximilianoaugustoferreira", 650, randomBytes, 23);
-    assert.ok(longest.length <= 16 && /^[A-Z0-9_-]{3,30}$/.test(longest), longest);
-    assert.equal(gift.GIFT_CARD_CODE_ATTEMPTS, 24);
-
-    // Número acima do último múltiplo de 100 é descartado (sorteia de novo); zero à esquerda fica.
-    const values = [0xffffffff, 7];
+    // Sorteio só com letras (ou só números) é descartado e sorteia de novo; o número acima do
+    // último múltiplo de 31 também é descartado.
+    const values = [0, 1, 2, 3, 4, 0xffffffff, 0, 23, 1, 24, 2];
     const fake = () => { const b = Buffer.alloc(4); b.writeUInt32BE(values.shift()); return b; };
-    assert.equal(gift.generateGiftCardCode("Bia", 250, fake), "BIA250-07");
+    assert.equal(gift.generateGiftCardCode(250, fake), "250-A2B3C");
+    assert.equal(values.length, 0);
 });
 
 test("pedido do vale começa com VP- e a chave do download do PDF tem 32 caracteres", () => {

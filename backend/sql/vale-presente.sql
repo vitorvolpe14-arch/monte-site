@@ -5,8 +5,9 @@
 --
 -- Quem compra escolhe R$ 250, 350, 450, 550 ou 650 na página /vale-presente.html e paga pela
 -- InfinitePay (order_nsu começando com "VP-"). Com o pagamento confirmado, o servidor gera o
--- código (primeiro nome de quem ganha, até 8 letras, + valor + "-" + 2 números, ex.: BIA350-47;
--- se já existir, sorteia de novo e depois passa a 3 e 4 números) e cria um cupom de valor fixo,
+-- código (valor + "-" + 5 letras e números sorteados, ex.: 350-K7Q4M; os vales vendidos antes
+-- de 10/12/2026 têm o código antigo com o nome, ex.: BIA350-47; se o código já existir, sorteia
+-- de novo) e cria um cupom de valor fixo,
 -- uso único, válido por 30 dias a partir da compra (tabela coupons, note "Vale-presente
 -- VP-..."). O resgate é o mesmo do cupom: campo "Cupom ou vale-presente" no checkout, com a
 -- trava da claim_coupon (cupons.sql).

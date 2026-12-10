@@ -34,13 +34,6 @@
     return String(value || "").trim().split(/\s+/)[0] || "";
   }
 
-  // Nome no código, como o servidor faz (backend/gift-cards.js, giftCardCodeName).
-  function codeName(value) {
-    const letters = firstName(value).normalize("NFD").replace(/[̀-ͯ]/g, "").toUpperCase()
-      .replace(/[^A-Z]/g, "").slice(0, 8);
-    return letters || "NOME";
-  }
-
   /* Prévia do cartão */
   function updateCard() {
     const amount = selectedAmount();
@@ -54,7 +47,8 @@
     $("summaryAmount").textContent = moneyCents(amount);
     const name = firstName($("recipientName").value);
     $("cardTo").textContent = name ? "para " + name : "para alguém especial";
-    $("cardCode").textContent = codeName(name) + amount + "-••";
+    // Código como o servidor gera (backend/gift-cards.js): valor + "-" + 5 letras e números.
+    $("cardCode").textContent = amount + "-•••••";
   }
 
   /* WhatsApp: (85) 99999-9999 enquanto digita */

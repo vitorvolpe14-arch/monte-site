@@ -7877,8 +7877,8 @@ app.post(
    VALE-PRESENTE (backend/gift-cards.js, backend/sql/vale-presente.sql)
    Quem compra paga pela InfinitePay (order_nsu "VP-..."). Com o pagamento confirmado
    (webhook ou retorno da InfinitePay), o servidor cria um cupom de valor fixo, uso único,
-   válido por 30 dias, com um código que nenhum outro cupom tem (nome de quem ganha + valor
-   + 2 números, ex.: BIA350-47). A página de retorno (/vale-presente.html?pedido=VP-...)
+   válido por 30 dias, com um código que nenhum outro cupom tem (valor + "-" + 5 letras e
+   números sorteados, ex.: 350-K7Q4M). A página de retorno (/vale-presente.html?pedido=VP-...)
    mostra o cartão e baixa o PDF (backend/gift-card-pdf.js) para quem comprou enviar; o
    e-mail de quem comprou é a confirmação da compra com o mesmo PDF anexo, e a loja recebe o
    código e o PDF.
@@ -7912,10 +7912,9 @@ async function issueGiftCardCoupon(card) {
         return { code: existing[0].code, coupon_id: existing[0].id, expires_at: existing[0].expires_at };
     }
     const expiresAt = giftCardExpiresAt(new Date()).toISOString();
-    // Código repetido (outro cupom já tem, ex.: outra Bia com vale de R$ 350): sorteia de novo,
-    // e depois de algumas tentativas passa a sortear 3 e 4 números.
+    // Código repetido (outro cupom já tem; raro com 5 letras e números sorteados): sorteia de novo.
     for (let attempt = 0; attempt < GIFT_CARD_CODE_ATTEMPTS; attempt++) {
-        const code = generateGiftCardCode(card.recipient_name, card.amount, crypto.randomBytes, attempt);
+        const code = generateGiftCardCode(card.amount, crypto.randomBytes);
         try {
             const rows = await supabaseRequest("coupons", {
                 method: "POST",
