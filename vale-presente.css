@@ -1,5 +1,5 @@
 /* Página do vale-presente de Natal, nas cores do cartão impresso: fundo bege, papel creme,
-   moldura dourada fina e texto marrom-escuro; botões e destaques no vermelho da fita do envelope.
+   moldura dourada fina e texto marrom-escuro; botões e destaques no bordô do "Montê".
    Computador: o envelope numa coluna fixa à esquerda e o formulário à direita, ocupando a tela toda.
    Celular: o envelope no topo e o formulário embaixo, de ponta a ponta. */
 @font-face { font-family: "DM Sans"; src: url("/fonts/dm-sans-latin-400-normal.woff2") format("woff2"); font-weight: 400; font-display: swap; }
@@ -12,9 +12,7 @@
   --beige:#efe7dc; --beige-2:#e7dccd; --paper:#f8f4ee;
   --ink:#2b2220; --ink-2:#4a3d37; --muted:#7a6c62;
   --gold:#b4925a; --gold-soft:rgba(180,146,90,.45); --gold-line:rgba(180,146,90,.32);
-  /* --wine: o vermelho da fita do envelope (botões e destaques). --card-wine: o bordô do "Montê"
-     do cartão impresso, que a prévia do cartão e o PDF mantêm. */
-  --wine:#b51222; --wine-dark:#8f0d1a; --card-wine:#6d2234;
+  --wine:#6d2234; --wine-dark:#521827;
   --error:#a3332b;
 }
 *{box-sizing:border-box}
@@ -78,7 +76,7 @@ body{
 .gift-card-code{position:relative;display:flex;align-items:baseline;justify-content:center;max-width:100%;margin-top:10px;font:500 9.5px/1 "DM Sans",Arial,sans-serif;letter-spacing:.24em;color:var(--card-muted)}
 .gift-card-code b{min-width:0;margin-left:8px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:600 14px/1 "DM Sans",Arial,sans-serif;font-variant-numeric:tabular-nums;letter-spacing:.12em;color:var(--card-ink)}
 .gift-card-valid{position:relative;margin-top:8px;font:400 11px/1.3 "DM Sans",Arial,sans-serif;letter-spacing:.04em;color:var(--card-muted)}
-.gift-card-brand{position:relative;margin-top:12px;font-size:16px;color:var(--card-wine)}
+.gift-card-brand{position:relative;margin-top:12px;font-size:16px;color:var(--wine)}
 /* Vale pronto (depois do pagamento): uma linha a mais (validade) e o código maior. */
 .gift-card.is-live{aspect-ratio:auto;padding:36px 26px 26px}
 .gift-card.is-live .gift-card-code b{font-size:18px}
