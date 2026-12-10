@@ -6072,8 +6072,8 @@ canvas {
 
 
 /* =====================================================
-   VALE-PRESENTE (home): a foto do cartão impresso, deitado, com o texto ao lado, nas
-   cores do cartão: fundo bege, texto marrom-escuro e o bordô do "Montê" no botão.
+   VALE-PRESENTE (home): o envelope preto com o laço vermelho, deitado, com o texto ao
+   lado, nas cores do cartão: fundo bege, texto marrom-escuro e o bordô do "Montê" no botão.
    Os valores ficam na página de compra, /vale-presente.html (não entra na sacola nem
    no estoque).
 ===================================================== */
@@ -6102,12 +6102,12 @@ canvas {
     display: block;
 }
 
-/* Foto do cartão impresso, deitado, como se estivesse sobre a página. */
+/* Envelope recortado (fundo transparente, com a sombra da própria foto), como se estivesse
+   sobre a página. */
 .gift-showcase-card {
     display: block;
     width: clamp(320px, 32vw, 460px);
     height: auto;
-    box-shadow: 0 2px 6px rgba(60, 40, 25, .08), 0 26px 48px -26px rgba(60, 40, 25, .5);
 }
 
 .gift-showcase-copy {
@@ -6165,7 +6165,7 @@ canvas {
     color: #7a6c62;
 }
 
-/* Celular e tablet: o cartão em cima, na largura do texto, e o texto embaixo. */
+/* Celular e tablet: o envelope em cima, na largura do texto, e o texto embaixo. */
 @media (max-width: 1023px) {
     .gift-showcase {
         grid-template-columns: 1fr;
