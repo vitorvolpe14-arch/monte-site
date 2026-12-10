@@ -4733,36 +4733,3 @@ document.getElementById("carouselSlides")?.addEventListener("keydown", event => 
         goToSale(event);
     }
 });
-
-
-
-/* =====================================================
-   VALE-PRESENTE (home): o vídeo toca sem som quando aparece na tela e pausa quando sai.
-   Com "reduzir movimento" (ou sem IntersectionObserver), não toca sozinho: mostra os controles.
-===================================================== */
-(function setupGiftShowcaseVideo() {
-    const start = () => {
-        const videos = document.querySelectorAll(".gift-showcase .gift-video");
-        if (!videos.length) return;
-        const reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-        if (reduce || !("IntersectionObserver" in window)) {
-            videos.forEach(video => { video.controls = true; });
-            return;
-        }
-        const observer = new IntersectionObserver(entries => {
-            entries.forEach(entry => {
-                const video = entry.target;
-                if (entry.isIntersecting) {
-                    video.muted = true;
-                    const playing = video.play();
-                    if (playing && playing.catch) playing.catch(() => { video.controls = true; });
-                } else {
-                    video.pause();
-                }
-            });
-        }, { threshold: 0.5 });
-        videos.forEach(video => observer.observe(video));
-    };
-    if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start, { once: true });
-    else start();
-})();

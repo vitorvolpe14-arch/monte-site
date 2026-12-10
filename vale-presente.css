@@ -29,18 +29,15 @@ body{
 /* ---------- Estrutura ---------- */
 .page{min-height:100vh;display:flex;flex-direction:column}
 
-/* Vídeo do vale preenchendo a área dele inteira, sem cortar nada: a área tem o formato do vídeo
-   (em pé, 9:16), com uma linha dourada fina por dentro, como a moldura do cartão.
-   Celular: de uma borda à outra da tela. Computador: a coluna da esquerda, da altura da tela. */
+/* Foto do cartão impresso, deitado, no bege, com sombra suave. Só no computador (coluna fixa à
+   esquerda); no celular o cartão de prévia do formulário já aparece logo no começo. */
 .hero{
-  position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;
-  padding:56px 0 24px;background:var(--beige)
+  position:relative;display:none;flex-direction:column;align-items:center;justify-content:center;gap:22px;
+  background:var(--beige)
 }
 .hero-back{position:absolute;top:16px;left:18px;display:inline-flex;align-items:center;gap:8px;min-height:36px;font-size:13px;font-weight:500;letter-spacing:.04em;color:var(--ink-2);text-decoration:none}
 .hero-back:hover{color:var(--wine)}
-.hero-video{position:relative;width:min(100%,calc(92vh * 9 / 16));width:min(100%,calc(92svh * 9 / 16));aspect-ratio:9/16;background:#4a0f1c}
-.hero-video::after{content:"";position:absolute;inset:12px;border:1px solid rgba(201,168,112,.55);pointer-events:none}
-.hero-video video{display:block;width:100%;height:100%;object-fit:cover}
+.hero-card{display:block;width:min(100%,520px);height:auto;box-shadow:0 2px 6px rgba(60,40,25,.08),0 28px 52px -28px rgba(60,40,25,.5)}
 .hero-caption{margin:0;font:italic 400 17px/1 "Playfair Display",Georgia,serif;letter-spacing:.02em;color:var(--ink-2)}
 .hero-caption em{font-style:italic;color:var(--wine)}
 
@@ -49,7 +46,7 @@ body{
 .sheet > *{max-width:620px;margin-left:auto;margin-right:auto}
 
 .sheet-head{text-align:center}
-.back{display:none;align-items:center;gap:8px;min-height:36px;font-size:13px;font-weight:500;letter-spacing:.04em;color:var(--ink-2);text-decoration:none}
+.back{display:inline-flex;margin-bottom:14px;align-items:center;gap:8px;min-height:36px;font-size:13px;font-weight:500;letter-spacing:.04em;color:var(--ink-2);text-decoration:none}
 .back:hover{color:var(--wine)}
 .logo{display:block;width:110px;height:auto;margin:0 auto}
 .logo path{fill:var(--wine)}
@@ -172,23 +169,14 @@ fieldset{margin:0;padding:0;border:0;min-width:0}
   .gift-card{padding:26px 18px 20px}
   .lead{font-size:15px}
 }
-/* Volta do pagamento no celular: sem o vídeo, o vale e o botão de baixar aparecem logo. */
-@media (max-width:1023px){
-  .is-result .hero{display:none}
-  .is-result .back{display:inline-flex;margin-bottom:14px}
-  .is-result .sheet-head{text-align:center}
-}
-
-/* ---------- Computador: vídeo à esquerda (fixo) e a folha à direita, tela cheia ---------- */
+/* ---------- Computador: o cartão à esquerda (fixo) e a folha à direita, tela cheia ---------- */
 @media (min-width:1024px){
-  /* A coluna do vídeo tem a largura do vídeo na altura da tela: ele a preenche inteira. */
-  .page{display:grid;grid-template-columns:min(calc(100vh * 9 / 16 + 1px),50vw) 1fr;min-height:100vh}
-  /* Linha dourada fina separando a coluna do vídeo da folha. */
-  .hero{border-right:1px solid var(--gold-line)}
-  .hero{position:sticky;top:0;height:100vh;padding:0;gap:0}
-  .hero-back,.hero-caption{display:none}
-  .hero-video{width:100%;max-height:100vh}
-  .back{display:inline-flex;margin-bottom:22px}
+  .page{display:grid;grid-template-columns:minmax(380px,44%) 1fr;min-height:100vh}
+  /* Linha dourada fina separando a coluna do cartão da folha. */
+  .hero{display:flex;position:sticky;top:0;height:100vh;padding:72px clamp(32px,4vw,64px) 40px;border-right:1px solid var(--gold-line)}
+  .hero-back{top:24px;left:32px}
+  .hero-caption{font-size:20px}
+  .back{display:none}
   .sheet{padding:64px clamp(40px,6vw,96px) 72px}
   .sheet-head{text-align:left}
   .logo{margin:0}
