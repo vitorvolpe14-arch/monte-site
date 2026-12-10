@@ -1,5 +1,6 @@
 // Compra do vale-presente de ponta a ponta, com Supabase, InfinitePay e Resend simulados:
-// checkout → aviso de pagamento → cupom de 6 dígitos (valor fixo, uso único, 6 meses) → e-mails.
+// checkout → aviso de pagamento → cupom BIA350-NN (valor fixo, uso único, 30 dias) → e-mail para quem
+// comprou com o código escondido → página REVELAR CÓDIGO.
 // Rodar: node --test scripts/*.test.mjs
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -106,15 +107,15 @@ const call = (base, path, body) => realFetch(base + path, body === undefined ? {
 }).then(async r => ({ status: r.status, body: await r.json() }));
 
 const form = {
-    amount: 300,
+    amount: 350,
     message: "Feliz aniversário, Bia!",
     buyer: { name: "Ana Souza", email: "ana@exemplo.com", phone: "(85) 99999-1234" },
-    recipient: { name: "Bia Lima", email: "bia@exemplo.com" }
+    recipient: { name: "Bia Lima" }
 };
 
-test("vale-presente: compra, pagamento, código único e e-mails", async () => {
+test("vale-presente: compra, pagamento, código com o nome, e-mail para quem comprou e REVELAR CÓDIGO", async () => {
     await withServer(async base => {
-        const bad = await call(base, "/api/vale-presente/checkout", { ...form, amount: 500 });
+        const bad = await call(base, "/api/vale-presente/checkout", { ...form, amount: 300 });
         assert.equal(bad.status, 400);
         assert.equal(bad.body.field, "amount");
 
@@ -125,10 +126,18 @@ test("vale-presente: compra, pagamento, código único e e-mails", async () => {
         assert.match(nsu, /^VP-/);
         const link = links.at(-1);
         assert.equal(link.order_nsu, nsu);
-        assert.deepEqual(link.items, [{ quantity: 1, price: 30000, description: "Vale-presente MONTÊ R$ 300" }]);
+        assert.deepEqual(link.items, [{ quantity: 1, price: 35000, description: "Vale-presente MONTÊ R$ 350" }]);
         assert.equal(link.customer.phone_number, "(85) 99999-1234");
         assert.match(link.redirect_url, /\/vale-presente\.html\?pedido=VP-/);
-        assert.equal(db.gift_cards[0].status, "pending");
+        const card = db.gift_cards[0];
+        assert.equal(card.status, "pending");
+        assert.equal(card.recipient_email, undefined);
+        assert.match(card.reveal_token, /^[A-Za-z0-9_-]{32}$/);
+        assert.equal(JSON.stringify(checkout.body).includes(card.reveal_token), false, "o link de revelar só vai no e-mail");
+
+        // Antes do pagamento, o link de revelar não abre nada.
+        const early = await call(base, "/api/vale-presente/revelar", { token: card.reveal_token });
+        assert.equal(early.status, 404);
 
         const pending = await call(base, "/api/vale-presente/status?pedido=" + encodeURIComponent(nsu));
         assert.equal(pending.body.gift_card.status, "pending");
@@ -137,34 +146,76 @@ test("vale-presente: compra, pagamento, código único e e-mails", async () => {
         const paid = await call(base, "/webhook-infinitepay", hook);
         assert.equal(paid.status, 200, JSON.stringify(paid.body));
 
-        const card = db.gift_cards[0];
         assert.equal(card.status, "sent");
-        assert.match(card.code, /^[1-9][0-9]{5}$/);
+        assert.match(card.code, /^BIA350-[0-9]{2}$/);
         const coupon = db.coupons.find(c => c.id === card.coupon_id);
         assert.equal(coupon.code, card.code);
         assert.equal(coupon.discount_type, "fixed");
-        assert.equal(coupon.discount_value, 300);
+        assert.equal(coupon.discount_value, 350);
         assert.equal(coupon.max_uses, 1);
         assert.equal(coupon.exclude_sale, false);
         const days = (new Date(coupon.expires_at) - Date.now()) / 86400000;
-        assert.ok(days > 178 && days < 186, "validade: " + days);
+        assert.ok(days > 29.9 && days < 31.1, "validade: " + days);
 
-        assert.equal(sent.length, 3);
-        assert.deepEqual(sent.map(m => m.to[0]), ["bia@exemplo.com", "ana@exemplo.com", "dono@exemplo.com"]);
-        for (const mail of sent) assert.ok(mail.html.includes(card.code));
+        // E-mail para quem comprou (sem o código, com o botão) e aviso para a loja (com o código).
+        assert.equal(sent.length, 2);
+        assert.deepEqual(sent.map(m => m.to[0]), ["ana@exemplo.com", "dono@exemplo.com"]);
+        const [buyerMail, adminMail] = sent;
+        assert.equal(buyerMail.html.includes(card.code), false, "o código fica escondido no e-mail");
+        assert.equal(buyerMail.text.includes(card.code), false);
+        assert.ok(buyerMail.html.includes("https://loja.test/vale-presente.html?revelar=" + card.reveal_token));
+        assert.match(buyerMail.html, /REVELAR CÓDIGO/);
+        assert.ok(adminMail.html.includes(card.code));
+        // O cartão em PDF vai anexo para quem comprou (e para a loja).
+        for (const mail of sent) {
+            assert.equal(mail.attachments?.length, 1);
+            assert.equal(mail.attachments[0].filename, "vale-presente-MONTE-" + card.code + ".pdf");
+            assert.equal(Buffer.from(mail.attachments[0].content, "base64").subarray(0, 5).toString(), "%PDF-");
+        }
 
         // Aviso repetido: nada muda (nem cupom novo, nem e-mail novo).
         const again = await call(base, "/webhook-infinitepay", hook);
         assert.equal(again.status, 200);
         assert.equal(again.body.already_processed, true);
         assert.equal(db.coupons.length, 1);
-        assert.equal(sent.length, 3);
+        assert.equal(sent.length, 2);
 
         const done = await call(base, "/api/vale-presente/status?pedido=" + encodeURIComponent(nsu));
         assert.equal(done.body.gift_card.status, "sent");
         assert.equal(done.body.gift_card.recipient_name, "Bia");
-        assert.equal(done.body.gift_card.recipient_email_hint, "b•••@exemplo.com");
-        assert.equal(JSON.stringify(done.body).includes(card.code), false, "a página não mostra o código");
+        assert.equal(done.body.gift_card.buyer_email_hint, "a•••@exemplo.com");
+        assert.equal(JSON.stringify(done.body).includes(card.code), false, "a página de retorno não mostra o código");
+
+        // Link do e-mail: mostra o cartão e o código.
+        const shown = await call(base, "/api/vale-presente/revelar", { token: card.reveal_token });
+        assert.equal(shown.status, 200, JSON.stringify(shown.body));
+        assert.deepEqual(
+            { ...shown.body.gift_card, expires_on: undefined },
+            { amount: 350, to: "Bia", from: "Ana", message: "Feliz aniversário, Bia!", code: card.code, expires_on: undefined, expired: false }
+        );
+        assert.match(shown.body.gift_card.expires_on, /^\d{2}\/\d{2}\/\d{4}$/);
+
+        for (const token of ["", "x".repeat(32), card.reveal_token.slice(0, 31), { token: card.reveal_token }]) {
+            const wrong = await call(base, "/api/vale-presente/revelar", { token });
+            assert.equal(wrong.status, 404, JSON.stringify(token));
+        }
+
+        // BAIXAR PDF na página: o mesmo arquivo do anexo.
+        const pdf = await realFetch(base + "/api/vale-presente/pdf?revelar=" + card.reveal_token);
+        assert.equal(pdf.status, 200);
+        assert.equal(pdf.headers.get("content-type"), "application/pdf");
+        assert.match(pdf.headers.get("content-disposition"), /vale-presente-MONTE-BIA350-\d{2}\.pdf/);
+        assert.ok(Buffer.from(await pdf.arrayBuffer()).equals(Buffer.from(buyerMail.attachments[0].content, "base64")));
+        const noPdf = await realFetch(base + "/api/vale-presente/pdf?revelar=" + "y".repeat(32));
+        assert.equal(noPdf.status, 404);
+
+        // Vencido: a página avisa e não mostra o código.
+        const realExpiry = card.expires_at;
+        card.expires_at = new Date(Date.now() - 60000).toISOString();
+        const expired = await call(base, "/api/vale-presente/revelar", { token: card.reveal_token });
+        assert.equal(expired.body.gift_card.expired, true);
+        assert.equal(expired.body.gift_card.code, null);
+        card.expires_at = realExpiry;
     });
 });
 
@@ -174,28 +225,28 @@ test("vale-presente: cupom criado num aviso que caiu é reaproveitado (sem segun
         const nsu = checkout.body.order_nsu;
         const card = db.gift_cards.find(c => c.order_nsu === nsu);
         // Simula: o cupom foi criado, mas o vale ficou "issuing" (a execução caiu há 5 minutos).
-        db.coupons.push({ id: nextId++, code: "777777", discount_type: "fixed", discount_value: 250, max_uses: 1, note: "Vale-presente " + nsu, expires_at: "2027-06-11T02:59:59Z" });
+        db.coupons.push({ id: nextId++, code: "BIA250-77", discount_type: "fixed", discount_value: 250, max_uses: 1, note: "Vale-presente " + nsu, expires_at: "2027-01-10T02:59:59Z" });
         Object.assign(card, { status: "issuing", claimed_at: new Date(Date.now() - 5 * 60000).toISOString() });
         const before = sent.length;
 
         const paid = await call(base, "/webhook-infinitepay", { order_nsu: nsu, transaction_nsu: "tx-2", invoice_slug: "slug-2" });
         assert.equal(paid.status, 200, JSON.stringify(paid.body));
-        assert.equal(card.code, "777777");
+        assert.equal(card.code, "BIA250-77");
         assert.equal(card.status, "sent");
         assert.equal(db.coupons.filter(c => c.note === "Vale-presente " + nsu).length, 1);
-        assert.equal(sent.length - before, 3);
+        assert.equal(sent.length - before, 2);
     });
 });
 
-test("vale-presente: código repetido sorteia outro", async () => {
+test("vale-presente: com todos os BIA450-00 a 99 ocupados, o código ganha 3 números", async () => {
     await withServer(async base => {
-        const checkout = await call(base, "/api/vale-presente/checkout", { ...form, amount: 400 });
+        const checkout = await call(base, "/api/vale-presente/checkout", { ...form, amount: 450 });
         const nsu = checkout.body.order_nsu;
-        // Todos os códigos de 100000 a 100099 "ocupados" não atrapalham: o sorteio é de 900 mil.
-        for (let i = 0; i < 100; i++) db.coupons.push({ id: nextId++, code: String(100000 + i), note: "ocupado" });
+        for (let i = 0; i < 100; i++) db.coupons.push({ id: nextId++, code: "BIA450-" + String(i).padStart(2, "0"), note: "ocupado" });
         const paid = await call(base, "/webhook-infinitepay", { order_nsu: nsu, transaction_nsu: "tx-3", invoice_slug: "slug-3" });
         assert.equal(paid.status, 200, JSON.stringify(paid.body));
         const card = db.gift_cards.find(c => c.order_nsu === nsu);
+        assert.match(card.code, /^BIA450-[0-9]{3}$/);
         assert.equal(new Set(db.coupons.map(c => c.code)).size, db.coupons.length, "códigos repetidos");
         assert.equal(card.status, "sent");
     });

@@ -5,12 +5,12 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <link rel="icon" href="/favicon.ico?v=1" sizes="32x32"><link rel="icon" href="/favicon.svg?v=1" type="image/svg+xml"><link rel="apple-touch-icon" href="/apple-touch-icon.png?v=1">
 <title>Vale-presente — MONTÊ</title>
-<meta name="description" content="Presenteie com MONTÊ: vale-presente de R$ 250, R$ 300 ou R$ 400, enviado por e-mail com um código para usar no site.">
+<meta name="description" content="Presenteie com MONTÊ: vale-presente digital de R$ 250 a R$ 650, enviado por e-mail com um código para usar no site.">
 <link rel="canonical" href="https://oficialmontee.com.br/vale-presente.html">
 <meta property="og:title" content="Vale-presente MONTÊ">
 <meta property="og:description" content="Um cartão digital com um código para escolher a bolsa no site.">
-<meta property="og:image" content="https://oficialmontee.com.br/og-image.jpg">
-<link rel="stylesheet" href="vale-presente.css?v=20261210-vale">
+<meta property="og:image" content="https://oficialmontee.com.br/assets/vale-presente.jpg">
+<link rel="stylesheet" href="vale-presente.css?v=20261210-vale6">
 </head>
 <body>
 <div class="backdrop" aria-hidden="true">
@@ -36,48 +36,51 @@
       <span class="letter-rule" aria-hidden="true"></span>
       <p class="letter-kicker" id="kicker">VALE-PRESENTE</p>
       <h1 class="letter-title" id="title">Presenteie com MONTÊ.</h1>
-      <p class="letter-text" id="subtitle">Um cartão digital com um código, enviado por e-mail para quem você quer presentear, que escolhe a peça no site.</p>
+      <p class="letter-text" id="subtitle">Um vale-presente digital: você recebe por e-mail o cartão em PDF, com o código, pronto para enviar para quem vai ganhar.</p>
 
-      <!-- Prévia do cartão: muda conforme o valor e o nome. -->
-      <div class="gift-card" id="giftCard" aria-hidden="true">
+      <!-- Cartão: prévia no formulário (muda com o valor e o nome) e o vale de verdade no link do e-mail. -->
+      <div class="gift-card" id="giftCard">
         <span class="gift-card-kicker">VALE-PRESENTE</span>
         <span class="gift-card-brand">MONTÊ</span>
         <span class="gift-card-rule"></span>
         <span class="gift-card-to" id="cardTo">para alguém especial</span>
-        <span class="gift-card-amount" id="cardAmount">R$ 300</span>
-        <span class="gift-card-code">CÓDIGO <b>••• •••</b></span>
+        <span class="gift-card-amount" id="cardAmount">R$ 350</span>
+        <span class="gift-card-code">CÓDIGO <b id="cardCode">NOME350-••</b></span>
+        <span class="gift-card-valid" id="cardValid" hidden></span>
       </div>
 
       <form class="gift-form" id="giftForm" novalidate>
         <fieldset class="amounts">
           <legend class="letter-label">VALOR</legend>
           <label class="amount"><input type="radio" name="amount" value="250"><span>R$ 250</span></label>
-          <label class="amount"><input type="radio" name="amount" value="300" checked><span>R$ 300</span></label>
-          <label class="amount"><input type="radio" name="amount" value="400"><span>R$ 400</span></label>
+          <label class="amount"><input type="radio" name="amount" value="350" checked><span>R$ 350</span></label>
+          <label class="amount"><input type="radio" name="amount" value="450"><span>R$ 450</span></label>
+          <label class="amount"><input type="radio" name="amount" value="550"><span>R$ 550</span></label>
+          <label class="amount"><input type="radio" name="amount" value="650"><span>R$ 650</span></label>
         </fieldset>
 
         <fieldset class="group">
           <legend class="letter-label">PARA QUEM</legend>
-          <label class="field"><span>Nome</span><input type="text" id="recipientName" name="recipientName" maxlength="80" autocomplete="off" required></label>
-          <label class="field"><span>E-mail (o cartão chega aqui)</span><input type="email" id="recipientEmail" name="recipientEmail" maxlength="160" autocomplete="off" inputmode="email" required></label>
-          <label class="field"><span>Mensagem (opcional)</span><textarea id="message" name="message" maxlength="300" rows="3"></textarea><small class="counter" id="counter">0/300</small></label>
+          <label class="field"><span>Nome (vai no cartão e no código)</span><input type="text" id="recipientName" name="recipientName" maxlength="80" autocomplete="off" required></label>
+          <label class="field"><span>Mensagem (opcional, vai no cartão)</span><textarea id="message" name="message" maxlength="300" rows="3"></textarea><small class="counter" id="counter">0/300</small></label>
         </fieldset>
 
         <fieldset class="group">
           <legend class="letter-label">DE QUEM</legend>
           <label class="field"><span>Seu nome</span><input type="text" id="buyerName" name="buyerName" maxlength="80" autocomplete="name" required></label>
-          <label class="field"><span>Seu e-mail (você recebe uma cópia)</span><input type="email" id="buyerEmail" name="buyerEmail" maxlength="160" autocomplete="email" inputmode="email" required></label>
+          <label class="field"><span>Seu e-mail (o vale chega aqui)</span><input type="email" id="buyerEmail" name="buyerEmail" maxlength="160" autocomplete="email" inputmode="email" required></label>
           <label class="field"><span>Seu WhatsApp</span><input type="tel" id="buyerPhone" name="buyerPhone" maxlength="20" autocomplete="tel" inputmode="tel" placeholder="(85) 99999-9999" required></label>
         </fieldset>
 
         <ul class="terms">
-          <li>O cartão com o código vai para o e-mail de quem ganha assim que o pagamento for confirmado (Pix ou cartão).</li>
-          <li>Vale por 6 meses, em uma única compra no site, nas peças; o frete é à parte.</li>
+          <li>Assim que o pagamento for confirmado (Pix ou cartão), você recebe por e-mail o resumo da compra e o cartão em PDF (valor, código, validade e a sua mensagem) para enviar pelo WhatsApp ou por e-mail.</li>
+          <li>O código leva o primeiro nome de quem ganha e o valor do vale, como BIA350-47.</li>
+          <li>Vale por 30 dias a partir da compra, em uma única compra no site, nas peças; o frete é à parte.</li>
           <li>Se a compra for menor que o vale, a diferença não fica de saldo. Não acumula com outro cupom.</li>
         </ul>
 
         <p class="form-error" id="formError" role="alert" hidden></p>
-        <button type="submit" class="letter-button" id="payButton">PAGAR R$ 300</button>
+        <button type="submit" class="letter-button" id="payButton">PAGAR R$ 350</button>
       </form>
 
       <!-- Retorno da InfinitePay (?pedido=VP-...). -->
@@ -93,11 +96,32 @@
         </div>
       </section>
 
+      <!-- Botão REVELAR CÓDIGO do e-mail (?revelar=...): o código aparece ao tocar. -->
+      <section class="reveal" id="reveal" hidden aria-live="polite">
+        <figure class="reveal-message" id="revealMessage" hidden>
+          <blockquote id="revealMessageText"></blockquote>
+          <figcaption id="revealFrom"></figcaption>
+        </figure>
+        <button type="button" class="letter-button" id="revealButton">REVELAR CÓDIGO</button>
+        <div class="reveal-after" id="revealAfter" hidden>
+          <button type="button" class="letter-button" id="copyButton">COPIAR CÓDIGO</button>
+          <a class="letter-button letter-button-ghost" id="pdfLink" href="/vale-presente.html" download>BAIXAR CARTÃO EM PDF</a>
+          <p class="letter-label reveal-how">COMO USAR</p>
+          <ol class="reveal-steps">
+            <li>Escolha suas peças no site da MONTÊ.</li>
+            <li>Na finalização, digite o código no campo <strong>Cupom ou vale-presente</strong> e toque em APLICAR.</li>
+            <li>O valor do vale sai do total das peças.</li>
+          </ol>
+          <a class="letter-link" href="/">Escolher meu presente</a>
+        </div>
+        <p class="reveal-terms">Uma única compra no site, nas peças; o frete é à parte. Se a compra for menor que o vale, a diferença não fica de saldo. Não acumula com outro cupom.</p>
+      </section>
+
       <p class="letter-sign">Com carinho,<span>MONTÊ</span></p>
     </div>
   </article>
 </main>
 
-<script src="vale-presente.js?v=20261210-vale"></script>
+<script src="vale-presente.js?v=20261210-vale6"></script>
 </body>
 </html>

@@ -6072,6 +6072,147 @@ canvas {
 
 
 /* =====================================================
+   VALE-PRESENTE (home): foto do cartão + texto. A compra é à parte,
+   em /vale-presente.html (não entra na sacola nem no estoque).
+===================================================== */
+
+.gift-showcase {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    align-items: center;
+    background: #e6ddd0;
+    color: var(--black);
+    overflow: hidden;
+}
+
+.gift-showcase-media {
+    display: block;
+    overflow: hidden;
+}
+
+.gift-showcase-media img {
+    display: block;
+    width: 100%;
+    height: auto;
+    aspect-ratio: 1;
+    object-fit: cover;
+    transition: transform 1.2s cubic-bezier(.2, .7, .2, 1);
+}
+
+.gift-showcase-media:hover img,
+.gift-showcase-media:focus-visible img {
+    transform: scale(1.03);
+}
+
+.gift-showcase-copy {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    padding: clamp(40px, 5vw, 80px) clamp(32px, 6vw, 96px);
+}
+
+.gift-showcase-copy h2 {
+    font-family: "Playfair Display", Georgia, serif;
+    font-weight: 400;
+    font-size: clamp(52px, 5vw, 80px);
+    line-height: .9;
+    letter-spacing: -.04em;
+    margin: 0 0 26px;
+}
+
+.gift-showcase-copy h2 em {
+    font-style: italic;
+}
+
+.gift-showcase-copy > p:not(.eyebrow) {
+    max-width: 360px;
+    margin: 0 0 26px;
+    font-size: 13px;
+    line-height: 1.7;
+    color: rgba(13, 13, 13, .72);
+}
+
+.gift-showcase-values {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin: 0 0 32px;
+    padding: 0;
+    list-style: none;
+}
+
+.gift-showcase-values li {
+    padding: 10px 14px;
+    border: 1px solid rgba(13, 13, 13, .22);
+    font: italic 400 16px/1 "Playfair Display", Georgia, serif;
+}
+
+.gift-showcase-button {
+    background: var(--black);
+    color: var(--white);
+}
+
+.gift-showcase-button:hover,
+.gift-showcase-button:focus-visible {
+    background: var(--areia-texto);
+    color: var(--white);
+}
+
+.gift-showcase-copy small {
+    margin-top: 14px;
+    font-size: 11px;
+    color: rgba(13, 13, 13, .55);
+}
+
+@media (max-width: 1023px) {
+    .gift-showcase {
+        grid-template-columns: 1fr;
+    }
+
+    .gift-showcase-copy {
+        padding: 40px 6vw 64px;
+    }
+}
+
+@media (max-width: 760px) {
+    .gift-showcase-media img {
+        aspect-ratio: 4 / 3;
+    }
+
+    .gift-showcase-copy {
+        padding: 36px 22px 64px;
+    }
+
+    .gift-showcase-copy h2 {
+        font-size: clamp(46px, 14vw, 60px);
+    }
+
+    /* Os 5 valores numa linha só. */
+    .gift-showcase-values {
+        display: grid;
+        grid-template-columns: repeat(5, 1fr);
+        gap: 6px;
+    }
+
+    .gift-showcase-values li {
+        padding: 10px 0;
+        text-align: center;
+        font-size: 14px;
+    }
+
+    .gift-showcase-button {
+        align-self: stretch;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .gift-showcase-media img {
+        transition: none;
+    }
+}
+
+
+/* =====================================================
    ENTRADA SUAVE DOS TÍTULOS
    Só é ativada pelo script (classe js-motion no <html>), então o
    conteúdo continua visível se o JavaScript não carregar.

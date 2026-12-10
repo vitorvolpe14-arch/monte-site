@@ -1,11 +1,18 @@
--- Vale-presente da MONTÊ (aplicado no Supabase como a migração "monte_gift_cards").
+-- Vale-presente da MONTÊ, só digital (aplicado no Supabase como as migrações
+-- "monte_gift_cards", "monte_gift_cards_v2", "monte_gift_cards_v3_reveal" e
+-- "monte_gift_cards_v4_short_code"; este arquivo já é o resultado de todas).
 --
--- Quem compra escolhe R$ 250, R$ 300 ou R$ 400 na página /vale-presente.html e paga pela
--- InfinitePay (order_nsu começando com "VP-"). Com o pagamento confirmado, o servidor gera um
--- código único de 6 dígitos e cria um cupom de valor fixo, uso único, válido por 6 meses
--- (tabela coupons, note "Vale-presente VP-..."). O resgate é o mesmo do cupom: campo
--- "Cupom ou vale-presente" no checkout, com a trava da claim_coupon (cupons.sql).
--- O cartão digital vai por e-mail para quem ganha, com cópia para quem comprou.
+-- Quem compra escolhe R$ 250, 350, 450, 550 ou 650 na página /vale-presente.html e paga pela
+-- InfinitePay (order_nsu começando com "VP-"). Com o pagamento confirmado, o servidor gera o
+-- código (primeiro nome de quem ganha, até 8 letras, + valor + "-" + 2 números, ex.: BIA350-47; se já
+-- existir, sorteia de novo e depois passa a 3 e 4 números) e cria um cupom de valor fixo,
+-- uso único, válido por 30 dias a partir da compra (tabela coupons, note "Vale-presente
+-- VP-..."). O resgate é o mesmo do cupom: campo "Cupom ou vale-presente" no checkout, com a
+-- trava da claim_coupon (cupons.sql).
+--
+-- O e-mail vai para quem comprou, com o código escondido e o botão REVELAR CÓDIGO, que abre
+-- /vale-presente.html?revelar=<reveal_token>. recipient_email ficou da primeira versão e não é
+-- usado (o vale não vai mais por e-mail para quem ganha).
 --
 -- status: pending (aguardando pagamento) → issuing (gerando o código) → paid (código criado)
 -- → sent (e-mails enviados). error: a geração falhou e o próximo aviso da InfinitePay tenta
@@ -16,26 +23,27 @@
 create table public.gift_cards (
   id bigint generated always as identity primary key,
   order_nsu text not null unique check (order_nsu ~ '^VP-'),
-  amount numeric(10,2) not null check (amount in (250, 300, 400)),
+  amount numeric(10,2) not null check (amount in (250, 350, 450, 550, 650)),
   buyer_name text not null,
   buyer_email text not null,
   buyer_phone text,
   recipient_name text not null,
-  recipient_email text not null,
+  recipient_email text,
   message text check (message is null or char_length(message) <= 300),
   status text not null default 'pending'
     check (status in ('pending', 'issuing', 'paid', 'sent', 'error', 'failed')),
   checkout_url text,
   transaction_nsu text,
   coupon_id bigint references public.coupons(id) on delete set null,
-  code text unique check (code is null or code ~ '^[0-9]{6}$'),
+  code text unique check (code is null or code ~ '^[A-Z]{1,8}[0-9]{3}-[0-9]{2,4}$'),
   expires_at timestamptz,
   claimed_at timestamptz,
   paid_at timestamptz,
   sent_at timestamptz,
   email_status text,
   created_at timestamptz not null default now(),
-  updated_at timestamptz not null default now()
+  updated_at timestamptz not null default now(),
+  reveal_token text not null unique check (reveal_token ~ '^[A-Za-z0-9_-]{32}$')
 );
 create index gift_cards_status_idx on public.gift_cards (status, created_at desc);
 
