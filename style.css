@@ -6106,7 +6106,8 @@ canvas {
 .gift-showcase-item {
     position: relative;
     display: block;
-    width: clamp(220px, 21vw, 300px);
+    /* Grande, mas cabendo na altura da tela do computador. */
+    width: min(clamp(260px, 27vw, 400px), calc((100vh - 120px) * 9 / 16));
     aspect-ratio: 9 / 16;
     padding: 10px;
     background: var(--gift-paper);
@@ -6195,7 +6196,7 @@ canvas {
     }
 
     .gift-showcase-item {
-        width: min(56vw, 270px);
+        width: min(84vw, 380px);
     }
 
     .gift-showcase-copy {

@@ -36,7 +36,7 @@ body{
 }
 .hero-back{position:absolute;top:16px;left:18px;display:inline-flex;align-items:center;gap:8px;min-height:36px;font-size:13px;font-weight:500;letter-spacing:.04em;color:var(--ink-2);text-decoration:none}
 .hero-back:hover{color:var(--wine)}
-.hero-video{position:relative;width:min(58vw,300px);aspect-ratio:9/16;padding:10px;background:var(--paper);border:1px solid var(--gold-soft);box-shadow:0 24px 44px -28px rgba(60,40,25,.45)}
+.hero-video{position:relative;width:min(74vw,360px);aspect-ratio:9/16;padding:10px;background:var(--paper);border:1px solid var(--gold-soft);box-shadow:0 24px 44px -28px rgba(60,40,25,.45)}
 .hero-video::after{content:"";position:absolute;inset:5px;border:1px solid var(--gold-line);pointer-events:none}
 .hero-video video{display:block;width:100%;height:100%;object-fit:cover;background:var(--beige-2)}
 .hero-caption{margin:0;font:italic 400 17px/1 "Playfair Display",Georgia,serif;letter-spacing:.02em;color:var(--ink-2)}
@@ -184,7 +184,7 @@ fieldset{margin:0;padding:0;border:0;min-width:0}
   .hero{border-right:1px solid var(--gold-line)}
   .hero{position:sticky;top:0;height:100vh;padding:72px 40px 40px;gap:18px}
   .hero-back{top:24px;left:32px}
-  .hero-video{width:auto;height:min(76vh,720px);max-width:100%}
+  .hero-video{width:auto;height:min(80vh,760px);max-width:100%}
   .hero-caption{font-size:20px}
   .sheet{padding:64px clamp(40px,6vw,96px) 72px}
   .sheet-head{text-align:left}
