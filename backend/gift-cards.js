@@ -8,9 +8,9 @@
 // pelo menos R$ 1).
 //
 // Código: primeiro nome de quem ganha + valor + "-" + 2 números sorteados (ex.: BIA350-47).
-// O e-mail vai para quem comprou: resumo da compra, o cartão em PDF anexo (backend/gift-card-pdf.js),
-// para ela mandar para quem vai ganhar, e um botão REVELAR CÓDIGO que abre
-// /vale-presente.html?revelar=<token> (no corpo do e-mail o código fica escondido).
+// Logo depois do pagamento, a página /vale-presente.html?pedido=VP-... mostra o cartão e baixa o
+// PDF (backend/gift-card-pdf.js) para quem comprou mandar para quem vai ganhar. O e-mail de quem
+// comprou é só a confirmação da compra (sem código); a loja recebe o aviso com o código e o PDF.
 
 const GIFT_CARD_AMOUNTS = Object.freeze([250, 350, 450, 550, 650]);
 const GIFT_CARD_VALID_DAYS = 30;
@@ -36,17 +36,14 @@ function newGiftCardOrderNsu(randomBytes, now = Date.now()) {
     return GIFT_CARD_NSU_PREFIX + now + "-" + randomBytes(12).toString("hex");
 }
 
-// Chave do link REVELAR CÓDIGO: 24 bytes sorteados (32 caracteres). Quem tem o link vê o código.
-function newGiftCardRevealToken(randomBytes) {
+// Chave do download do PDF (/api/vale-presente/pdf?chave=...): 24 bytes sorteados (32 caracteres).
+// A página de retorno recebe a chave do servidor quando o vale está pago.
+function newGiftCardDownloadKey(randomBytes) {
     return randomBytes(24).toString("base64url");
 }
 
-function isGiftCardRevealToken(value) {
+function isGiftCardDownloadKey(value) {
     return typeof value === "string" && /^[A-Za-z0-9_-]{32}$/.test(value);
-}
-
-function giftCardRevealUrl(siteUrl, token) {
-    return String(siteUrl || "").replace(/\/$/, "") + "/vale-presente.html?revelar=" + encodeURIComponent(token);
 }
 
 // Texto de uma linha: sem caracteres de controle e com os espaços juntos.
@@ -169,8 +166,8 @@ function validateGiftCardRequest(body, { isEmail = defaultIsEmail, mobileDigits 
     };
 }
 
-// O que a página REVELAR CÓDIGO mostra (só de um vale pago).
-function giftCardRevealData(card, now = new Date()) {
+// O cartão de um vale pago, para a página de retorno (download do PDF) e para o PDF.
+function giftCardViewData(card, now = new Date()) {
     const expired = Boolean(card.expires_at) && new Date(card.expires_at).getTime() < new Date(now).getTime();
     return {
         amount: Number(card.amount),
@@ -183,6 +180,11 @@ function giftCardRevealData(card, now = new Date()) {
     };
 }
 
+// Valor como no cartão impresso: R$ 350,00.
+function formatGiftCardValue(amount) {
+    return "R$ " + Number(amount || 0).toFixed(2).replace(".", ",");
+}
+
 function escapeHtml(value) {
     return String(value ?? "")
         .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
@@ -192,6 +194,7 @@ function escapeHtml(value) {
 const TERMS = "Vale por " + GIFT_CARD_VALID_DAYS + " dias a partir da compra, para as peças da MONTÊ em uma única compra no site; o frete é à parte. " +
     "Se a compra for menor que o vale, a diferença não fica de saldo. " +
     "Não acumula com outro cupom e não é trocado por dinheiro.";
+const STORE_WHATSAPP = "(85) 99216-3305";
 
 // Moldura dos e-mails da loja (a mesma dos e-mails de pedido).
 function emailShell(kicker, inner) {
@@ -206,40 +209,7 @@ function emailShell(kicker, inner) {
         "</div></body></html>";
 }
 
-// O cartão: preto com dourado, como a embalagem da loja. O código aparece como pontinhos: ele
-// só é mostrado na página, ao tocar em REVELAR CÓDIGO.
-function cardBlock({ amount, expiresAt, toName }) {
-    return '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:26px 0;background:#0b0b0b;border-collapse:collapse;">' +
-        '<tr><td style="padding:8px;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border:1px solid #c9a45c;border-collapse:collapse;">' +
-        '<tr><td style="padding:34px 22px 30px;text-align:center;">' +
-        '<div style="font-size:10px;letter-spacing:6px;color:#c9a45c;">VALE-PRESENTE</div>' +
-        '<div style="margin:16px 0 0;font-family:Georgia,\'Times New Roman\',serif;font-size:26px;letter-spacing:10px;color:#f5efe6;">MONTÊ</div>' +
-        '<div style="width:54px;height:1px;margin:18px auto;background:#c9a45c;line-height:1px;font-size:1px;">&nbsp;</div>' +
-        (toName ? '<div style="font-family:Georgia,\'Times New Roman\',serif;font-style:italic;font-size:16px;color:#a79f95;">para ' + escapeHtml(toName) + "</div>" : "") +
-        '<div style="margin:8px 0 18px;font-family:Georgia,\'Times New Roman\',serif;font-style:italic;font-size:46px;line-height:1.1;color:#c9a45c;">' + escapeHtml(formatGiftCardAmount(amount)) + "</div>" +
-        '<div style="font-size:10px;letter-spacing:4px;color:#a79f95;">CÓDIGO</div>' +
-        '<div style="margin:8px 0 0;font-family:\'Courier New\',Courier,monospace;font-size:28px;font-weight:bold;letter-spacing:6px;color:#5f584f;">• • • • • • • •</div>' +
-        '<div style="margin:20px 0 0;font-size:11px;letter-spacing:1px;color:#a79f95;">Válido até ' + escapeHtml(formatGiftCardDate(expiresAt)) + " · uso único</div>" +
-        "</td></tr></table></td></tr></table>";
-}
-
-function stepsBlock(siteUrl, toName) {
-    const site = escapeHtml(String(siteUrl || "").replace(/^https?:\/\//, "").replace(/\/$/, ""));
-    const who = toName ? escapeHtml(toName) : "Quem ganhou";
-    return '<p style="margin:0 0 6px;font-size:11px;letter-spacing:1.5px;color:#777;">COMO USAR</p>' +
-        '<ol style="margin:8px 0 0;padding-left:20px;font-size:15px;line-height:1.8;color:#555;">' +
-        "<li>" + who + " escolhe as peças em <strong>" + site + "</strong>.</li>" +
-        "<li>Na finalização, digita o código no campo <strong>Cupom ou vale-presente</strong> e toca em APLICAR.</li>" +
-        "<li>O valor do vale sai do total das peças.</li></ol>";
-}
-
-function buttonBlock(url, label) {
-    return '<div style="text-align:center;margin:30px 0;"><a href="' + escapeHtml(url) + '" style="display:inline-block;background:#111;color:#fff;text-decoration:none;padding:16px 30px;font-size:13px;letter-spacing:2px;">' + label + "</a></div>";
-}
-
 const termsBlock = () => '<p style="margin:24px 0 0;font-size:12px;line-height:1.6;color:#999;">' + escapeHtml(TERMS) + "</p>";
-
-const money2 = value => "R$ " + Number(value || 0).toFixed(2).replace(".", ",");
 
 // Resumo da compra (como o comprovante dos pedidos).
 function receiptBlock(card, expiresAt) {
@@ -248,40 +218,34 @@ function receiptBlock(card, expiresAt) {
         '<td style="padding:9px 0;border-bottom:1px solid #eee;font-size:14px;text-align:right;color:#171717;">' + (strong ? "<strong>" + value + "</strong>" : value) + "</td></tr>";
     return '<p style="margin:26px 0 6px;font-size:11px;letter-spacing:1.5px;color:#777;">RESUMO DA COMPRA</p>' +
         '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;">' +
-        row("Vale-presente MONTÊ (digital)", escapeHtml(money2(card.amount))) +
+        row("Vale-presente MONTÊ (digital)", escapeHtml(formatGiftCardValue(card.amount))) +
         row("Para", escapeHtml(cleanLine(card.recipient_name))) +
         (card.paid_at ? row("Data da compra", escapeHtml(formatGiftCardDate(card.paid_at))) : "") +
         row("Validade", "até " + escapeHtml(formatGiftCardDate(expiresAt)) + " (" + GIFT_CARD_VALID_DAYS + " dias, uso único)") +
-        row("Total pago", escapeHtml(money2(card.amount)), true) +
+        row("Total pago", escapeHtml(formatGiftCardValue(card.amount)), true) +
         "</table>";
 }
 
-// E-mail para quem comprou: resumo da compra, o cartão em PDF anexo (para mandar para quem vai
-// ganhar) e o botão REVELAR CÓDIGO (o código não aparece no corpo do e-mail).
-// hasPdf: false quando o PDF não pôde ser gerado (o e-mail sai mesmo assim, com o botão).
-function giftCardBuyerEmail({ card, expiresAt, revealUrl, siteUrl, hasPdf = true }) {
+// E-mail para quem comprou: só a confirmação da compra. O código e o PDF não vão no e-mail: o
+// vale em PDF fica para baixar na página que abre logo depois do pagamento.
+function giftCardBuyerEmail({ card, expiresAt }) {
     const buyer = firstName(card.buyer_name);
     const toFull = cleanLine(card.recipient_name);
     const to = firstName(toFull);
-    const amount = formatGiftCardAmount(card.amount);
-    const intro = hasPdf
-        ? "Seu pagamento foi confirmado. O vale-presente para <strong>" + escapeHtml(toFull) + "</strong> está no <strong>PDF em anexo</strong>: é só baixar e enviar para " + escapeHtml(to || "quem vai ganhar") + " pelo WhatsApp ou por e-mail."
-        : "Seu pagamento foi confirmado. O vale-presente para <strong>" + escapeHtml(toFull) + "</strong> está pronto: toque em REVELAR CÓDIGO para ver o cartão e baixar o PDF para enviar para " + escapeHtml(to || "quem vai ganhar") + ".";
+    const amount = formatGiftCardValue(card.amount);
     const html = emailShell("COMPRA CONFIRMADA",
         '<h1 style="margin:0 0 18px;font-size:28px;font-weight:500;">' + escapeHtml(buyer ? "Obrigada, " + buyer + "." : "Obrigada.") + "</h1>" +
-        '<p style="font-size:15px;line-height:1.7;color:#555;">' + intro + "</p>" +
+        '<p style="font-size:15px;line-height:1.7;color:#555;">Recebemos o pagamento do seu vale-presente MONTÊ de <strong>' + escapeHtml(amount) +
+        "</strong> para <strong>" + escapeHtml(toFull) + "</strong>.</p>" +
+        '<p style="font-size:15px;line-height:1.7;color:#555;">O vale em PDF, com o código, fica para baixar na página que abriu logo depois do pagamento, para você enviar para ' +
+        escapeHtml(to || "quem vai ganhar") + " pelo WhatsApp ou por e-mail.</p>" +
         receiptBlock(card, expiresAt) +
-        cardBlock({ amount: card.amount, expiresAt, toName: to }) +
-        '<p style="font-size:15px;line-height:1.7;color:#555;">Aqui o código fica escondido. Se preferir revelar junto com ' +
-        escapeHtml(to || "quem vai ganhar") + ", na hora de presentear, toque no botão (a página também tem o PDF para baixar).</p>" +
-        buttonBlock(revealUrl, "REVELAR CÓDIGO") +
-        stepsBlock(siteUrl, to) +
+        '<p style="font-size:14px;line-height:1.7;color:#555;margin:24px 0 0;">Precisa de ajuda? Fale com a MONTÊ pelo WhatsApp ' + STORE_WHATSAPP + ".</p>" +
         termsBlock());
-    const text = "Seu pagamento foi confirmado. Vale-presente MONTÊ de " + amount + " para " + toFull + ".\n" +
-        (hasPdf ? "O cartão está no PDF em anexo, para você enviar pelo WhatsApp ou por e-mail.\n" : "") +
-        "\nPara ver o código (e baixar o PDF), abra: " + revealUrl + "\n" +
-        "Válido até " + formatGiftCardDate(expiresAt) + " (uso único).\nTotal pago: " + money2(card.amount) + "\n\n" +
-        "Como usar: escolher as peças em " + siteUrl + " e, na finalização, digitar o código no campo \"Cupom ou vale-presente\".\n\n" + TERMS;
+    const text = "Compra confirmada. Recebemos o pagamento do seu vale-presente MONTÊ de " + amount + " para " + toFull + ".\n\n" +
+        "O vale em PDF, com o código, fica para baixar na página que abriu logo depois do pagamento.\n\n" +
+        "Validade: até " + formatGiftCardDate(expiresAt) + " (" + GIFT_CARD_VALID_DAYS + " dias, uso único).\nTotal pago: " + amount + "\n\n" +
+        "Precisa de ajuda? WhatsApp " + STORE_WHATSAPP + ".\n\n" + TERMS;
     return {
         subject: "Compra confirmada: vale-presente MONTÊ" + (to ? " para " + to : "") + " (" + amount + ")",
         html,
@@ -289,9 +253,10 @@ function giftCardBuyerEmail({ card, expiresAt, revealUrl, siteUrl, hasPdf = true
     };
 }
 
-// Aviso interno de venda (mesmo destino dos avisos de pedido), com o código à vista.
+// Aviso interno de venda (mesmo destino dos avisos de pedido), com o código e o PDF anexo:
+// se quem comprou não baixou o vale, a loja manda.
 function giftCardAdminEmail({ card, code, expiresAt }) {
-    const amount = formatGiftCardAmount(card.amount);
+    const amount = formatGiftCardValue(card.amount);
     const html = emailShell("NOVO VALE-PRESENTE",
         '<h1 style="margin:0 0 22px;font-size:28px;font-weight:500;">Pagamento confirmado</h1>' +
         '<div style="padding:18px;background:#f7f5f2;margin-bottom:20px;"><strong style="font-size:20px;">' + escapeHtml(amount) + "</strong><br>" +
@@ -300,7 +265,7 @@ function giftCardAdminEmail({ card, code, expiresAt }) {
         (card.buyer_phone ? " — " + escapeHtml(card.buyer_phone) : "") +
         "<br><strong>Para:</strong> " + escapeHtml(card.recipient_name) +
         "<br><strong>Pagamento:</strong> " + escapeHtml(card.order_nsu) + "</p>" +
-        '<p style="font-size:13px;line-height:1.6;color:#777;">Quem comprou recebeu o resumo da compra, o cartão em PDF (o mesmo deste e-mail) e o botão para revelar o código. O código está na aba Cupons do painel (valor fixo, uso único).</p>');
+        '<p style="font-size:13px;line-height:1.6;color:#777;">O vale em PDF está anexo (é o mesmo que quem comprou baixa na página depois do pagamento). O código está na aba Cupons do painel (valor fixo, uso único).</p>');
     const text = "NOVO VALE-PRESENTE MONTÊ\n\nValor: " + amount + "\nCódigo: " + code + "\nVálido até: " + formatGiftCardDate(expiresAt) +
         "\nComprou: " + card.buyer_name + " — " + card.buyer_email + "\nPara: " + card.recipient_name;
     return { subject: "MONTÊ — NOVO VALE-PRESENTE " + amount + " — " + firstName(card.recipient_name), html, text };
@@ -314,16 +279,16 @@ module.exports = {
     GIFT_CARD_CODE_ATTEMPTS,
     isGiftCardOrderNsu,
     newGiftCardOrderNsu,
-    newGiftCardRevealToken,
-    isGiftCardRevealToken,
-    giftCardRevealUrl,
+    newGiftCardDownloadKey,
+    isGiftCardDownloadKey,
     giftCardCodeName,
     generateGiftCardCode,
     giftCardExpiresAt,
     formatGiftCardDate,
     formatGiftCardAmount,
+    formatGiftCardValue,
     validateGiftCardRequest,
-    giftCardRevealData,
+    giftCardViewData,
     giftCardBuyerEmail,
     giftCardAdminEmail
 };

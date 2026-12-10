@@ -1,6 +1,6 @@
 // Compra do vale-presente de ponta a ponta, com Supabase, InfinitePay e Resend simulados:
 // checkout → aviso de pagamento → cupom BIA350-NN (valor fixo, uso único, 30 dias) → e-mail para quem
-// comprou com o código escondido → página REVELAR CÓDIGO.
+// comprou só de confirmação → página de retorno com o cartão e o PDF para baixar.
 // Rodar: node --test scripts/*.test.mjs
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -113,7 +113,7 @@ const form = {
     recipient: { name: "Bia Lima" }
 };
 
-test("vale-presente: compra, pagamento, código com o nome, e-mail para quem comprou e REVELAR CÓDIGO", async () => {
+test("vale-presente: compra, pagamento, código com o nome, PDF para baixar e e-mail só de confirmação", async () => {
     await withServer(async base => {
         const bad = await call(base, "/api/vale-presente/checkout", { ...form, amount: 300 });
         assert.equal(bad.status, 400);
@@ -133,14 +133,15 @@ test("vale-presente: compra, pagamento, código com o nome, e-mail para quem com
         assert.equal(card.status, "pending");
         assert.equal(card.recipient_email, undefined);
         assert.match(card.reveal_token, /^[A-Za-z0-9_-]{32}$/);
-        assert.equal(JSON.stringify(checkout.body).includes(card.reveal_token), false, "o link de revelar só vai no e-mail");
+        assert.equal(JSON.stringify(checkout.body).includes(card.reveal_token), false);
 
-        // Antes do pagamento, o link de revelar não abre nada.
-        const early = await call(base, "/api/vale-presente/revelar", { token: card.reveal_token });
-        assert.equal(early.status, 404);
-
+        // Antes do pagamento: nada de cartão nem de PDF.
         const pending = await call(base, "/api/vale-presente/status?pedido=" + encodeURIComponent(nsu));
         assert.equal(pending.body.gift_card.status, "pending");
+        assert.equal(pending.body.gift_card.pdf_url, undefined);
+        assert.equal(pending.body.gift_card.card, undefined);
+        const early = await realFetch(base + "/api/vale-presente/pdf?chave=" + card.reveal_token);
+        assert.equal(early.status, 404);
 
         const hook = { order_nsu: nsu, transaction_nsu: "tx-1", invoice_slug: "slug-1", status: "paid" };
         const paid = await call(base, "/webhook-infinitepay", hook);
@@ -157,21 +158,18 @@ test("vale-presente: compra, pagamento, código com o nome, e-mail para quem com
         const days = (new Date(coupon.expires_at) - Date.now()) / 86400000;
         assert.ok(days > 29.9 && days < 31.1, "validade: " + days);
 
-        // E-mail para quem comprou (sem o código, com o botão) e aviso para a loja (com o código).
+        // Quem comprou recebe só a confirmação (sem código, sem PDF); a loja, o código e o PDF.
         assert.equal(sent.length, 2);
         assert.deepEqual(sent.map(m => m.to[0]), ["ana@exemplo.com", "dono@exemplo.com"]);
         const [buyerMail, adminMail] = sent;
-        assert.equal(buyerMail.html.includes(card.code), false, "o código fica escondido no e-mail");
+        assert.equal(buyerMail.html.includes(card.code), false, "o código não vai no e-mail de quem comprou");
         assert.equal(buyerMail.text.includes(card.code), false);
-        assert.ok(buyerMail.html.includes("https://loja.test/vale-presente.html?revelar=" + card.reveal_token));
-        assert.match(buyerMail.html, /REVELAR CÓDIGO/);
+        assert.equal(buyerMail.attachments, undefined, "o PDF não vai no e-mail de quem comprou");
+        assert.match(buyerMail.subject, /^Compra confirmada/);
         assert.ok(adminMail.html.includes(card.code));
-        // O cartão em PDF vai anexo para quem comprou (e para a loja).
-        for (const mail of sent) {
-            assert.equal(mail.attachments?.length, 1);
-            assert.equal(mail.attachments[0].filename, "vale-presente-MONTE-" + card.code + ".pdf");
-            assert.equal(Buffer.from(mail.attachments[0].content, "base64").subarray(0, 5).toString(), "%PDF-");
-        }
+        assert.equal(adminMail.attachments?.length, 1);
+        assert.equal(adminMail.attachments[0].filename, "vale-presente-MONTE-" + card.code + ".pdf");
+        assert.equal(Buffer.from(adminMail.attachments[0].content, "base64").subarray(0, 5).toString(), "%PDF-");
 
         // Aviso repetido: nada muda (nem cupom novo, nem e-mail novo).
         const again = await call(base, "/webhook-infinitepay", hook);
@@ -180,41 +178,38 @@ test("vale-presente: compra, pagamento, código com o nome, e-mail para quem com
         assert.equal(db.coupons.length, 1);
         assert.equal(sent.length, 2);
 
+        // Página de retorno: o cartão e o link para baixar o PDF.
         const done = await call(base, "/api/vale-presente/status?pedido=" + encodeURIComponent(nsu));
-        assert.equal(done.body.gift_card.status, "sent");
-        assert.equal(done.body.gift_card.recipient_name, "Bia");
-        assert.equal(done.body.gift_card.buyer_email_hint, "a•••@exemplo.com");
-        assert.equal(JSON.stringify(done.body).includes(card.code), false, "a página de retorno não mostra o código");
-
-        // Link do e-mail: mostra o cartão e o código.
-        const shown = await call(base, "/api/vale-presente/revelar", { token: card.reveal_token });
-        assert.equal(shown.status, 200, JSON.stringify(shown.body));
+        const shown = done.body.gift_card;
+        assert.equal(shown.status, "sent");
+        assert.equal(shown.recipient_name, "Bia");
+        assert.equal(shown.buyer_email_hint, "a•••@exemplo.com");
         assert.deepEqual(
-            { ...shown.body.gift_card, expires_on: undefined },
+            { ...shown.card, expires_on: undefined },
             { amount: 350, to: "Bia", from: "Ana", message: "Feliz aniversário, Bia!", code: card.code, expires_on: undefined, expired: false }
         );
-        assert.match(shown.body.gift_card.expires_on, /^\d{2}\/\d{2}\/\d{4}$/);
+        assert.match(shown.card.expires_on, /^\d{2}\/\d{2}\/\d{4}$/);
+        assert.equal(shown.pdf_url, "/api/vale-presente/pdf?chave=" + card.reveal_token);
 
-        for (const token of ["", "x".repeat(32), card.reveal_token.slice(0, 31), { token: card.reveal_token }]) {
-            const wrong = await call(base, "/api/vale-presente/revelar", { token });
-            assert.equal(wrong.status, 404, JSON.stringify(token));
-        }
-
-        // BAIXAR PDF na página: o mesmo arquivo do anexo.
-        const pdf = await realFetch(base + "/api/vale-presente/pdf?revelar=" + card.reveal_token);
+        const pdf = await realFetch(base + shown.pdf_url);
         assert.equal(pdf.status, 200);
         assert.equal(pdf.headers.get("content-type"), "application/pdf");
         assert.match(pdf.headers.get("content-disposition"), /vale-presente-MONTE-BIA350-\d{2}\.pdf/);
-        assert.ok(Buffer.from(await pdf.arrayBuffer()).equals(Buffer.from(buyerMail.attachments[0].content, "base64")));
-        const noPdf = await realFetch(base + "/api/vale-presente/pdf?revelar=" + "y".repeat(32));
-        assert.equal(noPdf.status, 404);
+        assert.ok(Buffer.from(await pdf.arrayBuffer()).equals(Buffer.from(adminMail.attachments[0].content, "base64")),
+            "o PDF da página é o mesmo do aviso da loja");
+        for (const key of ["y".repeat(32), card.reveal_token.slice(0, 31), ""]) {
+            const wrong = await realFetch(base + "/api/vale-presente/pdf?chave=" + key);
+            assert.equal(wrong.status, 404, key);
+        }
 
-        // Vencido: a página avisa e não mostra o código.
+        // Vencido: a página avisa (sem código) e o PDF não sai mais.
         const realExpiry = card.expires_at;
         card.expires_at = new Date(Date.now() - 60000).toISOString();
-        const expired = await call(base, "/api/vale-presente/revelar", { token: card.reveal_token });
-        assert.equal(expired.body.gift_card.expired, true);
-        assert.equal(expired.body.gift_card.code, null);
+        const expired = await call(base, "/api/vale-presente/status?pedido=" + encodeURIComponent(nsu));
+        assert.equal(expired.body.gift_card.card.expired, true);
+        assert.equal(expired.body.gift_card.card.code, null);
+        const expiredPdf = await realFetch(base + "/api/vale-presente/pdf?chave=" + card.reveal_token);
+        assert.equal(expiredPdf.status, 404);
         card.expires_at = realExpiry;
     });
 });

@@ -12,7 +12,7 @@ const { olistPriceSourceChange } = require("./olist-price-source.js");
 const olistNewProducts = require("./olist-new-products.js");
 const { couponAppliesTo, couponDiscountCents, splitCouponDiscount } = require("./coupon-discount.js");
 // Vale-presente: vira um cupom de valor fixo e uso único (backend/gift-cards.js).
-const { GIFT_CARD_CODE_ATTEMPTS, isGiftCardOrderNsu, newGiftCardOrderNsu, newGiftCardRevealToken, isGiftCardRevealToken, giftCardRevealUrl, generateGiftCardCode, giftCardExpiresAt, formatGiftCardAmount, validateGiftCardRequest, giftCardRevealData, giftCardBuyerEmail, giftCardAdminEmail } = require("./gift-cards.js");
+const { GIFT_CARD_CODE_ATTEMPTS, isGiftCardOrderNsu, newGiftCardOrderNsu, newGiftCardDownloadKey, isGiftCardDownloadKey, generateGiftCardCode, giftCardExpiresAt, formatGiftCardAmount, formatGiftCardValue, validateGiftCardRequest, giftCardViewData, giftCardBuyerEmail, giftCardAdminEmail } = require("./gift-cards.js");
 const { giftCardPdf, giftCardPdfFilename } = require("./gift-card-pdf.js");
 const { VariantsError, saveProductVariants } = require("./product-variants.js");
 const { infinitePayNet, currentInfinitePayFees, olistStoreNet, cardBillingByMonth, currentMachineFees } = require("./infinitepay-fees.js");
@@ -7878,8 +7878,9 @@ app.post(
    Quem compra paga pela InfinitePay (order_nsu "VP-..."). Com o pagamento confirmado
    (webhook ou retorno da InfinitePay), o servidor cria um cupom de valor fixo, uso único,
    válido por 30 dias, com um código que nenhum outro cupom tem (nome de quem ganha + valor
-   + 2 números, ex.: BIA350-47), e manda para quem comprou o e-mail com o código escondido e
-   o botão REVELAR CÓDIGO (/vale-presente.html?revelar=...), com aviso à loja.
+   + 2 números, ex.: BIA350-47). A página de retorno (/vale-presente.html?pedido=VP-...)
+   mostra o cartão e baixa o PDF (backend/gift-card-pdf.js) para quem comprou enviar; o
+   e-mail de quem comprou é só a confirmação da compra, e a loja recebe o código e o PDF.
 ===================================================== */
 
 async function loadGiftCard(orderNsu) {
@@ -7975,10 +7976,10 @@ async function issueGiftCard(card, transactionNsu) {
 
 // PDF do cartão (backend/gift-card-pdf.js) de um vale pago: { filename, bytes }.
 async function buildGiftCardPdf(card) {
-    const shown = giftCardRevealData(card);
+    const shown = giftCardViewData(card);
     const site = String(PUBLIC_SITE_URL || SITE_URL || "").replace(/^https?:\/\//, "").replace(/\/$/, "") || "oficialmontee.com.br";
     const bytes = await giftCardPdf({
-        amount: formatGiftCardAmount(card.amount),
+        amount: formatGiftCardValue(card.amount),
         to: shown.to,
         from: shown.from,
         message: card.message,
@@ -8016,30 +8017,18 @@ async function sendGiftCardEmail({ to, subject, html, text, idempotencyKey, orde
     return data?.id || null;
 }
 
-// E-mail para quem comprou (obrigatório: resumo da compra + cartão em PDF anexo + REVELAR
-// CÓDIGO) e aviso para a loja (com o mesmo PDF). Se o PDF falhar, o e-mail sai sem o anexo:
-// o botão REVELAR CÓDIGO abre a página, que também baixa o PDF.
+// E-mail para quem comprou (obrigatório; só a confirmação da compra, sem código nem PDF) e aviso
+// para a loja, com o código e o PDF anexo (se o PDF falhar, o aviso sai sem o anexo).
 async function sendGiftCardEmails(card) {
     if (!RESEND_API_KEY || !RESEND_FROM_EMAIL) {
         await patchGiftCard(card.id, { email_status: "not_configured" }).catch(() => {});
         return { sent: false, status: "not_configured" };
     }
-    const siteUrl = PUBLIC_SITE_URL || SITE_URL;
     const nsu = card.order_nsu;
-    let attachments = [];
-    try {
-        const pdf = await buildGiftCardPdf(card);
-        attachments = [{ filename: pdf.filename, content: Buffer.from(pdf.bytes).toString("base64"), content_type: "application/pdf" }];
-    } catch (error) {
-        console.error("Vale-presente: PDF não gerado", nsu, error.message);
-    }
-    const data = {
-        card, code: card.code, expiresAt: card.expires_at, siteUrl,
-        revealUrl: giftCardRevealUrl(siteUrl, card.reveal_token), hasPdf: attachments.length > 0
-    };
+    const data = { card, code: card.code, expiresAt: card.expires_at };
     try {
         const buyer = giftCardBuyerEmail(data);
-        await sendGiftCardEmail({ to: [card.buyer_email], ...buyer, attachments, idempotencyKey: "monte-giftcard-buyer-" + nsu, orderNsu: nsu });
+        await sendGiftCardEmail({ to: [card.buyer_email], ...buyer, idempotencyKey: "monte-giftcard-confirmation-" + nsu, orderNsu: nsu });
     } catch (error) {
         console.error("Vale-presente: e-mail não enviado", nsu, error.message);
         await patchGiftCard(card.id, { email_status: "error" }).catch(() => {});
@@ -8047,8 +8036,15 @@ async function sendGiftCardEmails(card) {
     }
     const admins = String(ORDER_NOTIFICATION_EMAILS || "").split(",").map(v => v.trim().toLowerCase()).filter(Boolean);
     if (admins.length) {
+        let attachments = [];
+        try {
+            const pdf = await buildGiftCardPdf(card);
+            attachments = [{ filename: pdf.filename, content: Buffer.from(pdf.bytes).toString("base64"), content_type: "application/pdf" }];
+        } catch (error) {
+            console.error("Vale-presente: PDF não gerado", nsu, error.message);
+        }
         const admin = giftCardAdminEmail(data);
-        await sendGiftCardEmail({ to: admins, ...admin, attachments, idempotencyKey: "monte-giftcard-admin-" + nsu, orderNsu: nsu })
+        await sendGiftCardEmail({ to: admins, ...admin, attachments, idempotencyKey: "monte-giftcard-store-" + nsu, orderNsu: nsu })
             .catch(error => console.error("Vale-presente: aviso da loja não enviado", nsu, error.message));
     }
     await patchGiftCard(card.id, { status: "sent", email_status: "sent", sent_at: new Date().toISOString() });
@@ -8114,7 +8110,7 @@ app.post("/api/vale-presente/checkout", checkoutRateLimit, async (req, res) => {
                 recipient_name: recipient.name,
                 message,
                 status: "pending",
-                reveal_token: newGiftCardRevealToken(crypto.randomBytes)
+                reveal_token: newGiftCardDownloadKey(crypto.randomBytes)
             })
         });
         const card = Array.isArray(saved) ? saved[0] : saved;
@@ -8167,13 +8163,20 @@ app.get("/api/vale-presente/status", orderStatusRateLimit, async (req, res) => {
             card = await loadGiftCard(orderNsu) || card;
         }
         const paid = Boolean(card.code) || ["paid", "sent"].includes(card.status);
+        // Pago: a página mostra o cartão e o botão de baixar o PDF (o e-mail é só a confirmação).
+        const ready = Boolean(card.code) && isGiftCardDownloadKey(card.reveal_token);
+        res.set("Cache-Control", "no-store");
         return res.json({
             success: true,
             gift_card: {
                 status: paid ? (card.status === "sent" ? "sent" : "paid") : "pending",
                 amount: Number(card.amount),
                 recipient_name: String(card.recipient_name || "").split(/\s+/)[0] || "",
-                buyer_email_hint: String(card.buyer_email || "").replace(/^(.).*(@.*)$/, "$1•••$2")
+                buyer_email_hint: String(card.buyer_email || "").replace(/^(.).*(@.*)$/, "$1•••$2"),
+                ...(ready ? {
+                    card: giftCardViewData(card),
+                    pdf_url: "/api/vale-presente/pdf?chave=" + encodeURIComponent(card.reveal_token)
+                } : {})
             }
         });
     } catch (error) {
@@ -8182,38 +8185,18 @@ app.get("/api/vale-presente/status", orderStatusRateLimit, async (req, res) => {
     }
 });
 
-// Botão REVELAR CÓDIGO do e-mail: a página manda a chave do link (POST, para a chave não
-// ficar no endereço das chamadas) e recebe o cartão com o código. Só vale pago tem código.
-app.post("/api/vale-presente/revelar", orderStatusRateLimit, async (req, res) => {
-    const notFound = () => res.status(404).json({ success: false, message: "Vale-presente não encontrado. Confira o link do e-mail." });
-    try {
-        const token = req.body && typeof req.body.token === "string" ? req.body.token : "";
-        if (!isGiftCardRevealToken(token)) return notFound();
-        const rows = await supabaseRequest(
-            "gift_cards?reveal_token=eq." + encodeURIComponent(token) + "&select=*&limit=1",
-            { method: "GET" }
-        );
-        const card = Array.isArray(rows) ? rows[0] : null;
-        if (!card || !card.code) return notFound();
-        res.set("Cache-Control", "no-store");
-        return res.json({ success: true, gift_card: giftCardRevealData(card) });
-    } catch (error) {
-        console.error("Vale-presente: revelar:", error);
-        return res.status(500).json({ success: false, message: "Não foi possível abrir o vale-presente agora." });
-    }
-});
-
-// BAIXAR PDF na página do link do e-mail: o mesmo cartão que foi anexo no e-mail.
+// BAIXAR VALE-PRESENTE EM PDF, na página logo depois do pagamento. A chave vem do status do
+// pedido (só quando o vale está pago); a loja recebe o mesmo PDF no aviso de venda.
 app.get("/api/vale-presente/pdf", orderStatusRateLimit, async (req, res) => {
     try {
-        const token = typeof req.query.revelar === "string" ? req.query.revelar : "";
-        if (!isGiftCardRevealToken(token)) return res.status(404).type("text/plain").send("Vale-presente não encontrado.");
+        const key = typeof req.query.chave === "string" ? req.query.chave : "";
+        if (!isGiftCardDownloadKey(key)) return res.status(404).type("text/plain").send("Vale-presente não encontrado.");
         const rows = await supabaseRequest(
-            "gift_cards?reveal_token=eq." + encodeURIComponent(token) + "&select=*&limit=1",
+            "gift_cards?reveal_token=eq." + encodeURIComponent(key) + "&select=*&limit=1",
             { method: "GET" }
         );
         const card = Array.isArray(rows) ? rows[0] : null;
-        if (!card || !card.code || giftCardRevealData(card).expired) {
+        if (!card || !card.code || giftCardViewData(card).expired) {
             return res.status(404).type("text/plain").send("Vale-presente não encontrado ou vencido.");
         }
         const pdf = await buildGiftCardPdf(card);

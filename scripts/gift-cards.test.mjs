@@ -80,19 +80,18 @@ test("código: primeiro nome de quem ganha + valor + 2 números", () => {
     assert.equal(gift.generateGiftCardCode("Bia", 250, fake), "BIA250-07");
 });
 
-test("pedido do vale começa com VP- e a chave do link de revelar tem 32 caracteres", () => {
+test("pedido do vale começa com VP- e a chave do download do PDF tem 32 caracteres", () => {
     const nsu = gift.newGiftCardOrderNsu(randomBytes, 1765370000000);
     assert.match(nsu, /^VP-1765370000000-[0-9a-f]{24}$/);
     assert.equal(gift.isGiftCardOrderNsu(nsu), true);
     assert.equal(gift.isGiftCardOrderNsu("MONTE-1765370000000-abc"), false);
     assert.equal(gift.isGiftCardOrderNsu(undefined), false);
 
-    const token = gift.newGiftCardRevealToken(randomBytes);
-    assert.equal(gift.isGiftCardRevealToken(token), true, token);
-    assert.equal(gift.isGiftCardRevealToken(token + "a"), false);
-    assert.equal(gift.isGiftCardRevealToken("../" + token.slice(3)), false);
-    assert.equal(gift.isGiftCardRevealToken(null), false);
-    assert.equal(gift.giftCardRevealUrl("https://oficialmontee.com.br/", token), "https://oficialmontee.com.br/vale-presente.html?revelar=" + token);
+    const key = gift.newGiftCardDownloadKey(randomBytes);
+    assert.equal(gift.isGiftCardDownloadKey(key), true, key);
+    assert.equal(gift.isGiftCardDownloadKey(key + "a"), false);
+    assert.equal(gift.isGiftCardDownloadKey("../" + key.slice(3)), false);
+    assert.equal(gift.isGiftCardDownloadKey(null), false);
 });
 
 test("validade de 30 dias a partir da compra, até o fim do dia em Fortaleza", () => {
@@ -112,48 +111,43 @@ const card = {
     expires_at: "2027-01-10T02:59:59Z"
 };
 
-test("e-mail de quem comprou: código escondido e botão REVELAR CÓDIGO", () => {
-    const revealUrl = "https://oficialmontee.com.br/vale-presente.html?revelar=abcDEF_-abcDEF_-abcDEF_-abcDEF_-";
-    const mail = gift.giftCardBuyerEmail({ card, code: card.code, expiresAt: card.expires_at, revealUrl, siteUrl: "https://oficialmontee.com.br" });
-    assert.match(mail.subject, /Compra confirmada: vale-presente MONTÊ para Bia \(R\$ 450\)/);
-    assert.match(mail.html, /PDF em anexo/);
+test("e-mail de quem comprou: só a confirmação da compra (sem código, sem PDF, sem link)", () => {
+    const mail = gift.giftCardBuyerEmail({ card: { ...card, paid_at: "2026-12-10T12:20:00Z" }, code: card.code, expiresAt: card.expires_at });
+    assert.match(mail.subject, /Compra confirmada: vale-presente MONTÊ para Bia \(R\$ 450,00\)/);
+    assert.doesNotMatch(mail.html + mail.text + mail.subject, /BIA450-47/);
+    assert.doesNotMatch(mail.html, /href=/);
+    assert.match(mail.html, /COMPRA CONFIRMADA/);
     assert.match(mail.html, /RESUMO DA COMPRA/);
     assert.match(mail.html, /Total pago/);
     assert.match(mail.html, /R\$ 450,00/);
-    assert.doesNotMatch(mail.html + mail.text + mail.subject, /BIA450-47/);
-    assert.ok(mail.html.includes('href="' + revealUrl + '"'));
-    assert.match(mail.html, /REVELAR CÓDIGO/);
-    assert.match(mail.html, /R\$ 450/);
-    assert.match(mail.html, /09\/01\/2027/);
     assert.match(mail.html, /Bia Lima/);
-    assert.match(mail.html, /Cupom ou vale-presente/);
-    assert.match(mail.html, /30 dias/);
-    assert.ok(mail.text.includes(revealUrl));
-    assert.doesNotMatch(mail.html, /<b>aniversário/);
-    // Sem o PDF (falhou ao gerar), o e-mail não fala do anexo e manda baixar pela página.
-    const noPdf = gift.giftCardBuyerEmail({ card, code: card.code, expiresAt: card.expires_at, revealUrl, siteUrl: "https://oficialmontee.com.br", hasPdf: false });
-    assert.doesNotMatch(noPdf.html, /PDF em anexo/);
-    assert.match(noPdf.html, /baixar o PDF/);
+    assert.match(mail.html, /10\/12\/2026/);
+    assert.match(mail.html, /até 09\/01\/2027 \(30 dias, uso único\)/);
+    assert.match(mail.html, /baixar na página/);
+    assert.match(mail.html, /99216-3305/);
+    assert.doesNotMatch(mail.html, /aniversário/, "a mensagem vai no PDF, não no e-mail");
 
     const admin = gift.giftCardAdminEmail({ card, code: card.code, expiresAt: card.expires_at });
-    assert.match(admin.subject, /NOVO VALE-PRESENTE R\$ 450 — Bia/);
+    assert.match(admin.subject, /NOVO VALE-PRESENTE R\$ 450,00 — Bia/);
     assert.match(admin.html, /BIA450-47/);
     assert.match(admin.html, /ana@exemplo\.com/);
+    assert.match(admin.html, /PDF está anexo/);
 });
 
-test("página REVELAR CÓDIGO: dados do cartão; vencido não mostra o código", () => {
+test("cartão para a página e o PDF: dados do vale; vencido não mostra o código", () => {
     const now = new Date("2026-12-20T12:00:00Z");
-    assert.deepEqual(gift.giftCardRevealData(card, now), {
+    assert.deepEqual(gift.giftCardViewData(card, now), {
         amount: 450, to: "Bia", from: "Ana", message: card.message, code: "BIA450-47", expires_on: "09/01/2027", expired: false
     });
-    const later = gift.giftCardRevealData(card, new Date("2027-01-10T03:00:00Z"));
+    const later = gift.giftCardViewData(card, new Date("2027-01-10T03:00:00Z"));
     assert.equal(later.expired, true);
     assert.equal(later.code, null);
+    assert.equal(gift.formatGiftCardValue(350), "R$ 350,00");
 });
 
 test("PDF do cartão: valor, para quem, código, validade e mensagem; sempre o mesmo arquivo", async () => {
     const { giftCardPdf, giftCardPdfFilename } = require("../backend/gift-card-pdf.js");
-    const args = { amount: "R$ 450", to: "Bia", from: "Ana", code: "BIA450-47", expiresOn: "09/01/2027", message: "Feliz aniversário! 🎉\nbeijos", date: "2026-12-10T12:00:00Z" };
+    const args = { amount: "R$ 450,00", to: "Bia", from: "Ana", code: "BIA450-47", expiresOn: "09/01/2027", message: "Feliz aniversário! 🎉\nbeijos", date: "2026-12-10T12:00:00Z" };
     const first = Buffer.from(await giftCardPdf(args));
     const second = Buffer.from(await giftCardPdf(args));
     assert.equal(first.subarray(0, 5).toString(), "%PDF-");

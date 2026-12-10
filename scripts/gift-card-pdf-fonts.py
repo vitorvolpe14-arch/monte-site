@@ -16,6 +16,7 @@ from fontTools import subset
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 FONTS = {
+    "playfair": "playfair-display-latin-400-normal.woff2",
     "playfairItalic": "playfair-display-latin-400-italic.woff2",
     "dmSans": "dm-sans-latin-400-normal.woff2",
     "dmSansMedium": "dm-sans-latin-500-normal.woff2",
@@ -27,7 +28,7 @@ UNICODES = "U+0020-007E,U+00A0-00FF,U+0152-0153,U+2013-2014,U+2018-201E,U+2022,U
 def ttf_base64(name):
     options = subset.Options()
     options.flavor = None
-    options.layout_features = ["kern", "liga"]
+    options.layout_features = ["kern", "liga", "lnum"]
     font = subset.load_font(str(ROOT / "fonts" / name), options)
     subsetter = subset.Subsetter(options)
     subsetter.populate(unicodes=subset.parse_unicodes(UNICODES))
