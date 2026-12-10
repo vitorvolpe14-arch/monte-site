@@ -17,32 +17,6 @@
   const AMOUNTS = ["250", "350", "450", "550", "650"];
   const CHECKOUT_TIMEOUT_MS = 30000;
 
-  /* Vídeo: toca (sem som) quando aparece na tela e pausa quando sai. Com "reduzir movimento",
-     não toca sozinho: mostra os controles. */
-  function setupVideos() {
-    const videos = document.querySelectorAll(".gift-video");
-    if (!videos.length) return;
-    const reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    if (reduce || !("IntersectionObserver" in window)) {
-      videos.forEach(video => { video.controls = true; });
-      return;
-    }
-    const observer = new IntersectionObserver(entries => {
-      entries.forEach(entry => {
-        const video = entry.target;
-        if (entry.isIntersecting) {
-          video.muted = true;
-          const playing = video.play();
-          if (playing && playing.catch) playing.catch(() => { video.controls = true; });
-        } else {
-          video.pause();
-        }
-      });
-    }, { threshold: 0.5 });
-    videos.forEach(video => observer.observe(video));
-  }
-  setupVideos();
-
   function selectedAmount() {
     const checked = form.querySelector('input[name="amount"]:checked');
     return checked ? Number(checked.value) : 0;
