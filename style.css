@@ -5088,9 +5088,10 @@ img {
 
 
 /* =====================================================
-   CARROSSEL PRINCIPAL — FOTO INTEIRA, SEM BORDAS
-   O frame acompanha a proporção da própria imagem,
-   como a galeria de produtos. Não usa cover nem altura fixa.
+   CARROSSEL PRINCIPAL — TODOS OS BANNERS DO MESMO TAMANHO
+   Quadro fixo na proporção 2:1 (como 3000 × 1500 px), igual ao banner
+   do meio: a altura não muda quando os banners trocam. Foto em outra
+   proporção preenche o quadro e tem as bordas cortadas (centralizada).
 ===================================================== */
 
 .hero {
@@ -5113,29 +5114,29 @@ img {
     position: relative;
     width: 100%;
     height: auto;
+    aspect-ratio: 2 / 1;
 }
 
 #carouselSlides .slide {
     position: absolute;
     inset: 0;
     width: 100%;
-    height: auto;
+    height: 100%;
     opacity: 0;
     display: block;
 }
 
 #carouselSlides .slide.active {
-    position: relative;
     opacity: 1;
 }
 
 #carouselSlides .slide img {
     width: 100%;
-    height: auto;
+    height: 100%;
     max-width: 100%;
     max-height: none;
     display: block;
-    object-fit: initial !important;
+    object-fit: cover !important;
     object-position: center center;
 }
 
@@ -5642,7 +5643,7 @@ canvas {
 
     #carouselSlides .slide img {
         width: 100%;
-        height: auto;
+        height: 100%;
         display: block;
     }
 
