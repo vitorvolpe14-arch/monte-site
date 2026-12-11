@@ -24,7 +24,7 @@
 <meta name="twitter:title" content="Vale-presente de Natal MONTÊ">
 <meta name="twitter:description" content="Presenteie com MONTÊ: vale-presente de R$ 250 a R$ 650, em PDF, para escolher a bolsa no site.">
 <meta name="twitter:image" content="https://oficialmontee.com.br/assets/vale-presente-og-envelope.jpg">
-<link rel="stylesheet" href="vale-presente.css?v=20261210-natal8">
+<link rel="stylesheet" href="vale-presente.css?v=20261211-condicoes">
 </head>
 <body>
 <div class="page">
@@ -88,13 +88,6 @@
         <label class="field"><span>Seu WhatsApp</span><input type="tel" id="buyerPhone" name="buyerPhone" maxlength="20" autocomplete="tel-national" inputmode="tel" placeholder="(85) 99999-9999" required><small class="field-msg" hidden></small></label>
       </fieldset>
 
-      <ul class="terms">
-        <li>Logo depois do pagamento (Pix ou cartão), o vale fica pronto aqui para baixar em PDF, com valor, código, validade e a sua mensagem. O mesmo PDF chega no seu e-mail, com a confirmação da compra.</li>
-        <li>O código tem o valor do vale e letras e números sorteados, como 350-K7Q4M.</li>
-        <li>Vale por 30 dias a partir da compra, em uma única compra de peças no site.</li>
-        <li>Se a compra for menor que o vale, a diferença não fica de saldo. Não acumula com outro cupom.</li>
-      </ul>
-
       <div class="summary" aria-live="polite">
         <span>Total</span>
         <strong id="summaryAmount">R$ 350,00</strong>
@@ -120,6 +113,17 @@
         <button type="button" class="button button-ghost" id="shareButton" hidden>ENVIAR PELO WHATSAPP OU E-MAIL</button>
         <button type="button" class="link link-button" id="copyButton">Copiar só o código</button>
         <p class="result-note" id="resultNote"></p>
+        <!-- Condições de uso: aparecem só aqui, com o pagamento confirmado (não no formulário). -->
+        <div class="result-terms" id="resultTerms">
+          <p class="label label-center">Condições de uso</p>
+          <ul class="terms">
+            <li>O vale-presente é válido por 30 dias a partir da data da compra e pode ser utilizado em uma única compra de peças no site.</li>
+            <li>Para utilizá-lo, informe o código no campo “Cupom ou vale-presente” ao finalizar a compra.</li>
+            <li>O valor do frete não está incluído no vale-presente.</li>
+            <li>Caso o valor da compra seja inferior ao do vale-presente, a diferença não será convertida em saldo.</li>
+            <li>O vale-presente não é cumulativo com outros cupons e não pode ser trocado por dinheiro.</li>
+          </ul>
+        </div>
       </div>
       <div class="result-actions">
         <a class="link" href="/">Voltar à loja</a>
@@ -131,6 +135,6 @@
   </main>
 </div>
 
-<script src="vale-presente.js?v=20261210-codigo"></script>
+<script src="vale-presente.js?v=20261211-condicoes"></script>
 </body>
 </html>

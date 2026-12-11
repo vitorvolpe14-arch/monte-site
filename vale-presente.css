@@ -118,7 +118,7 @@ fieldset{margin:0;padding:0;border:0;min-width:0}
 .field.invalid .field-hint{display:none}
 .counter{justify-self:end;font-size:12px;color:var(--muted)}
 
-.terms{margin:34px 0 0;padding:18px 0 0;border-top:1px solid var(--gold-line);list-style:none;display:grid;gap:9px}
+.terms{margin:0;padding:0;list-style:none;display:grid;gap:9px;text-align:left}
 .terms li{position:relative;padding-left:18px;font-size:14px;line-height:1.6;color:var(--ink-2)}
 .terms li::before{content:"";position:absolute;left:0;top:.7em;width:8px;height:1px;background:var(--gold)}
 
@@ -154,6 +154,7 @@ fieldset{margin:0;padding:0;border:0;min-width:0}
 .result-message blockquote{margin:0;white-space:pre-line;font:italic 400 18px/1.6 "Playfair Display",Georgia,serif;color:var(--ink)}
 .result-message figcaption{margin-top:10px;font-size:13px;letter-spacing:.06em;color:var(--wine)}
 .result-note{margin:20px auto 0;max-width:440px;font-size:13.5px;line-height:1.6;color:var(--muted)}
+.result-terms{width:100%;margin-top:28px;padding-top:22px;border-top:1px solid var(--gold-line)}
 .result-actions{display:grid;justify-items:center;gap:16px;margin-top:28px}
 
 .sign{margin:44px auto 0;text-align:center;font:italic 400 17px/1.4 "Playfair Display",Georgia,serif;color:var(--ink-2)}
