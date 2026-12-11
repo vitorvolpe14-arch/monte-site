@@ -56,8 +56,6 @@ body{
 .title{margin:0;font:400 clamp(34px,8.6vw,50px)/1.05 "Playfair Display",Georgia,serif;letter-spacing:-.02em;color:var(--ink)}
 .title em{font-style:italic;color:var(--wine)}
 .lead{max-width:460px;margin:16px auto 0;font-size:15.5px;line-height:1.65;color:var(--ink-2);text-wrap:balance}
-/* Frase de abertura em duas linhas (cada uma com quebra equilibrada); o JS troca por texto simples na confirmação. */
-.lead span{display:block}
 
 /* ---------- Cartão (padrão do cartão impresso) ---------- */
 .card-stage{margin-top:30px;padding:8px 0 14px}
