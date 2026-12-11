@@ -63,13 +63,13 @@
     <section id="carouselSection" class="section hidden">
       <div class="section-head"><div class="section-head-text"><p class="eyebrow">SITE</p><h1>Banners da página inicial</h1><p class="section-desc">As fotos do carrossel do topo e do banner do meio. Nada muda no site até você salvar.</p></div></div>
       <div class="panel">
-        <div class="panel-head"><div><h2>Carrossel do topo</h2><p class="field-help">A primeira foto aparece primeiro no site. Arraste para alterar a ordem. Todos os banners aparecem do mesmo tamanho: use fotos deitadas na proporção 2:1 (por exemplo 3000 × 1500 px) para aparecerem inteiras. Foto em outra proporção é cortada para caber: a parte de cima (com o rosto) fica sempre à vista. A primeira foto também é a imagem da prévia quando você manda o link da loja (WhatsApp, Instagram); o painel faz sozinho uma versão leve dela.</p></div></div>
+        <div class="panel-head"><div><h2>Carrossel do topo</h2><p class="field-help">A primeira foto aparece primeiro no site. Arraste para alterar a ordem. A primeira foto também é a imagem da prévia quando você manda o link da loja (WhatsApp, Instagram); o painel faz sozinho uma versão leve dela.</p></div></div>
         <div id="carouselImageDropzone" class="product-image-dropzone" tabindex="0" role="button" aria-label="Adicionar fotos ao carrossel">
           <input id="carouselImageFiles" class="native-file-input" type="file" accept="image/jpeg,image/png,image/webp" multiple>
           <div class="dropzone-icon">＋</div>
           <strong>Arraste suas fotos aqui</strong>
           <span>ou selecione as fotos do celular ou computador</span>
-          <small>JPG, PNG ou WebP · até 20 MB por imagem · proporção 2:1</small><button id="selectCarouselPhotosButton" type="button" class="upload-file-button">SELECIONAR FOTOS</button>
+          <small>JPG, PNG ou WebP · até 20 MB por imagem</small><button id="selectCarouselPhotosButton" type="button" class="upload-file-button">SELECIONAR FOTOS</button>
         </div>
         <small id="carouselImageStatus" class="field-help"></small>
         <div id="carouselImageManager" class="product-image-manager"></div>
@@ -228,7 +228,7 @@
       </div>
       <div class="subpanel" data-subpanel="topbar" role="tabpanel" hidden>
       <div class="panel top-bar-panel">
-        <div class="panel-head"><div><h2>Barra do topo do site</h2><p class="field-help">A faixa preta logo abaixo do banner da página inicial. Coloque um ou mais avisos: com mais de um, eles se alternam no site a cada 4 segundos.</p><details class="help-more"><summary>Como funciona</summary><p>No computador, os avisos aparecem ao lado do frete grátis e do Pix; no celular, só eles. Sem nenhum aviso, a barra volta ao automático: os avisos das promoções de presente no ar (se houver) ou o frete grátis e o Pix.</p></details></div></div>
+        <div class="panel-head"><div><h2>Barra do topo do site</h2><p class="field-help">A faixa preta logo abaixo do banner da página inicial. Coloque um ou mais avisos: com mais de um, eles se alternam no site a cada 4 segundos.</p><details class="help-more"><summary>Como funciona</summary><p>Com avisos, a barra mostra só eles, no computador e no celular. Sem nenhum aviso, a barra volta ao automático: os avisos das promoções de presente no ar (se houver) ou o frete grátis e o Pix.</p></details></div></div>
         <form id="topBarForm" class="top-bar-form" autocomplete="off">
           <div class="top-bar-preview" aria-live="polite"><span class="top-bar-preview-label" id="topBarPreviewNote">Como aparece no site</span><div class="top-bar-preview-strip"><span id="topBarPreview"></span></div></div>
           <div id="topBarList" class="top-bar-list"></div>
@@ -490,7 +490,7 @@
 <script src="chart-data.js?v=20261112-contagem-anonima"></script>
 <script src="admin.js?v=20261205-liquido-sem-dobra"></script>
 <script src="admin-charts.js?v=20261202-igual-infinitepay"></script>
-<script src="admin-carousel.js?v=20261211-banners-topo"></script>
+<script src="admin-carousel.js?v=20261104-previa-link"></script>
 <script src="sms-text.js?v=20261110-sms-motivo"></script>
 <script src="admin-sms.js?v=20261110-sms-arquivo"></script>
 <script src="admin-app.js?v=20261116-push"></script>

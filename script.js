@@ -2056,8 +2056,8 @@ async function loadStorePromotions() {
     if (cart.length) updatePaymentSummary();
 }
 
-// Avisos da barra do topo: no computador, ao lado do frete grátis e do Pix; em telas menores,
-// só eles. Com mais de um, trocam a cada TOP_BAR_INTERVAL_MS. Sem aviso, a barra mostra só o
+// Avisos da barra (abaixo do banner): com aviso, a barra mostra só eles, em qualquer tela.
+// Com mais de um, trocam a cada TOP_BAR_INTERVAL_MS. Sem aviso, a barra mostra só o
 // frete grátis e o Pix.
 const TOP_BAR_INTERVAL_MS = 4000;
 let topBarTimer = null;

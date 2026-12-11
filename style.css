@@ -5088,11 +5088,9 @@ img {
 
 
 /* =====================================================
-   CARROSSEL PRINCIPAL — TODOS OS BANNERS DO MESMO TAMANHO
-   Quadro fixo na proporção 2:1 (como 3000 × 1500 px), igual ao banner
-   do meio: a altura não muda quando os banners trocam. Foto em outra
-   proporção preenche o quadro e é cortada: a parte de cima (onde ficam
-   os rostos) fica sempre à vista; foto mais alta perde só a parte de baixo.
+   CARROSSEL PRINCIPAL — FOTO INTEIRA, SEM BORDAS
+   O frame acompanha a proporção da própria imagem,
+   como a galeria de produtos. Não usa cover nem altura fixa.
 ===================================================== */
 
 .hero {
@@ -5115,37 +5113,30 @@ img {
     position: relative;
     width: 100%;
     height: auto;
-    aspect-ratio: 2 / 1;
 }
 
 #carouselSlides .slide {
     position: absolute;
     inset: 0;
     width: 100%;
-    height: 100%;
+    height: auto;
     opacity: 0;
     display: block;
 }
 
 #carouselSlides .slide.active {
+    position: relative;
     opacity: 1;
 }
 
 #carouselSlides .slide img {
     width: 100%;
-    height: 100%;
+    height: auto;
     max-width: 100%;
     max-height: none;
     display: block;
-    object-fit: cover !important;
-    object-position: center top;
-}
-
-/* Pontos do carrossel perto da borda de baixo, na mesma proporção em qualquer tela: o traço
-   (no meio do botão de 24px) fica a 2,5% da largura da borda, entre 8px e 37px. Assim não
-   passam por cima do texto do banner no celular e no tablet; no computador ficam como antes. */
-.carousel-dots {
-    bottom: calc(clamp(8px, 2.5vw, 37px) - 12px);
+    object-fit: initial !important;
+    object-position: center center;
 }
 
 
@@ -5651,7 +5642,7 @@ canvas {
 
     #carouselSlides .slide img {
         width: 100%;
-        height: 100%;
+        height: auto;
         display: block;
     }
 
@@ -8072,11 +8063,10 @@ html.catalog-pending .footer {
    PROMOÇÕES DE PRESENTE (escada de benefícios e escolha do presente)
 ===================================================== */
 .shipping-bar-promo[hidden] { display: none; }
-/* Com aviso (do painel ou da promoção no ar), telas menores mostram só ele. */
-@media (max-width: 1180px) {
-    .shipping-bar.has-promo > :not(.shipping-bar-promo) { display: none; }
-    .shipping-bar.has-promo > .shipping-bar-sep.shipping-bar-promo { display: none; }
-}
+/* Com aviso (do painel ou da promoção no ar), a barra mostra só ele, no computador e no
+   celular: o frete grátis e o Pix automáticos não aparecem ao lado (ficariam repetidos). */
+.shipping-bar.has-promo > :not(.shipping-bar-promo) { display: none; }
+.shipping-bar.has-promo > .shipping-bar-sep.shipping-bar-promo { display: none; }
 /* Com mais de um aviso, eles se alternam (script.js, showTopBarMessages): some e volta. */
 .shipping-bar-msg.shipping-bar-promo { transition: opacity .35s ease; }
 .shipping-bar-msg.shipping-bar-promo.is-swapping { opacity: 0; }
