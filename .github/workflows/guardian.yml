@@ -62,8 +62,19 @@ jobs:
         run: |
           set -euo pipefail
           label="guardiao"
-          gh label create "$label" --color D93F0B --description "Alerta automático da varredura da loja" --force >/dev/null
-          open="$(gh issue list --label "$label" --state open --json number --jq '.[0].number // empty')"
+
+          # O GitHub às vezes responde com erro passageiro (ex.: 504 Gateway Timeout). Sem isto, um
+          # tropeço do próprio GitHub fazia a execução falhar com a loja bem, e chegava e-mail de falha.
+          retry() {
+            local n
+            for n in 1 2 3; do
+              "$@" && return 0
+              [ "$n" -lt 3 ] && { echo "O GitHub não respondeu (tentativa $n de 3); tento de novo em 20 s." >&2; sleep 20; }
+            done
+            return 1
+          }
+
+          open="$(retry gh issue list --label "$label" --state open --json number --jq '.[0].number // empty')"
 
           if [ "$RESULT" = "failure" ]; then
             if [ -n "$open" ]; then
@@ -91,8 +102,10 @@ jobs:
               echo
               echo "$fix"
             } > issue-body.md
-            gh issue create --title "$title" --label "$label" --body-file issue-body.md
+            # A etiqueta só é necessária quando vai abrir um aviso (antes era criada a cada 5 minutos).
+            retry gh label create "$label" --color D93F0B --description "Alerta automático da varredura da loja" --force >/dev/null
+            retry gh issue create --title "$title" --label "$label" --body-file issue-body.md
           elif [ -n "$open" ]; then
-            gh issue comment "$open" --body "A loja voltou ao normal. Execução: $RUN_URL"
-            gh issue close "$open"
+            retry gh issue comment "$open" --body "A loja voltou ao normal. Execução: $RUN_URL"
+            retry gh issue close "$open"
           fi
