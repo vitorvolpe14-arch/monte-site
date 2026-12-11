@@ -250,6 +250,7 @@
       $("title").textContent = "Este vale venceu.";
       $("subtitle").textContent = "O prazo para usar o vale-presente terminou em " + card.expires_on + ".";
       $("pdfLink").hidden = true;
+      $("resultTerms").hidden = true;
       return;
     }
     prepareShare(status.pdf_url, code);
