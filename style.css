@@ -8263,9 +8263,9 @@ html.page-cintos-acessorios main#inicio > :not(#cintos-acessorios) {
     display: none !important;
 }
 
-/* Sem a abertura, o cabeçalho e a barra do topo aparecem na hora (na home eles entram no fim dela). */
-html.section-page .header,
-html.section-page .shipping-bar {
+/* Sem a abertura, o cabeçalho aparece na hora (na home ele entra no fim dela).
+   A barra de avisos fica abaixo do banner, então não aparece nessas páginas. */
+html.section-page .header {
     animation: none !important;
 }
 
