@@ -258,3 +258,15 @@ test("vale-presente: código que já existe em outro cupom é sorteado de novo",
         assert.equal(card.status, "sent");
     });
 });
+
+test("vale-presente: link curto /vale-presente leva para a página do vale", async () => {
+    await withServer(async base => {
+        for (const path of ["/vale-presente", "/vale-presente/", "/Vale-Presente"]) {
+            const res = await realFetch(base + path, { redirect: "manual" });
+            assert.equal(res.status, 301, path);
+            assert.equal(res.headers.get("location"), "/vale-presente.html", path);
+        }
+        const withQuery = await realFetch(base + "/vale-presente?utm_source=instagram", { redirect: "manual" });
+        assert.equal(withQuery.headers.get("location"), "/vale-presente.html?utm_source=instagram");
+    });
+});
