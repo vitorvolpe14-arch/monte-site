@@ -9859,7 +9859,8 @@ function startNodeServer() {
 // JSON inválido ou grande demais vira uma resposta simples; o resto, erro genérico.
 // Páginas digitadas sem ".html" (/minhas-compras) levam à página certa; qualquer outro endereço
 // que não existe leva para a loja, em vez do "Cannot GET" do Express.
-const PAGES_WITHOUT_EXTENSION = new Set(["minhas-compras", "trocas-devolucoes", "termos-de-compra", "politica-privacidade", "entrega-frete"]);
+// /vale-presente é o link curto divulgado no Instagram.
+const PAGES_WITHOUT_EXTENSION = new Set(["minhas-compras", "trocas-devolucoes", "termos-de-compra", "politica-privacidade", "entrega-frete", "vale-presente"]);
 app.use((req, res) => {
     const page = req.path.replace(/^\/+|\/+$/g, "").toLowerCase();
     if ((req.method === "GET" || req.method === "HEAD") && PAGES_WITHOUT_EXTENSION.has(page)) {
