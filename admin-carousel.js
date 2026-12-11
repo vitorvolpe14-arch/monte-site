@@ -166,7 +166,7 @@ function bannerManager(o){
 }
 
 // Carrossel do topo: as fotos vão exatamente como foram escolhidas (sem conversão).
-// No site o espaço é 2:1 para todos os banners; foto em outra proporção tem as bordas cortadas.
+// No site o espaço é 2:1 para todos os banners; foto em outra proporção é cortada (o topo fica à vista).
 async function uploadCarouselImages(files){
   const urls=[],notes=[];
   for(const file of files){
@@ -174,7 +174,7 @@ async function uploadCarouselImages(files){
       const image=await loadImageSource(file);
       const w=image.naturalWidth||image.width,h=image.naturalHeight||image.height;
       if(typeof image.close==="function")image.close();
-      if(w&&h&&Math.abs(w/h-2)>.15)notes.push("Atenção: "+file.name+" não está na proporção 2:1 ("+w+" × "+h+"); no site as bordas dessa foto serão cortadas.");
+      if(w&&h&&Math.abs(w/h-2)>.15)notes.push("Atenção: "+file.name+" não está na proporção 2:1 ("+w+" × "+h+"); no site ela será cortada para caber, mantendo a parte de cima à vista.");
     }catch{}
     const dataUrl=await readFileAsDataUrl(file);
     const d=await api("/api/admin/uploads/carousel-image",{

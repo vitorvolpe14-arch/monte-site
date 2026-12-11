@@ -5091,7 +5091,8 @@ img {
    CARROSSEL PRINCIPAL — TODOS OS BANNERS DO MESMO TAMANHO
    Quadro fixo na proporção 2:1 (como 3000 × 1500 px), igual ao banner
    do meio: a altura não muda quando os banners trocam. Foto em outra
-   proporção preenche o quadro e tem as bordas cortadas (centralizada).
+   proporção preenche o quadro e é cortada: a parte de cima (onde ficam
+   os rostos) fica sempre à vista; foto mais alta perde só a parte de baixo.
 ===================================================== */
 
 .hero {
@@ -5137,7 +5138,14 @@ img {
     max-height: none;
     display: block;
     object-fit: cover !important;
-    object-position: center center;
+    object-position: center top;
+}
+
+/* Pontos do carrossel perto da borda de baixo, na mesma proporção em qualquer tela: o traço
+   (no meio do botão de 24px) fica a 2,5% da largura da borda, entre 8px e 37px. Assim não
+   passam por cima do texto do banner no celular e no tablet; no computador ficam como antes. */
+.carousel-dots {
+    bottom: calc(clamp(8px, 2.5vw, 37px) - 12px);
 }
 
 
