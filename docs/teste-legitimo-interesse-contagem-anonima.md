@@ -21,6 +21,13 @@ Quando a loja abre, o site manda ao servidor um aviso com:
 - na entrada no site, o domínio de onde a visita veio (por exemplo, `l.instagram.com`) ou o
   `utm_source` do link, se houver.
 
+Desde 12/12/2026, há também três avisos do vale-presente: a seção do vale na home
+apareceu na tela (uma vez por página aberta), um toque num link para o vale (com qual link: a
+seção da home, o menu, o rodapé ou "outros") e a página do vale aberta (`vale-presente.js`; sem
+contar recarregar, voltar ou a volta do pagamento). São do mesmo tipo dos anteriores: só o tipo do
+aviso e, no toque, uma de quatro categorias fixas, somados no total do dia. Servem para saber se
+o vale-presente está sendo visto e procurado.
+
 O servidor transforma isso em categorias fixas e soma 1 no total do dia:
 
 - **origem:** Instagram, Facebook, Google, WhatsApp, SMS, TikTok, e-mail, YouTube, Pinterest, X,

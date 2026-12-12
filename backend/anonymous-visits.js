@@ -10,8 +10,14 @@
 // Avisos: visit = entrada no site (conta também como página vista), page_view = outra página
 // ou recarregar, cart = a visita pôs uma peça na sacola, checkout = começou o checkout
 // (os dois últimos, no máximo uma vez por página aberta).
+// Vale-presente: gift_seen = a seção do vale na home apareceu na tela (uma vez por página
+// aberta), gift_click = tocou num link para o vale (a origem guarda qual: vitrine = a seção
+// da home, menu, rodape ou outros), gift_page = abriu a página do vale (sem contar recarregar,
+// voltar ou a volta do pagamento).
 
-const HIT_EVENTS = ["visit", "page_view", "cart", "checkout"];
+const HIT_EVENTS = ["visit", "page_view", "cart", "checkout", "gift_seen", "gift_click", "gift_page"];
+const GIFT_EVENTS = ["gift_seen", "gift_click", "gift_page"];
+const GIFT_LINKS = ["vitrine", "menu", "rodape", "outros"];
 const SOURCE_CODES = ["instagram", "facebook", "google", "whatsapp", "sms", "tiktok", "email", "youtube", "pinterest", "x", "buscador", "outros", "campanha", "direto"];
 
 // utm_source dos links da loja (anúncios, bio, SMS...): sinônimos comuns de cada canal.
@@ -88,8 +94,9 @@ function storeDay(date = new Date()) {
 }
 
 // O que somar para um aviso do site; null = não conta (aviso inválido, robô ou "não rastrear").
-// Só a entrada no site guarda a origem; os outros avisos ficam com a origem "-".
-function anonymousHits({ event, ref, utm, ua, headers, ownHost }, now = new Date()) {
+// Só a entrada no site guarda a origem e o clique no vale guarda qual link foi; os outros
+// avisos ficam com a origem "-".
+function anonymousHits({ event, ref, utm, ua, headers, ownHost, link }, now = new Date()) {
     const name = String(event || "");
     if (!HIT_EVENTS.includes(name) || isBot(ua) || optedOut(headers)) return null;
     const day = storeDay(now), device = deviceOf(ua);
@@ -97,7 +104,32 @@ function anonymousHits({ event, ref, utm, ua, headers, ownHost }, now = new Date
         const source = sourceOf({ ref, utm, ua, ownHost });
         return [{ day, event: "visit", source, device }, { day, event: "page_view", source: "-", device }];
     }
+    if (name === "gift_click") {
+        const where = String(link || "").trim().toLowerCase();
+        return [{ day, event: name, source: GIFT_LINKS.includes(where) ? where : "outros", device }];
+    }
     return [{ day, event: name, source: "-", device }];
+}
+
+// Números do vale-presente no período, desde o dia em que a contagem do vale começou (since):
+// quantas vezes a seção da home apareceu, os cliques para o vale (e por qual link), as páginas do
+// vale abertas e as compras de vale (cards: linhas de gift_cards) começadas e pagas nesses dias.
+// Sem a contagem do vale (since vazio), null.
+function giftCardStats(rows, cards, { since, periodFrom, to }) {
+    if (!since) return null;
+    const from = since > periodFrom ? since : periodFrom;
+    const inWindow = day => day >= from && (!to || day <= to);
+    const hits = (Array.isArray(rows) ? rows : []).map(h => ({ day: String(h.day).slice(0, 10), event: h.event, source: h.source, hits: Number(h.hits) || 0 })).filter(h => GIFT_EVENTS.includes(h.event) && inWindow(h.day));
+    const sum = event => hits.reduce((n, h) => n + (h.event === event ? h.hits : 0), 0);
+    const clicksBy = Object.fromEntries(GIFT_LINKS.map(where => [where, 0]));
+    hits.filter(h => h.event === "gift_click").forEach(h => { clicksBy[GIFT_LINKS.includes(h.source) ? h.source : "outros"] += h.hits; });
+    const list = (Array.isArray(cards) ? cards : []).filter(c => inWindow(storeDay(new Date(c.created_at))));
+    const paid = list.filter(c => c.paid_at || ["paid", "sent"].includes(c.status));
+    return {
+        since, from, to,
+        seen: sum("gift_seen"), clicks: sum("gift_click"), clicksBy, pageOpens: sum("gift_page"),
+        started: list.length, paid: paid.length, paidValue: paid.reduce((n, c) => n + (Number(c.amount) || 0), 0)
+    };
 }
 
 // Junta os totais anônimos de cada dia à série do Analytics (base: um item por dia, com date) e soma o
@@ -131,4 +163,4 @@ function anonymousSeries(base, rows, since) {
     };
 }
 
-module.exports = { HIT_EVENTS, SOURCE_CODES, sourceOf, deviceOf, isBot, optedOut, storeDay, anonymousHits, anonymousSeries, cleanHost };
+module.exports = { HIT_EVENTS, GIFT_EVENTS, GIFT_LINKS, SOURCE_CODES, giftCardStats, sourceOf, deviceOf, isBot, optedOut, storeDay, anonymousHits, anonymousSeries, cleanHost };

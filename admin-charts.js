@@ -172,6 +172,30 @@ function renderAnalyticsKpis(d,series,anon){
   box.querySelectorAll(".spark i[data-top]").forEach(el=>{el.style.top=el.dataset.top+"%"});
 }
 
+/* ---------- Analytics: vale-presente (contagem anônima) ----------
+   Uma barra por número, do tamanho do maior: a seção do vale vista na home, os toques nos links do
+   vale (e por qual), a página do vale aberta e as compras de vale começadas e pagas, desde o dia em
+   que a contagem do vale começou. Sem a contagem ainda (gift vazio), só o aviso. */
+const GIFT_LINK_LABELS={vitrine:"Seção da home",menu:"Menu",rodape:"Rodapé",outros:"Outros links"};
+function renderGiftCard(gift,periodFrom){
+  const box=$("analyticsGift"),hint=$("analyticsGiftHint");if(!box)return;
+  if(!gift){setHTML(box,'<p class="rank-empty">A contagem do vale-presente começou agora: os números aparecem com as próximas visitas.</p>');return}
+  const since=gift.from&&gift.from>(periodFrom||"")?` desde ${shortDate(chartDay({date:gift.from}))}`:" no período";
+  if(hint)hint.textContent=`Contado de forma anônima, sem cookies${since}. A página do vale também conta quem chegou por um link direto, sem passar pela home.`;
+  const by=gift.clicksBy||{},links=Object.keys(GIFT_LINK_LABELS).filter(k=>Number(by[k])>0).map(k=>`${GIFT_LINK_LABELS[k]}: ${fmtInt(by[k])}`).join(" · ");
+  const paid=Number(gift.paid||0);
+  const rows=[
+    {label:"Viram a seção na home",value:gift.seen,sub:"o título e o botão do vale apareceram na tela"},
+    {label:"Tocaram num link do vale",value:gift.clicks,sub:links||"botão da seção, menu ou rodapé"},
+    {label:"Abriram a página do vale",value:gift.pageOpens,sub:"pela home ou por um link direto"},
+    {label:"Foram para o pagamento",value:gift.started,sub:"preencheram os dados e abriram o pagamento"},
+    {label:"Compraram",value:paid,sub:paid?`${money(gift.paidValue)} em ${plural(paid,"vale","vales")}`:"nenhum vale pago ainda"}
+  ];
+  const max=Math.max(...rows.map(r=>Number(r.value)||0));
+  setHTML(box,rows.map(r=>{const v=Number(r.value)||0;return `<div class="rank-row"><div class="rank-body"><div class="rank-top"><span class="rank-name">${esc(r.label)}</span><strong class="rank-value">${fmtInt(v)}</strong></div><div class="rank-track"><i data-w="${max&&v?Math.max(0.6,v/max*100).toFixed(2):0}"></i></div><small class="rank-sub">${esc(r.sub)}</small></div></div>`}).join(""));
+  chartWidths(box);
+}
+
 /* ---------- Analytics: de onde vêm as visitas (contagem anônima) ----------
    Barras por origem (maior primeiro) e a divisão celular × computador. */
 const SOURCE_LABELS={instagram:"Instagram",facebook:"Facebook",google:"Google",whatsapp:"WhatsApp",sms:"SMS",tiktok:"TikTok",email:"E-mail",youtube:"YouTube",pinterest:"Pinterest",x:"X (Twitter)",buscador:"Outros buscadores",outros:"Outros sites",campanha:"Outras campanhas",direto:"Direto"};

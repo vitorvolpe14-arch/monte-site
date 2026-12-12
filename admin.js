@@ -16,6 +16,7 @@ function renderAnalytics(){
  renderVisitsChart(series,anon);
  renderFunnel(d,anon);
  renderSources(anon);
+ renderGiftCard(analyticsData.giftCard||null,series[0]?.date||"");
  renderWeekdayChart(series);
  renderCartMeter(d);
  const tops=analyticsData.topProducts||[],topTotal=tops.reduce((n,x)=>n+Number(x.revenue||0),0);
