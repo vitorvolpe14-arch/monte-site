@@ -21,7 +21,7 @@ const { sanitizeReportRow, reportRowKey, reportUntil, sanitizeSummary, mergeCove
 const SmsText = require("../sms-text.js");
 const { MobizonError, createMobizonClient, messageStatus, failureLabel, validWebhookSignature } = require("./mobizon-sms.js");
 // Contagem anônima de visitas (todas as visitantes, sem cookies e sem código de identificação).
-const { anonymousHits, anonymousSeries, storeDay } = require("./anonymous-visits.js");
+const { anonymousHits, anonymousSeries, giftCardStats, storeDay } = require("./anonymous-visits.js");
 const { CART_CONTACT_RETENTION_MS, CART_REMINDER_OPTOUT_PREFIX, brazilMobileDigits, formatBrazilMobile, reminderEmail, cartReminderEmailHash, cartReminderOptOutKey, cartSnapshotPlan, abandonedCartEmail } = require("./cart-reminder.js");
 // Notificações do painel no celular (venda nova, pagamento pendente, segurança).
 const { PUSH_TOPICS, isAllowedPushEndpoint, cleanSubscription, cleanTopics, generateVapidKeys, sendWebPush, salePushMessage, pendingPushMessage, securityPushMessage } = require("./web-push.js");
@@ -2354,7 +2354,7 @@ const ANON_OWN_HOST = (() => { try { return new URL(PUBLIC_SITE_URL).hostname; }
 app.post("/api/analytics/hit",analyticsRateLimit,async(req,res)=>{
   try{
     const b=req.body||{};
-    const hits=anonymousHits({event:safeString(b.event).slice(0,20),ref:safeString(b.ref).slice(0,253),utm:safeString(b.utm).slice(0,40),ua:req.headers["user-agent"],headers:req.headers,ownHost:ANON_OWN_HOST});
+    const hits=anonymousHits({event:safeString(b.event).slice(0,20),ref:safeString(b.ref).slice(0,253),utm:safeString(b.utm).slice(0,40),link:safeString(b.link).slice(0,20),ua:req.headers["user-agent"],headers:req.headers,ownHost:ANON_OWN_HOST});
     if(hits)await Promise.all(hits.map(h=>supabaseRequest("rpc/increment_site_hit",{method:"POST",headers:{Prefer:"return=minimal"},body:JSON.stringify({p_day:h.day,p_event:h.event,p_source:h.source,p_device:h.device})})));
   }catch(e){console.error("Contagem anônima:",e.message)}
   res.status(204).end();
@@ -2406,16 +2406,21 @@ app.get("/api/admin/analytics",requireAdmin,async(req,res)=>{
     // Contagem anônima (todas as visitas, sem cookies): totais por dia. Só os últimos 25 meses contam
     // para saber quando ela começou (a linha de teste da criação da tabela fica de fora).
     const keepFrom=storeDay(new Date(Date.now()-ANON_RETENTION_MS));
-    const [hitRows,firstHit]=await Promise.all([
+    // Vale-presente: a contagem dele (seção vista, cliques, página aberta) e as compras de vale do período.
+    const [hitRows,firstHit,firstGiftHit,giftRows]=await Promise.all([
       supabaseRequest("site_hits_daily?day=gte."+dayList[0]+"&select=day,event,source,device,hits&limit=20000",{method:"GET"}).catch(e=>{console.error("Contagem anônima (painel):",e.message);return []}),
-      supabaseRequest("site_hits_daily?day=gte."+keepFrom+"&event=eq.visit&select=day&order=day.asc&limit=1",{method:"GET"}).catch(()=>[])
+      supabaseRequest("site_hits_daily?day=gte."+keepFrom+"&event=eq.visit&select=day&order=day.asc&limit=1",{method:"GET"}).catch(()=>[]),
+      supabaseRequest("site_hits_daily?day=gte."+keepFrom+"&event=in.(gift_seen,gift_click,gift_page)&select=day&order=day.asc&limit=1",{method:"GET"}).catch(()=>[]),
+      supabaseRequest("gift_cards?created_at=gte."+encodeURIComponent(since)+"&select=amount,status,created_at,paid_at&order=created_at.desc&limit=5000",{method:"GET"}).catch(e=>{console.error("Vale-presente (painel):",e.message);return []})
     ]);
     const hits=Array.isArray(hitRows)?hitRows:[];
     const anonSince=Array.isArray(firstHit)&&firstHit[0]?String(firstHit[0].day).slice(0,10):null;
+    const giftSince=Array.isArray(firstGiftHit)&&firstGiftHit[0]?String(firstGiftHit[0].day).slice(0,10):null;
+    const giftCard=giftCardStats(hits,giftRows,{since:giftSince,periodFrom:dayList[0],to:dayList[dayList.length-1]});
     const eventsBy=byDay(events,e=>dayOf(e.created_at)),sessionsBy=byDay(sessions,x=>dayOf(x.last_seen_at)),paidBy=byDay(paid,o=>dayOf(o.paid_at||o.created_at));
     const base=dayList.map(d=>{const dayOrders=paidBy.get(d)||[];return {date:d,visitors:new Set((sessionsBy.get(d)||[]).map(x=>x.visitor_id)).size,pageViews:(eventsBy.get(d)||[]).filter(e=>e.event_name==="page_view").length,purchases:dayOrders.length,revenue:dayOrders.reduce((n,o)=>n+Number(o.total||0),0)}});
     const {series,anonymous}=anonymousSeries(base,hits,anonSince);
-    res.json({success:true,summary:{visitors, pageViews, sessions:sessions.length, addToCart, checkoutStarted, orders:orders.length, paidOrders:paid.length, grossRevenue:revenue, ticketAverage:paid.length?revenue/paid.length:0, conversionRate:visitors?paid.length/visitors*100:0, activeCarts:active.length, abandonedValue:active.reduce((s,c)=>s+Number(c.total||0),0), abandonmentRate:(active.length+converted.length)?active.length/(active.length+converted.length)*100:0, convertedCarts:converted.length},series,topProducts:Object.keys(productMap).map(k=>({key:k,revenue:productMap[k],units:unitsSold[k]})).sort((a,b)=>b.revenue-a.revenue).slice(0,10),paymentMethods:methods,recentOrders:orders.slice(0,12),recentCarts:carts.slice(0,20),anonymous,generatedAt:new Date().toISOString()});
+    res.json({success:true,summary:{visitors, pageViews, sessions:sessions.length, addToCart, checkoutStarted, orders:orders.length, paidOrders:paid.length, grossRevenue:revenue, ticketAverage:paid.length?revenue/paid.length:0, conversionRate:visitors?paid.length/visitors*100:0, activeCarts:active.length, abandonedValue:active.reduce((s,c)=>s+Number(c.total||0),0), abandonmentRate:(active.length+converted.length)?active.length/(active.length+converted.length)*100:0, convertedCarts:converted.length},series,topProducts:Object.keys(productMap).map(k=>({key:k,revenue:productMap[k],units:unitsSold[k]})).sort((a,b)=>b.revenue-a.revenue).slice(0,10),paymentMethods:methods,recentOrders:orders.slice(0,12),recentCarts:carts.slice(0,20),anonymous,giftCard,generatedAt:new Date().toISOString()});
   }catch(e){console.error("Admin analytics:",e);res.status(500).json({success:false,message:"Não foi possível carregar o Dashboard."})}
 });
 

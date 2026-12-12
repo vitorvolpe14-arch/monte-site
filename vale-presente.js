@@ -299,6 +299,37 @@
     setTimeout(() => { button.textContent = "Copiar só o código"; }, 2500);
   }
 
+  /* Contagem anônima de visitas, a mesma da loja (script.js e backend/anonymous-visits.js): sem
+     cookies e sem código de identificação, o servidor só soma 1 no total do dia. Conta a página
+     como entrada no site ou outra página e, ao abrir a página para comprar (sem recarregar, voltar
+     ou a volta do pagamento), como página do vale aberta. Não conta quem pediu "Não contar minhas
+     visitas" (monte_nao_contar) nem com o "Não rastrear" ou o Global Privacy Control ligados. */
+  function countAnonymously(event, extra) {
+    let off = navigator.globalPrivacyControl === true || navigator.doNotTrack === "1" || window.doNotTrack === "1";
+    try { off = off || localStorage.getItem("monte_nao_contar") === "1"; } catch {}
+    if (off) return;
+    try {
+      fetch("/api/analytics/hit", { method: "POST", headers: { "Content-Type": "application/json" }, credentials: "omit", keepalive: true, body: JSON.stringify(Object.assign({ event }, extra || {})) }).catch(() => {});
+    } catch {}
+  }
+  function countThisPage() {
+    const nav = window.performance && performance.getEntriesByType ? performance.getEntriesByType("navigation")[0] : null;
+    const again = !!nav && (nav.type === "reload" || nav.type === "back_forward");
+    let ref = "";
+    try { ref = document.referrer ? new URL(document.referrer).hostname.replace(/^www\./, "") : ""; } catch {}
+    const own = location.hostname.replace(/^www\./, "");
+    // A volta do pagamento (?pedido=) vem da InfinitePay: é outra página, não uma entrada nova.
+    if (ref === own || again || orderNsu) countAnonymously("page_view");
+    else {
+      let utm = "";
+      try { utm = (params.get("utm_source") || "").slice(0, 40); } catch {}
+      countAnonymously("visit", { ref, utm });
+    }
+    if (!again && !orderNsu) countAnonymously("gift_page");
+  }
+  if (document.readyState === "complete") countThisPage();
+  else window.addEventListener("load", countThisPage, { once: true });
+
   if (orderNsu) {
     form.hidden = true;
     document.body.classList.add("is-result");

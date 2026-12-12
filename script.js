@@ -3558,6 +3558,39 @@ function countAnonymously(event, extra = {}) {
     if (document.readyState === "complete") send();
     else window.addEventListener("load", send, { once: true });
 })();
+// Vale-presente, na mesma contagem anônima (só o total do dia): a seção do vale na home
+// apareceu na tela (o título e o botão, uma vez por página aberta) e os toques nos links para
+// o vale, com qual link foi (a seção, o menu ou o rodapé). A página do vale conta a própria
+// abertura (vale-presente.js).
+const GIFT_PAGE_PATH = /^\/vale-presente(\.html)?\/?$/i;
+function giftLinkPlace(link) {
+    let path = "";
+    try {
+        const url = new URL(link.getAttribute("href") || "", location.href);
+        if (url.origin === location.origin) path = url.pathname;
+    } catch {}
+    if (!GIFT_PAGE_PATH.test(path)) return "";
+    if (link.closest(".gift-showcase")) return "vitrine";
+    if (link.closest(".main-navigation")) return "menu";
+    if (link.closest(".footer")) return "rodape";
+    return "outros";
+}
+(function countGiftCard() {
+    const copy = document.querySelector("#vale-presente .gift-showcase-copy");
+    if (copy && "IntersectionObserver" in window) {
+        const watch = new IntersectionObserver(entries => {
+            if (!entries.some(entry => entry.isIntersecting)) return;
+            watch.disconnect();
+            countAnonymously("gift_seen");
+        }, { threshold: 0.5 });
+        watch.observe(copy);
+    }
+    document.addEventListener("click", event => {
+        const link = event.target.closest?.("a[href]");
+        const place = link ? giftLinkPlace(link) : "";
+        if (place) countAnonymously("gift_click", { link: place });
+    });
+})();
 // "Não contar minhas visitas" (preferências de cookies): fica guardado só esse pedido.
 function toggleAnonymousCount() {
     const stop = !anonymousCountOptedOut();
