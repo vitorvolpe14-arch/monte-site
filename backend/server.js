@@ -16,6 +16,7 @@ const { GIFT_CARD_CODE_ATTEMPTS, isGiftCardOrderNsu, newGiftCardOrderNsu, newGif
 const { giftCardPdf, giftCardPdfFilename } = require("./gift-card-pdf.js");
 const { VariantsError, saveProductVariants } = require("./product-variants.js");
 const { infinitePayNet, currentInfinitePayFees, olistStoreNet, cardBillingByMonth, currentMachineFees } = require("./infinitepay-fees.js");
+const { forwardToAxis } = require("./axis-forward.js");
 const { sanitizeReportRow, reportRowKey, reportUntil, sanitizeSummary, mergeCoverage, reportTotals, sanitizeStatementRow, sanitizeStatementSummary, statementMatches, mergeStatement } = require("./infinitepay-report-import.js");
 // Contagem de SMS e leitura de listas de celulares: o mesmo arquivo roda no painel (navegador).
 const SmsText = require("../sms-text.js");
@@ -8268,6 +8269,11 @@ app.post(
     async (req, res) => {
         try {
             const webhook = req.body || {};
+            // Repasse ao Axis (controle financeiro), em segundo plano: não muda nada do que
+            // o site faz com o aviso nem a resposta à InfinitePay. Sem o segredo, não faz nada.
+            if (process.env.AXIS_INFINITEPAY_URL) {
+                runInBackground(forwardToAxis(webhook, { url: process.env.AXIS_INFINITEPAY_URL }));
+            }
             const orderNsu = safeString(webhook.order_nsu);
             const transactionNsu = safeString(webhook.transaction_nsu);
             const invoiceSlug = safeString(webhook.invoice_slug || webhook.slug);
