@@ -1,0 +1,445 @@
+/* =====================================================
+   MONTÊ ADMIN — VISUAL DO AXIS (dez/2026)
+   Camada final, carregada depois de admin.css: o painel com o mesmo desenho
+   do Axis (design "Maison"):
+   · Urbanist; números e títulos grandes em Light 300 (a última palavra em 600,
+     veja admin-axis.js); interface em 400 e 600.
+   · Escuro por padrão: fundo #0f0f0f, cartões #202020 sem borda e sem sombra,
+     cantos de 28 px; claro opcional (botão do tema).
+   · Verde-lima #5dd62c no que é principal: botão, aba ativa, faturamento e
+     gráficos. Cinza #8a8a8a para comparação. Vermelho só em texto pequeno de
+     alerta (nunca em botão, título ou fundo).
+   · Botões, campos, selos e seletores em pílula, com a animação "bolha".
+   Todas as regras começam com html[data-theme] para valer sobre as camadas
+   antigas (admin-theme.js sempre põe o tema no <html>).
+===================================================== */
+@font-face{font-family:"Urbanist";src:url("/fonts/urbanist-latin-wght-normal.woff2") format("woff2-variations"),url("/fonts/urbanist-latin-wght-normal.woff2") format("woff2");font-weight:100 900;font-style:normal;font-display:swap}
+
+/* ---------- Cores ---------- */
+:root,:root[data-theme="dark"]{
+  color-scheme:dark;
+  --ax-page:#0f0f0f;
+  --ax-surface:#202020;
+  --ax-surface-2:#2a2a2a;
+  --ax-ink:#f8f8f8;
+  --ax-ink-2:#9a9a9a;
+  --ax-grid:#2e2e2e;
+  --ax-axis:#3d3d3d;
+  --ax-border:#2e2e2e;
+  --ax-lime:#5dd62c;
+  --ax-lime-soft:rgba(93,214,44,.14);
+  --ax-on-accent:#0f0f0f;
+  --ax-accent:#5dd62c;
+  --ax-series-1:#5dd62c;
+  --ax-series-1-active:#8be36a;
+  --ax-series-2:#8a8a8a;
+  --ax-good:#5dd62c;
+  --ax-critical:#ff3b30;
+  --ax-font:"Urbanist","Urbanist Variable",system-ui,-apple-system,"Segoe UI",sans-serif;
+  /* As variáveis das camadas antigas apontam para as do Axis. */
+  --ad-ink:var(--ax-ink);
+  --ad-ink-2:#d2d2d2;
+  --ad-muted:var(--ax-ink-2);
+  --ad-faint:#6f6f6f;
+  --ad-side:var(--ax-page);
+  --ad-bg:var(--ax-page);
+  --ad-card:var(--ax-surface);
+  --ad-soft:var(--ax-surface-2);
+  --ad-hover:var(--ax-surface-2);
+  --ad-line:var(--ax-border);
+  --ad-line-strong:var(--ax-axis);
+  --ad-light:var(--ax-ink);
+  --ad-wine:var(--ax-critical);
+  --ad-danger:var(--ax-critical);
+  --ad-up:var(--ax-good);
+  --ad-down:var(--ax-critical);
+  --ad-on-ink:var(--ax-page);
+  --ad-chart-muted:var(--ax-series-2);
+  --ad-radius:28px;
+  --ad-radius-sm:16px;
+  --ad-shadow-sm:none;
+  --ad-shadow:none;
+  --ad-serif:var(--ax-font);
+  --ad-sans:var(--ax-font);
+}
+:root[data-theme="light"]{
+  color-scheme:light;
+  --ax-page:#f3f3ef;
+  --ax-surface:#ffffff;
+  --ax-surface-2:#ecece7;
+  --ax-ink:#101010;
+  --ax-ink-2:#666666;
+  --ax-grid:#e4e4de;
+  --ax-axis:#c9c9c2;
+  --ax-border:#e4e4de;
+  --ax-lime-soft:rgba(93,214,44,.18);
+  --ax-accent:#337418;
+  --ax-series-1:#4cb91f;
+  --ax-series-1-active:#337418;
+  --ax-series-2:#a3a3a3;
+  --ax-good:#2c6a12;
+  --ax-critical:#c0271c;
+  --ad-ink-2:#333333;
+  --ad-faint:#8a8a8a;
+  --ad-on-ink:#ffffff;
+}
+
+/* ---------- Base ---------- */
+html[data-theme] body{background:var(--ax-page);color:var(--ax-ink);font-family:var(--ax-font);font-size:14px;font-weight:400;-webkit-font-smoothing:antialiased}
+html[data-theme] button,html[data-theme] input,html[data-theme] select,html[data-theme] textarea{font-family:var(--ax-font)}
+html[data-theme] ::selection{background:var(--ax-lime);color:var(--ax-on-accent)}
+html[data-theme] .eyebrow,html[data-theme] .todo-title,html[data-theme] .push-topics legend{font-size:12px;font-weight:500;letter-spacing:.04em;text-transform:uppercase;color:var(--ax-ink-2)}
+html[data-theme] .field-help{color:var(--ax-ink-2);font-size:13px;line-height:1.5}
+html[data-theme] .error{color:var(--ax-critical)}
+html[data-theme] .cur{color:var(--ax-ink-2)}
+/* Títulos grandes: Light 300; a última palavra (span .w-strong) em 600. */
+html[data-theme] .section-head h1,html[data-theme] .welcome h2,html[data-theme] .auth-card h1,html[data-theme] .auth-side-quote{font-family:var(--ax-font);font-weight:300;letter-spacing:-.02em;line-height:1.05}
+html[data-theme] .w-strong{font-weight:600}
+html[data-theme] .section-head h1{font-size:clamp(2.625rem,4.2vw,4rem)}
+/* Títulos de cartão e de bloco: Urbanist 600, sem a serifa antiga. */
+html[data-theme] .panel h2,html[data-theme] .modal-head h2,html[data-theme] .detail-card h3,html[data-theme] .admin-product-body h3,html[data-theme] .olist-conference-title,html[data-theme] .coupon-code,html[data-theme] .promo-name,html[data-theme] .coupon-uses strong,html[data-theme] .drawer-title,html[data-theme] .variants-head h3,html[data-theme] .product-image-dropzone strong{font-family:var(--ax-font);font-weight:600;letter-spacing:-.005em}
+html[data-theme] .panel h2,html[data-theme] .panel-head h2{font-size:16px;line-height:1.3}
+html[data-theme] .dash-block-head h2{font:600 18px/1.25 var(--ax-font);letter-spacing:-.005em}
+html[data-theme] .modal-head h2{font-size:20px}
+html[data-theme] .drawer-title{font-size:16px}
+html[data-theme] .admin-product-body h3{font-size:16px}
+
+/* ---------- Botões: pílula; o principal em lima, os outros em cinza ---------- */
+html[data-theme] .app button,html[data-theme] .modal button,html[data-theme] #loginForm button,html[data-theme] .upload-file-button,html[data-theme] .secondary-link,html[data-theme] .app a.sms-recharge{border-radius:999px;font-family:var(--ax-font);font-size:14px;font-weight:600;letter-spacing:0;text-transform:none}
+html[data-theme] button,html[data-theme] .upload-file-button,html[data-theme] .app a.sms-recharge{background:var(--ax-lime);color:var(--ax-on-accent);border:0;box-shadow:none}
+html[data-theme] .app button:hover,html[data-theme] .modal button:hover,html[data-theme] #loginForm button:hover,html[data-theme] .upload-file-button:hover,html[data-theme] .app a.sms-recharge:hover{background:var(--ax-lime)!important;color:var(--ax-on-accent)!important;box-shadow:none!important}
+html[data-theme] .app button.secondary,html[data-theme] .app .text-button,html[data-theme] .modal button.secondary,html[data-theme] .secondary-link,
+html[data-theme] .app .danger-button,html[data-theme] .modal .danger-button,
+html[data-theme] .app .admin-product-actions .edit-product-button,html[data-theme] .app .variant-row button,html[data-theme] .modal .variant-row .remove-variant,
+html[data-theme] .image-remove,html[data-theme] #closeModal,html[data-theme] #closeOrderModal,html[data-theme] #closePushModal{background:var(--ax-surface-2);color:var(--ax-ink)!important;border:0!important;box-shadow:none}
+html[data-theme] .app button.secondary:hover,html[data-theme] .app .text-button:hover,html[data-theme] .modal button.secondary:hover,html[data-theme] .secondary-link:hover,
+html[data-theme] .app .danger-button:hover,html[data-theme] .modal .danger-button:hover,
+html[data-theme] .app .admin-product-actions .edit-product-button:hover,html[data-theme] .app .variant-row button:hover,html[data-theme] .modal .variant-row .remove-variant:hover,
+html[data-theme] .image-remove:hover,html[data-theme] #closeModal:hover,html[data-theme] #closeOrderModal:hover,html[data-theme] #closePushModal:hover{background:var(--ax-surface-2)!important;color:var(--ax-ink)!important}
+html[data-theme] .app .text-button{padding:0 16px;font-size:13px}
+html[data-theme] .section-head-actions button,html[data-theme] .panel-head button,html[data-theme] .panel-head .secondary-link{min-height:40px;padding:0 18px}
+html[data-theme] .small-button{min-height:32px;padding:0 12px!important;font-size:12px!important;letter-spacing:0!important}
+html[data-theme] .app button.link-button,html[data-theme] .modal button.link-button,html[data-theme] .link-button{background:transparent!important;color:var(--ax-ink)!important;font-family:var(--ax-font);font-size:14px!important;font-weight:600;border-radius:0!important}
+html[data-theme] .app button:disabled,html[data-theme] .modal button:disabled{opacity:.5}
+html[data-theme] .app button:focus-visible,html[data-theme] .modal button:focus-visible,html[data-theme] .app a:focus-visible,html[data-theme] .app summary:focus-visible,html[data-theme] #loginForm button:focus-visible{outline:2px solid var(--ax-lime);outline-offset:2px}
+
+/* Animação "bolha": cresce no mouse, afunda ao tocar e solta uma onda do centro (admin-axis.js). */
+html[data-theme] .app button,html[data-theme] .modal button,html[data-theme] #loginForm button,html[data-theme] .upload-file-button{position:relative;overflow:hidden;transition:transform .5s cubic-bezier(.34,1.56,.64,1),background .2s ease,color .2s ease}
+html[data-theme] .app button:not(:disabled):not(.link-button):not(.subtab):hover,html[data-theme] .modal button:not(:disabled):not(.link-button):hover,html[data-theme] #loginForm button:hover,html[data-theme] .upload-file-button:hover{transform:scale(1.04)}
+html[data-theme] .app button:not(:disabled):not(.link-button):active,html[data-theme] .modal button:not(:disabled):not(.link-button):active,html[data-theme] #loginForm button:active,html[data-theme] .upload-file-button:active{transform:scale(.94);transition-duration:.15s}
+html[data-theme] .app .todo-item:hover,html[data-theme] .app button.pipeline-step:hover,html[data-theme] .app .nav-button:hover,html[data-theme] .app .sidebar-bottom button:hover{transform:scale(1.02)}
+html[data-theme] button.rippling::after,html[data-theme] .upload-file-button.rippling::after{content:"";position:absolute;inset:0;border-radius:inherit;background:radial-gradient(circle at center,currentColor 0%,transparent 70%);pointer-events:none;animation:ax-ripple .75s ease-out}
+@keyframes ax-ripple{0%{opacity:.28;transform:scale(0)}100%{opacity:0;transform:scale(2.2)}}
+
+/* ---------- Campos: pílula cinza ---------- */
+html[data-theme] input,html[data-theme] select,html[data-theme] textarea{min-height:40px;border:1px solid var(--ax-border);border-radius:999px;background:var(--ax-surface-2);color:var(--ax-ink);font-size:14px;padding:8px 14px;box-shadow:none}
+html[data-theme] textarea,html[data-theme] #productImages{border-radius:20px}
+html[data-theme] select{padding-right:34px}
+html[data-theme] input:hover,html[data-theme] select:hover,html[data-theme] textarea:hover{border-color:var(--ax-axis)}
+html[data-theme] input:focus,html[data-theme] select:focus,html[data-theme] textarea:focus{outline:none;border-color:var(--ax-lime);box-shadow:0 0 0 3px var(--ax-lime-soft)}
+html[data-theme] input::placeholder,html[data-theme] textarea::placeholder{color:var(--ax-ink-2)}
+html[data-theme] input:disabled,html[data-theme] select:disabled,html[data-theme] textarea:disabled{opacity:.6;background:var(--ax-surface-2);color:var(--ax-ink-2)}
+html[data-theme] label{color:var(--ax-ink-2);font-size:13px;font-weight:500}
+html[data-theme] .toolbar input{min-height:44px;border-radius:999px;background-color:var(--ax-surface);border-color:transparent;padding-left:44px}
+html[data-theme] input[type="checkbox"]{-webkit-appearance:none;appearance:none;display:inline-grid;place-content:center;flex:none;width:18px;height:18px;min-height:0;margin:0;padding:0;border:1.5px solid var(--ax-ink-2);border-radius:6px;background:transparent;cursor:pointer;box-shadow:none}
+html[data-theme] input[type="checkbox"]:checked{border-color:var(--ax-lime);background:var(--ax-lime) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3.5 8.5l3 3 6-7' fill='none' stroke='%230f0f0f' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/13px 13px no-repeat}
+html[data-theme] input[type="radio"]{width:16px;height:16px;min-height:0;padding:0;accent-color:var(--ax-lime)}
+html[data-theme] input[type="file"]{border-radius:20px}
+html[data-theme] .checks label,html[data-theme] .sku-toggle,html[data-theme] .olist-filter,html[data-theme] .orders-expired-toggle,html[data-theme] .benefit-toggle{color:var(--ax-ink)}
+
+/* ---------- Entrada (login) ---------- */
+html[data-theme] .auth-view{background:var(--ax-page)}
+html[data-theme] .auth-side{background:var(--ax-surface);color:var(--ax-ink)}
+html[data-theme] .auth-side::after{display:none}
+html[data-theme] .auth-side-logo{fill:var(--ax-ink)}
+html[data-theme] .auth-side-quote em{font-style:normal;font-weight:600;color:var(--ax-lime)}
+html[data-theme] .auth-side-foot{color:var(--ax-ink-2);letter-spacing:.2em}
+html[data-theme] .auth-card{background:transparent;border:0;box-shadow:none}
+html[data-theme] .auth-card .brand{color:var(--ax-ink)}
+html[data-theme] .auth-card h1{font-size:clamp(2.625rem,4vw,3.5rem)}
+html[data-theme] .auth-card p:not(.eyebrow){color:var(--ax-ink-2)}
+html[data-theme] #loginForm button{min-height:44px}
+
+/* ---------- Menu (computador): pílulas, a seção ativa em lima ---------- */
+html[data-theme] .app{background:var(--ax-page)}
+html[data-theme] .app .sidebar{background:var(--ax-page);border:0;box-shadow:none}
+html[data-theme] .sidebar .brand{color:var(--ax-ink)}
+html[data-theme] .app .sidebar-label{color:var(--ax-ink-2);font-size:12px;font-weight:500;letter-spacing:.04em;margin:20px 12px 6px}
+html[data-theme] .app .sidebar-label:first-child{margin-top:0}
+html[data-theme] .app .nav-button{min-height:40px;padding:0 14px;border-radius:999px;color:var(--ax-ink);font-size:14px;font-weight:400;box-shadow:none}
+html[data-theme] .app .nav-button .nav-icon{opacity:1}
+html[data-theme] .app .nav-button:hover,html[data-theme] .app button.nav-button:hover{background:var(--ax-surface-2)!important;color:var(--ax-ink)!important}
+html[data-theme] .app .nav-button.active,html[data-theme] .app button.nav-button.active:hover{background:var(--ax-lime)!important;color:var(--ax-on-accent)!important;font-weight:600;box-shadow:none}
+html[data-theme] .app .nav-button.active .nav-icon{stroke:var(--ax-on-accent)}
+html[data-theme] .nav-badge{background:var(--ax-lime);color:var(--ax-on-accent)}
+html[data-theme] .app .nav-button.active .nav-badge{background:var(--ax-on-accent);color:var(--ax-lime)}
+html[data-theme] .app .sidebar-bottom{border-top:0}
+html[data-theme] .app .sidebar-bottom a,html[data-theme] .app .sidebar-bottom button{border-radius:999px;color:var(--ax-ink-2)!important;font-size:13px!important;font-weight:400;background:transparent!important}
+html[data-theme] .app .sidebar-bottom a:hover,html[data-theme] .app .sidebar-bottom button:hover{color:var(--ax-ink)!important;background:var(--ax-surface-2)!important}
+html[data-theme] .push-dot{background:var(--ax-lime);box-shadow:0 0 0 2px var(--ax-page)}
+
+/* ---------- Topo e cabeçalhos ---------- */
+html[data-theme] .topbar{border-bottom:0}
+html[data-theme] .crumbs{color:var(--ax-ink-2)}
+html[data-theme] .crumbs strong{color:var(--ax-ink);font-weight:600}
+html[data-theme] .crumbs-sep{color:var(--ax-axis)}
+html[data-theme] .admin-email{background:var(--ax-surface);border:0;color:var(--ax-ink-2)}
+html[data-theme] .admin-email::before{background:var(--ax-lime)}
+html[data-theme] .section-head .eyebrow{display:none}
+html[data-theme] .section-desc{color:var(--ax-ink-2)}
+/* Abas da seção: seletor em pílula, como "Pessoal / MONTÊ / Consolidado" do Axis. */
+html[data-theme] .subtabs{display:inline-flex;max-width:100%;gap:2px;padding:4px;border:0;border-radius:999px;background:var(--ax-surface)}
+html[data-theme] .app .subtab{min-height:36px;padding:0 16px;border-radius:999px;color:var(--ax-ink-2);font-size:14px;font-weight:400;box-shadow:none}
+html[data-theme] .app .subtab:hover{color:var(--ax-ink);background:transparent!important;box-shadow:none}
+html[data-theme] .app .subtab.active,html[data-theme] .app .subtab.active:hover{background:var(--ax-lime)!important;color:var(--ax-on-accent)!important;font-weight:600;box-shadow:none}
+
+/* ---------- Cartões ---------- */
+html[data-theme] .panel,html[data-theme] .stat,html[data-theme] .analytics-kpi,html[data-theme] .admin-product,html[data-theme] .mini-stats>div,html[data-theme] .kpi,html[data-theme] .app .notice,html[data-theme] .benefit-card,html[data-theme] .test-card{background:var(--ax-surface);border:0;border-radius:28px;box-shadow:none;color:var(--ax-ink)}
+html[data-theme] .panel{padding:20px}
+html[data-theme] .panel-head{padding:0;margin:0 0 14px;border-bottom:0}
+html[data-theme] .detail-card,html[data-theme] .olist-sync-options,html[data-theme] .sms-webhook-state,html[data-theme] .sms-save-list,html[data-theme] .sms-preview,html[data-theme] .push-note,html[data-theme] .push-topic{background:var(--ax-surface-2);border:0;border-radius:20px;color:var(--ax-ink)}
+html[data-theme] .detail-card p{color:var(--ad-ink-2)}
+html[data-theme] .help-more>summary{color:var(--ax-ink)}
+html[data-theme] .help-more>p{border-left:0;border-radius:16px;background:var(--ax-surface-2);color:var(--ad-ink-2)}
+html[data-theme] .app .form-drawer{padding:0}
+html[data-theme] .form-drawer-summary:hover{background:var(--ax-surface-2)}
+html[data-theme] .form-drawer-body{border-top:1px solid var(--ax-surface-2)}
+html[data-theme] .drawer-plus,html[data-theme] .todo-empty::before{background:var(--ax-lime);color:var(--ax-on-accent)}
+html[data-theme] .drawer-chevron{border-color:var(--ax-ink)}
+html[data-theme] .app .notice strong{font-family:var(--ax-font);font-weight:600}
+html[data-theme] .app .olist-cleanup-bar.notice,html[data-theme] .test-card{background:var(--ax-surface)}
+html[data-theme] .order-alert,html[data-theme] .decision-card{border-left:3px solid var(--ax-critical);border-radius:0 16px 16px 0;background:var(--ax-surface-2);color:var(--ad-ink-2)}
+
+/* ---------- Visão geral: cabeçalho do Axis e o faturamento num cartão ---------- */
+html[data-theme] .welcome{grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:16px;align-items:stretch;padding:0;margin:4px 0 16px;border:0;border-radius:0;background:transparent;color:var(--ax-ink);overflow:visible}
+html[data-theme] .welcome::after{display:none}
+html[data-theme] .welcome-copy{align-self:center}
+html[data-theme] .welcome .eyebrow{margin:0 0 8px;color:var(--ax-ink-2);font-size:14px;font-weight:400;letter-spacing:0;text-transform:none}
+html[data-theme] .welcome h2{margin:0;font-size:clamp(2.625rem,4.2vw,4rem)}
+html[data-theme] .welcome-copy p:not(.eyebrow){max-width:460px;margin:10px 0 0;color:var(--ax-ink-2);font-size:14px}
+html[data-theme] .welcome-actions{margin-top:20px}
+html[data-theme] .app .welcome-actions button{min-height:40px;padding:0 18px;background:var(--ax-lime)!important;color:var(--ax-on-accent)!important;border:0}
+html[data-theme] .app .welcome-actions button.secondary{background:var(--ax-surface-2)!important;color:var(--ax-ink)!important;border:0}
+html[data-theme] .welcome-revenue{align-self:stretch;justify-self:stretch;justify-items:start;align-content:center;gap:6px;padding:20px 22px;border:0;border-radius:28px;background:var(--ax-surface);text-align:left}
+html[data-theme] .welcome-revenue #heroLabel{color:var(--ax-ink-2);font-size:14px;font-weight:500;letter-spacing:0}
+html[data-theme] .welcome-revenue strong{margin:4px 0 2px;font:300 clamp(2.5rem,4vw,3.5rem)/1.05 var(--ax-font);letter-spacing:-.02em;color:var(--ax-ink);font-variant-numeric:tabular-nums;white-space:nowrap}
+html[data-theme] .welcome-revenue strong.up,html[data-theme] .welcome .delta-value.up{color:var(--ax-good)}
+html[data-theme] .welcome-revenue strong.down,html[data-theme] .welcome .delta-value.down{color:var(--ax-critical)}
+html[data-theme] .hero-net{color:var(--ax-ink);font-size:14px}
+html[data-theme] .welcome .delta{justify-content:flex-start}
+html[data-theme] .welcome .delta-value.flat,html[data-theme] .welcome .delta-label,html[data-theme] .welcome-revenue small{color:var(--ax-ink-2)}
+
+/* "Vendas de": seletor em pílula. */
+html[data-theme] .dash-periods,html[data-theme] .dash-range{border:0;background:var(--ax-surface);box-shadow:none}
+html[data-theme] .app button.dash-period,html[data-theme] .app button.dash-src{min-height:36px;padding:0 16px;border-radius:999px;background:transparent!important;color:var(--ax-ink-2)!important;font-size:14px;font-weight:400}
+html[data-theme] .app button.dash-period:hover,html[data-theme] .app button.dash-src:hover{color:var(--ax-ink)!important}
+html[data-theme] .app button.dash-period.active,html[data-theme] .app button.dash-src.active,html[data-theme] .app button.dash-period.active:hover,html[data-theme] .app button.dash-src.active:hover{background:var(--ax-lime)!important;color:var(--ax-on-accent)!important;font-weight:600}
+html[data-theme] .dash-sources-label{color:var(--ax-ink-2);font-size:13px}
+html[data-theme] .dash-olist-status{color:var(--ax-ink-2)}
+html[data-theme] .dash-olist .text-button{min-height:36px;font-size:13px}
+html[data-theme] .app .dash-date input{min-height:36px;background:var(--ax-surface-2)}
+html[data-theme] .dash-block-head{margin:32px 0 12px}
+html[data-theme] .dash-block-head .eyebrow{margin:0 0 4px}
+
+/* Precisa da sua atenção: avisos discretos, o número em vermelho pequeno. */
+html[data-theme] .todo-title::before{background:var(--ax-critical)}
+html[data-theme] .app .todo-item{border:0!important;border-radius:28px;background:var(--ax-surface)!important;color:var(--ax-ink);font-size:14px;padding:12px 16px}
+html[data-theme] .app .todo-item:hover,html[data-theme] .app button.todo-item:hover{background:var(--ax-surface)!important;color:var(--ax-ink)!important}
+html[data-theme] .todo-item strong{min-width:32px;height:32px;border-radius:999px;background:var(--ax-surface-2);color:var(--ax-critical);font:600 14px/1 var(--ax-font)}
+html[data-theme] .todo-item i{color:var(--ax-ink-2)}
+html[data-theme] .todo-empty{border:0;border-radius:28px;background:var(--ax-surface);color:var(--ax-ink-2)}
+
+/* Pedidos do site (expedição). */
+html[data-theme] .app button.pipeline-step{border:0;border-radius:28px;background:var(--ax-surface)!important;color:var(--ax-ink)!important;padding:16px 20px;font-weight:400}
+html[data-theme] .pipeline-label{color:var(--ax-ink-2);font-size:14px;font-weight:500}
+html[data-theme] .pipeline-step.has-items .pipeline-label::before{background:var(--ax-lime)}
+html[data-theme] .pipeline-step strong{font:300 32px/1.05 var(--ax-font);letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+html[data-theme] .pipeline-step small{color:var(--ax-ink-2)}
+html[data-theme] .pipeline-arrow{color:var(--ax-axis)}
+
+/* Números (cartões de valor do Axis): rótulo cinza, número Light 300. */
+html[data-theme] .kpi{padding:18px 20px}
+html[data-theme] .kpi-label,html[data-theme] .analytics-kpi span,html[data-theme] .mini-stats span,html[data-theme] .stat span{color:var(--ax-ink-2);font-size:14px;font-weight:500;letter-spacing:0;text-transform:none}
+html[data-theme] .kpi-value,html[data-theme] .analytics-kpi strong,html[data-theme] .mini-stats strong,html[data-theme] .stat strong,html[data-theme] .meter-figure strong,html[data-theme] .sms-balance{font:300 clamp(1.75rem,2.6vw,2.25rem)/1.05 var(--ax-font);letter-spacing:-.02em;font-variant-numeric:tabular-nums;color:var(--ax-ink)}
+html[data-theme] .kpi-value.up{color:var(--ax-good)}
+html[data-theme] .kpi-value.down{color:var(--ax-critical)}
+html[data-theme] .kpi-sub,html[data-theme] .kpi-net{color:var(--ax-ink-2);font-size:12px}
+html[data-theme] .kpi-minis{border-top:1px solid var(--ax-surface-2)}
+html[data-theme] .delta-value.up{color:var(--ax-good)}
+html[data-theme] .delta-value.down{color:var(--ax-critical)}
+html[data-theme] .delta-value.flat,html[data-theme] .delta-value.neutral,html[data-theme] .delta-label{color:var(--ax-ink-2)}
+
+/* Listas com barras: fundo em listras, a barra em lima. */
+html[data-theme] .rank-track,html[data-theme] .meter,html[data-theme] .sms-progress-bar{height:10px;border-radius:999px;background:repeating-linear-gradient(135deg,var(--ax-grid) 0 4px,transparent 4px 8px)}
+html[data-theme] .rank-track i,html[data-theme] .meter i{background:var(--ax-lime)}
+html[data-theme] .meter-key{background:var(--ax-grid)}
+html[data-theme] .meter-key.is-fill{background:var(--ax-lime)}
+html[data-theme] .rank-thumb{border-radius:14px;background:#fff}
+html[data-theme] .rank-name{color:var(--ax-ink);font-size:14px}
+html[data-theme] .rank-value{font-size:14px}
+html[data-theme] .rank-sub{color:var(--ax-ink-2)}
+html[data-theme] .net-flow{border-color:var(--ax-surface-2);background:var(--ax-surface-2)}
+
+/* ---------- Gráficos: lima = faturamento, cinza = comparação ---------- */
+html[data-theme] .dc-grid{stroke:var(--ax-grid)}
+html[data-theme] .dc-base{stroke:var(--ax-axis)}
+html[data-theme] .dc-tick{font:12px var(--ax-font);fill:var(--ax-ink-2)}
+html[data-theme] .dc-bar{fill:var(--ax-series-1)}
+html[data-theme] .dc-bar.is-active{fill:var(--ax-series-1-active)}
+html[data-theme] .dc-bar.is-muted{fill:var(--ax-series-2)}
+html[data-theme] .dc-bar.is-muted.is-active{fill:var(--ax-ink-2)}
+html[data-theme] .dc-cross{stroke:var(--ax-axis)}
+html[data-theme] .dc-peak,html[data-theme] .pc-label{font:600 12px var(--ax-font);fill:var(--ax-ink)}
+html[data-theme] .pc-label.is-prev{fill:var(--ax-ink-2)}
+html[data-theme] .dc-tip{border-radius:12px;background:var(--ax-surface);color:var(--ax-ink);box-shadow:0 0 0 1px var(--ax-border),0 12px 28px -12px rgba(0,0,0,.6)}
+html[data-theme] .dc-tip-value{font:600 16px/1.2 var(--ax-font)}
+html[data-theme] .dc-tip-date,html[data-theme] .dc-tip-count,html[data-theme] .dc-tip-split,html[data-theme] .pace-row small{color:var(--ax-ink-2)}
+html[data-theme] .pace-row .pace-net{color:var(--ad-ink-2)}
+html[data-theme] .pace-row i,html[data-theme] .lg-line{background:var(--ax-series-1)}
+html[data-theme] .pace-row.is-prev i,html[data-theme] .lg-line.is-prev,html[data-theme] .pace-row.is-pace i{background:var(--ax-series-2)}
+html[data-theme] .pc-line.is-cur{stroke:var(--ax-series-1)}
+html[data-theme] .pc-line.is-prev{stroke:var(--ax-series-2)}
+html[data-theme] .pc-area{fill:var(--ax-series-1);opacity:.12}
+html[data-theme] .pc-dot,html[data-theme] .pc-hover{stroke:var(--ax-surface)}
+html[data-theme] .pc-dot.is-cur,html[data-theme] .pc-hover.is-cur{fill:var(--ax-series-1)}
+html[data-theme] .pc-dot.is-prev,html[data-theme] .pc-hover.is-prev{fill:var(--ax-series-2)}
+html[data-theme] .chart-legend-row{color:var(--ax-ink-2);font-size:13px}
+html[data-theme] .spark path{stroke:var(--ax-series-2)}
+html[data-theme] .spark i{background:var(--ax-series-1);box-shadow:0 0 0 2px var(--ax-surface)}
+html[data-theme] .dash-chart:focus-visible{box-shadow:0 0 0 2px var(--ax-lime)}
+
+/* ---------- Meta do mês ---------- */
+html[data-theme] .goal-panel{margin:0 0 16px}
+html[data-theme] .goal-panel .panel-head{align-items:center}
+html[data-theme] .goal-form{display:grid;gap:12px;max-width:520px;margin:4px 0 22px}
+html[data-theme] .goal-form label{display:grid;gap:6px}
+html[data-theme] .goal-form-actions{display:flex;flex-wrap:wrap;gap:8px}
+html[data-theme] .goal-form-actions button{min-height:40px;padding:0 18px}
+html[data-theme] .goal-form .error:empty{display:none}
+html[data-theme] .goal-empty p{margin:0;color:var(--ax-ink-2);font-size:14px;line-height:1.5}
+html[data-theme] .goal-empty strong{color:var(--ax-ink);font-weight:600}
+html[data-theme] .goal-figure{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:4px 16px}
+html[data-theme] .goal-actual{font:300 clamp(2.25rem,4vw,3rem)/1.05 var(--ax-font);letter-spacing:-.02em;font-variant-numeric:tabular-nums;white-space:nowrap}
+html[data-theme] .goal-target{color:var(--ax-ink-2);font-size:14px;font-variant-numeric:tabular-nums}
+html[data-theme] .goal-target .cur{color:inherit}
+html[data-theme] .goal-bar{position:relative;height:12px;margin:14px 0 10px;border-radius:999px;background:repeating-linear-gradient(135deg,var(--ax-grid) 0 4px,transparent 4px 8px)}
+html[data-theme] .goal-bar-fill{display:block;width:0;height:100%;border-radius:999px;background:var(--ax-lime);transition:width .5s ease}
+html[data-theme] .goal-bar-mark{position:absolute;top:-4px;bottom:-4px;width:2px;margin-left:-1px;border-radius:2px;background:var(--ax-ink)}
+html[data-theme] .goal-under{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px 12px;font-size:14px}
+html[data-theme] .goal-pct{font-variant-numeric:tabular-nums}
+html[data-theme] .goal-left{color:var(--ax-ink-2)}
+html[data-theme] .goal-left .cur{color:inherit}
+html[data-theme] .goal-badge{display:inline-flex;align-items:center;padding:2px 10px;border-radius:999px;background:var(--ax-lime-soft);color:var(--ax-good);font-size:12px;font-weight:500}
+html[data-theme] .goal-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:18px 0 6px}
+html[data-theme] .goal-stat{display:grid;align-content:start;gap:4px;min-width:0;padding:14px 16px;border-radius:20px;background:var(--ax-surface-2)}
+html[data-theme] .goal-stat-label{color:var(--ax-ink-2);font-size:13px;font-weight:500}
+html[data-theme] .goal-stat-value{font:300 22px/1.15 var(--ax-font);letter-spacing:-.01em;font-variant-numeric:tabular-nums}
+html[data-theme] .goal-stat-value.up{color:var(--ax-good)}
+html[data-theme] .goal-stat-value.down{color:var(--ax-critical)}
+html[data-theme] .goal-stat-value.is-muted{color:var(--ax-ink-2)}
+html[data-theme] .goal-stat-value .cur,html[data-theme] .goal-stat small .cur{color:var(--ax-ink-2)}
+html[data-theme] .goal-unit{font-size:14px;font-weight:400;color:var(--ax-ink-2)}
+html[data-theme] .goal-tag{font-weight:600}
+html[data-theme] .goal-tag.up{color:var(--ax-good)}
+html[data-theme] .goal-tag.down{color:var(--ax-critical)}
+html[data-theme] .goal-stat small{color:var(--ax-ink-2);font-size:12px;line-height:1.4}
+html[data-theme] .goal-chart{min-height:0;margin-top:14px}
+html[data-theme] .goal-chart-hint{margin:10px 0 0}
+html[data-theme] .goal-chart-hint:empty{display:none}
+html[data-theme] .gc-line{fill:none;stroke:var(--ax-series-1);stroke-width:2.5;stroke-linejoin:round;stroke-linecap:round}
+html[data-theme] .gc-area{fill:var(--ax-series-1);opacity:.12}
+html[data-theme] .gc-proj{fill:none;stroke:var(--ax-series-1);stroke-width:2;stroke-dasharray:5 5;opacity:.7}
+html[data-theme] .gc-proj-dot{fill:var(--ax-surface);stroke:var(--ax-series-1);stroke-width:2}
+html[data-theme] .gc-pace{fill:none;stroke:var(--ax-series-2);stroke-width:1.5;stroke-dasharray:4 5}
+html[data-theme] .gc-goal{stroke:var(--ax-ink-2);stroke-width:1;stroke-dasharray:2 4}
+html[data-theme] .gc-goal-label{font:500 12px var(--ax-font);fill:var(--ax-ink-2)}
+html[data-theme] .gc-dot,html[data-theme] .gc-hover{fill:var(--ax-series-1);stroke:var(--ax-surface);stroke-width:2}
+html[data-theme] .gc-hover.is-pace{fill:var(--ax-series-2)}
+html[data-theme] .dash-chart:has(.dc-tip:not([hidden])) .gc-goal-label{opacity:.35}
+html[data-theme] .goal-table td.is-up{color:var(--ax-good)}
+html[data-theme] .goal-table td.is-down{color:var(--ax-critical)}
+
+/* ---------- Tabelas e situação dos pedidos ---------- */
+html[data-theme] .table th{color:var(--ax-ink-2);font-size:12px;font-weight:500;letter-spacing:0;text-transform:none;border-bottom:1px solid var(--ax-surface-2)}
+html[data-theme] .table td{border-bottom:1px solid var(--ax-surface-2);color:var(--ax-ink)}
+html[data-theme] .table tbody tr:hover{background:var(--ax-surface-2)}
+html[data-theme] .badge{gap:0;padding:3px 10px;border-radius:999px;background:var(--ax-surface-2);color:var(--ax-ink);font-size:12px;font-weight:500;letter-spacing:0;text-transform:none;box-shadow:none}
+html[data-theme] .badge::before{display:none}
+html[data-theme] .badge.paid{background:var(--ax-lime-soft);color:var(--ax-good);box-shadow:none}
+html[data-theme] .badge.processing{background:var(--ax-lime-soft);color:var(--ax-accent);box-shadow:none}
+html[data-theme] .badge.shipped{background:var(--ax-surface-2);color:var(--ax-ink)}
+html[data-theme] .badge.delivered,html[data-theme] .badge.pending,html[data-theme] .badge.expired{background:var(--ax-surface-2);color:var(--ax-ink-2);box-shadow:none}
+html[data-theme] .badge.cancelled{background:var(--ax-surface-2);color:var(--ax-critical);box-shadow:none}
+html[data-theme] #stockTable .badge.paid{background:var(--ax-lime-soft);color:var(--ax-good);box-shadow:none}
+html[data-theme] #stockTable .badge.pending{background:var(--ax-surface-2);color:var(--ax-ink-2)}
+html[data-theme] .stock-pill{background:var(--ax-surface-2);color:var(--ax-ink)}
+html[data-theme] .stock-pill.is-low{background:transparent;color:var(--ax-ink);box-shadow:inset 0 0 0 1px var(--ax-ink-2)}
+html[data-theme] .stock-pill.is-out{background:transparent;color:var(--ax-critical);box-shadow:inset 0 0 0 1px var(--ax-critical)}
+
+/* ---------- Produtos, banners e fotos ---------- */
+html[data-theme] .admin-product{overflow:hidden}
+html[data-theme] .admin-product:hover{transform:translateY(-3px);box-shadow:none}
+html[data-theme] .admin-product img{background:#fff}
+html[data-theme] .admin-product-price{font-weight:600}
+html[data-theme] .admin-product-link{border-top-color:var(--ax-surface-2)}
+html[data-theme] .chip{border-radius:999px;font-family:var(--ax-font);font-size:12px;font-weight:500;letter-spacing:0;text-transform:none}
+html[data-theme] .chip.chip-presale{background:var(--ax-lime);color:var(--ax-on-accent)}
+html[data-theme] .product-image-dropzone,html[data-theme] #carouselImageDropzone,html[data-theme] #editorialImageDropzone{border:1.5px dashed var(--ax-axis);border-radius:28px;background:var(--ax-surface-2)}
+html[data-theme] .product-image-dropzone:hover,html[data-theme] .product-image-dropzone.drag-over,html[data-theme] #carouselImageDropzone:hover,html[data-theme] #editorialImageDropzone:hover{border-color:var(--ax-lime);background:var(--ax-surface-2)}
+html[data-theme] .product-image-dropzone .dropzone-icon{background:var(--ax-surface);border:0;color:var(--ax-ink)}
+html[data-theme] .product-image-item{border-radius:16px;border-color:var(--ax-surface-2);background:var(--ax-surface-2)}
+
+/* ---------- Janelas ---------- */
+html[data-theme] .modal{background:rgba(0,0,0,.6)}
+html[data-theme] .modal-card{border-radius:28px;background:var(--ax-surface);color:var(--ax-ink);box-shadow:none}
+html[data-theme] .modal-head,html[data-theme] .product-modal-actions,html[data-theme] .modal-actions{background:var(--ax-surface);border-color:var(--ax-surface-2)}
+html[data-theme] .order-item{border-bottom-color:var(--ax-surface-2)}
+html[data-theme] .order-item span{color:var(--ax-ink-2)}
+
+/* ---------- Telas médias e celular ---------- */
+@media (max-width:1000px){
+  html[data-theme] .welcome{grid-template-columns:1fr}
+  html[data-theme] .welcome-revenue{padding:18px 20px;border-top:0}
+}
+@media (max-width:800px){
+  /* Topo do celular: as seções num seletor em pílula que rola para o lado. */
+  html[data-theme] .app .sidebar{background:var(--ax-page);border-bottom:0;box-shadow:none;padding-bottom:10px}
+  html[data-theme] .sidebar-nav{margin:0;padding:4px;border-radius:999px;background:var(--ax-surface);gap:2px}
+  html[data-theme] .app .nav-button{min-height:36px;padding:0 14px;font-size:14px}
+  html[data-theme] .app .nav-button:not(.active){color:var(--ax-ink-2)}
+  html[data-theme] .app .nav-button:not(.active) .nav-icon{stroke:var(--ax-ink-2)}
+  html[data-theme] .app .nav-button:hover,html[data-theme] .app button.nav-button:hover{background:transparent!important}
+  html[data-theme] .app .nav-button.active,html[data-theme] .app button.nav-button.active:hover{background:var(--ax-lime)!important}
+  html[data-theme] .app .nav-button:hover{transform:none}
+  html[data-theme] .section-head h1{font-size:2.625rem}
+  html[data-theme] .panel{padding:16px}
+  html[data-theme] .welcome{padding:0}
+  html[data-theme] .welcome h2{font-size:2.625rem}
+  html[data-theme] .dash-periods{width:100%;border-radius:999px}
+  html[data-theme] .dash-block-head h2{font-size:18px}
+  html[data-theme] .kpi-value{font-size:1.75rem}
+  html[data-theme] .subtabs{display:flex;margin:0 0 18px;overflow-x:auto}
+  html[data-theme] .goal-stats{grid-template-columns:1fr;gap:8px}
+  html[data-theme] .goal-stat{grid-template-columns:minmax(0,1fr) auto;align-items:baseline;column-gap:12px;padding:12px 14px}
+  html[data-theme] .goal-stat-label{grid-column:1}
+  html[data-theme] .goal-stat-value{grid-column:2;grid-row:1 / span 2;align-self:center;text-align:right;font-size:19px}
+  html[data-theme] .goal-stat small{grid-column:1}
+  html[data-theme] .goal-panel .panel-head button{width:auto}
+  html[data-theme] .goal-panel .panel-head>div{flex-basis:auto}
+  html[data-theme] #ordersTable.panel,html[data-theme] .dash-recent.panel,html[data-theme] .analytics-orders.panel{background:transparent;padding:0}
+  html[data-theme] #recentOrders .order-table tr,html[data-theme] #ordersTable .order-table tr,html[data-theme] #analyticsOrders .order-table tr,html[data-theme] #stockTable .table tr,
+  html[data-theme] #recentOrders .order-table tbody tr:hover,html[data-theme] #ordersTable .order-table tbody tr:hover,html[data-theme] #analyticsOrders .order-table tbody tr:hover{background:var(--ax-surface);border:0;border-radius:28px}
+  html[data-theme] .checks label{background:var(--ax-surface-2);border-color:transparent;border-radius:999px}
+  html[data-theme] .variant-row{background:var(--ax-surface-2);border-color:transparent;border-radius:20px}
+}
+@media (display-mode:standalone){
+  html[data-theme] body::before{background:var(--ax-page)}
+}
+@media (prefers-reduced-motion:reduce){
+  html[data-theme] .app button,html[data-theme] .modal button,html[data-theme] #loginForm button,html[data-theme] .upload-file-button,html[data-theme] .admin-product{transition:none!important;transform:none!important}
+  html[data-theme] button.rippling::after{animation:none}
+}
+
+/* Busca com lupa (o fundo novo apagava o ícone) */
+html[data-theme] .toolbar input{padding-left:44px;background:var(--ax-surface-2) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='18' height='18' viewBox='0 0 24 24' fill='none' stroke='%239a9a9a' stroke-width='1.8' stroke-linecap='round'%3E%3Ccircle cx='11' cy='11' r='6.5'/%3E%3Cpath d='m20 20-4.2-4.2'/%3E%3C/svg%3E") no-repeat 17px 50%}
+html[data-theme="light"] .toolbar input{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='18' height='18' viewBox='0 0 24 24' fill='none' stroke='%23666666' stroke-width='1.8' stroke-linecap='round'%3E%3Ccircle cx='11' cy='11' r='6.5'/%3E%3Cpath d='m20 20-4.2-4.2'/%3E%3C/svg%3E")}
