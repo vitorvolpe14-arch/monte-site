@@ -13,9 +13,10 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="MONTÊ">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="theme-color" content="#121211">
+<meta name="theme-color" content="#0f0f0f">
 <script src="admin-theme.js?v=20261112-escuro"></script>
 <link rel="stylesheet" href="admin.css?v=20261116-push">
+<link rel="stylesheet" href="admin-axis.css?v=20261218-axis">
 </head>
 <body>
 <div id="loginView" class="auth-view">
@@ -122,6 +123,19 @@
           <small id="statRevenueHint"></small>
         </div>
       </div>
+
+      <section class="panel goal-panel" aria-labelledby="dashGoalTitle">
+        <div class="panel-head"><div><h2 id="dashGoalTitle">Meta do mês</h2><p id="dashGoalHint" class="field-help">Faturamento do site e da Olist somados.</p></div><button type="button" id="dashGoalEdit" hidden>Definir meta</button></div>
+        <form id="dashGoalForm" class="goal-form" autocomplete="off" hidden>
+          <label><span>Meta de faturamento de <span id="dashGoalFormMonth">este mês</span> (R$)</span><input id="dashGoalInput" inputmode="decimal" placeholder="Ex.: 25.000,00" required></label>
+          <div class="goal-form-actions"><button type="submit" id="dashGoalSave">Salvar meta</button><button type="button" id="dashGoalCancel" class="secondary">Cancelar</button><button type="button" id="dashGoalRemove" class="danger-button" hidden>Tirar meta</button></div>
+          <p id="dashGoalError" class="error" aria-live="polite"></p>
+        </form>
+        <div id="dashGoal" class="goal-body" aria-live="polite"></div>
+        <div id="dashGoalChart" class="dash-chart goal-chart" tabindex="0" aria-describedby="dashGoalChartHint" hidden></div>
+        <details id="dashGoalTableWrap" class="help-more dash-table" hidden><summary>Ver em tabela</summary><div id="dashGoalTable" class="table-wrap"></div></details>
+        <p id="dashGoalChartHint" class="field-help goal-chart-hint"></p>
+      </section>
 
       <div id="dashboardTodo" class="todo-list" aria-live="polite"></div>
 
@@ -488,12 +502,14 @@
 <script src="infinitepay-report.js?v=20261202-extrato-novo"></script>
 <script src="dash-compare.js?v=20261105-evolucao"></script>
 <script src="chart-data.js?v=20261112-contagem-anonima"></script>
-<script src="admin.js?v=20261205-liquido-sem-dobra"></script>
-<script src="admin-charts.js?v=20261202-igual-infinitepay"></script>
+<script src="goal-pace.js?v=20261218-meta"></script>
+<script src="admin.js?v=20261218-meta-axis"></script>
+<script src="admin-charts.js?v=20261218-meta-axis"></script>
 <script src="admin-carousel.js?v=20261104-previa-link"></script>
 <script src="sms-text.js?v=20261110-sms-motivo"></script>
 <script src="admin-sms.js?v=20261110-sms-arquivo"></script>
 <script src="admin-app.js?v=20261116-push"></script>
 <script src="admin-push.js?v=20261116-push"></script>
+<script src="admin-axis.js?v=20261218-axis"></script>
 </body>
 </html>

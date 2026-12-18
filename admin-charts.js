@@ -260,10 +260,70 @@ function showPaceTip(box,i){
   tip.style.left=left+"px";tip.style.top=Math.max(0,g.padT-6)+"px";
 }
 
+/* ---------- Visão geral: meta do mês ----------
+   Faturamento somado dia a dia (verde), a reta do ritmo da meta (cinza tracejado, de zero no dia 1º
+   até a meta no fim do mês), a linha da meta e, a partir do 4º dia, a previsão (verde tracejado):
+   o ritmo de até agora levado até o fim do mês. O eixo x é o mês inteiro; hoje fica na hora de agora. */
+function renderGoalChart(p){
+  const box=$("dashGoalChart");if(!box)return;
+  box._goal=p;
+  const hint=$("dashGoalChartHint");
+  if(hint)hint.textContent=`Verde: o que a loja já faturou, somado dia a dia. Cinza tracejado: o ritmo para bater a meta${p.hasProjection?"; verde tracejado: onde o mês fecha se continuar assim":""}. ${chartHow()} para ver cada dia.`;
+  box.setAttribute("aria-label",`Gráfico da meta do mês: ${money(p.actual)} faturados de ${money(p.goal)}; o ritmo da meta pedia ${money(p.expected)} até agora.${p.hasProjection?` Previsão do mês: ${money(p.projection)}.`:""}`);
+  const W=Math.round(box.clientWidth);
+  if(!W){box._pending=true;box._geo=null;return}
+  box._pending=false;box._width=W;
+  const wide=W>=520,H=wide?240:210,padL=wide?52:40,padR=wide?64:12,padT=22,padB=28,plotW=W-padL-padR,plotH=H-padT-padB,base=padT+plotH;
+  const max=Math.max(p.goal,p.actual,p.hasProjection?p.projection:0)*1.04,step=niceStep(max||1000,4),top=Math.max(step,Math.ceil((max||1)/step)*step);
+  const x=d=>padL+Math.max(0,Math.min(p.days,d))/p.days*plotW,y=v=>base-(v/top)*plotH;
+  let grid="";for(let v=0;v<=top+0.001;v+=step){const gy=y(v).toFixed(1);grid+=`<line x1="${padL}" x2="${W-padR}" y1="${gy}" y2="${gy}" class="dc-grid${v===0?" dc-base":""}"/><text x="${padL-8}" y="${(+gy+4).toFixed(1)}" text-anchor="end" class="dc-tick">${axisMoney(v)}</text>`}
+  // Pontos do vendido: fim de cada dia até ontem e, hoje, a hora de agora.
+  const pts=[[0,0]];p.cumulative.forEach((v,i)=>pts.push([i<p.today-1?i+1:p.elapsed,v]));
+  box._points=pts.slice(1);
+  const line=pts.map(([d,v],i)=>(i?"L":"M")+x(d).toFixed(1)+" "+y(v).toFixed(1)).join(" ");
+  const last=pts[pts.length-1],lx=x(last[0]),ly=y(last[1]);
+  const area=`${line} L${lx.toFixed(1)} ${base} L${x(0).toFixed(1)} ${base} Z`;
+  const gy=y(p.goal);
+  const goalLabel=wide?`<text x="${(W-padR+8).toFixed(1)}" y="${(gy+4).toFixed(1)}" class="gc-goal-label">meta</text>`:`<text x="${(padL+4).toFixed(1)}" y="${(gy-6).toFixed(1)}" class="gc-goal-label">meta ${esc(axisMoney(p.goal))}</text>`;
+  const proj=p.hasProjection?`<path class="gc-proj" d="M${lx.toFixed(1)} ${ly.toFixed(1)} L${x(p.days).toFixed(1)} ${y(p.projection).toFixed(1)}"/><circle class="gc-proj-dot" cx="${x(p.days).toFixed(1)}" cy="${y(p.projection).toFixed(1)}" r="3.5"/>`:"";
+  // Dias no eixo: 1º, 8, 15, 22, 29 (no celular, de 10 em 10).
+  const month=new Date(p.month+"-01T12:00:00"),every=wide?7:10;
+  let labels="";for(let d=1;d<=p.days;d+=every)labels+=`<text x="${x(d-0.5).toFixed(1)}" y="${H-8}" text-anchor="middle" class="dc-tick">${esc(shortDate(new Date(month.getFullYear(),month.getMonth(),d)))}</text>`;
+  setHTML(box,`<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" aria-hidden="true"><g>${grid}</g><line class="gc-goal" x1="${padL}" x2="${W-padR}" y1="${gy.toFixed(1)}" y2="${gy.toFixed(1)}"/>${goalLabel}<path class="gc-pace" d="M${x(0).toFixed(1)} ${base} L${x(p.days).toFixed(1)} ${gy.toFixed(1)}"/><line class="dc-cross" x1="0" x2="0" y1="${padT}" y2="${base}" visibility="hidden"/><path class="gc-area" d="${area}"/>${proj}<path class="gc-line" d="${line}"/><circle class="gc-dot" cx="${lx.toFixed(1)}" cy="${ly.toFixed(1)}" r="4.5"/><circle class="gc-hover" r="4.5" visibility="hidden"/><circle class="gc-hover is-pace" r="3.5" visibility="hidden"/><g>${labels}</g></svg><div class="dc-tip pace-tip" hidden><span class="dc-tip-date"></span><span class="pace-row is-cur"><i></i><strong></strong><small></small></span><span class="pace-row is-pace"><i></i><strong></strong><small></small></span><span class="dc-tip-count"></span></div>`);
+  box._geo={padL,padT,base,W,x,y,plotW};
+  // Tabela: cada dia do mês até hoje, do mais recente ao mais antigo.
+  const table=$("dashGoalTable");
+  if(table){let rows="";for(let i=p.today-1;i>=0;i--){const day=new Date(month.getFullYear(),month.getMonth(),i+1),meta=i===p.today-1?p.expected:window.GoalPace.goalUntilDay(p.goal,i+1,p.days),diff=p.cumulative[i]-meta;
+      rows+=`<tr><td data-label="Dia">${esc(i===p.today-1?"Hoje, até agora":day.toLocaleDateString("pt-BR",{weekday:"short",day:"2-digit",month:"2-digit"}))}</td><td data-label="Vendido no dia">${money(p.daily[i])}</td><td data-label="Acumulado">${money(p.cumulative[i])}</td><td data-label="Ritmo da meta">${money(meta)}</td><td data-label="Diferença" class="${diff>=0?"is-up":"is-down"}">${diff>=0?"+":"−"} ${money(Math.abs(diff))}</td></tr>`}
+    setHTML(table,`<table class="table goal-table"><thead><tr><th>DIA</th><th>VENDIDO NO DIA</th><th>ACUMULADO</th><th>RITMO DA META</th><th>DIFERENÇA</th></tr></thead><tbody>${rows}</tbody></table>`)}
+  if(box._active!=null)showGoalTip(box,Math.min(box._active,p.today-1));
+}
+function showGoalTip(box,i){
+  const p=box._goal,g=box._geo,pts=box._points;if(!p||!g||!pts||i<0||i>=pts.length)return;
+  box._active=i;const tip=box.querySelector(".dc-tip"),cross=box.querySelector(".dc-cross");if(!tip)return;
+  const isToday=i===p.today-1,[d,v]=pts[i],cx=g.x(d),meta=isToday?p.expected:window.GoalPace.goalUntilDay(p.goal,i+1,p.days),diff=v-meta;
+  if(cross){cross.setAttribute("x1",cx);cross.setAttribute("x2",cx);cross.setAttribute("visibility","visible")}
+  const dot=box.querySelector(".gc-hover:not(.is-pace)"),paceDot=box.querySelector(".gc-hover.is-pace");
+  if(dot){dot.setAttribute("cx",cx);dot.setAttribute("cy",g.y(v));dot.setAttribute("visibility","visible")}
+  if(paceDot){paceDot.setAttribute("cx",cx);paceDot.setAttribute("cy",g.y(meta));paceDot.setAttribute("visibility","visible")}
+  const month=new Date(p.month+"-01T12:00:00"),day=new Date(month.getFullYear(),month.getMonth(),i+1);
+  tip.querySelector(".dc-tip-date").textContent=isToday?"Hoje, até agora":day.toLocaleDateString("pt-BR",{weekday:"short",day:"2-digit",month:"2-digit"});
+  const cur=tip.querySelector(".pace-row.is-cur"),pace=tip.querySelector(".pace-row.is-pace");
+  cur.querySelector("strong").textContent=money(v);cur.querySelector("small").textContent="faturado até "+(isToday?"agora":"o fim do dia");
+  pace.querySelector("strong").textContent=money(meta);pace.querySelector("small").textContent="ritmo da meta";
+  tip.querySelector(".dc-tip-count").textContent=`${diff>=0?"à frente":"atrás"} ${money(Math.abs(diff))} · vendido no dia ${money(p.daily[i])}`;
+  tip.hidden=false;
+  const w=tip.offsetWidth,left=cx+14+w<=g.W?cx+14:Math.max(0,cx-14-w);
+  tip.style.left=left+"px";tip.style.top=Math.max(0,g.padT-6)+"px";
+}
+
 (function(){
   const visits=$("analyticsChart"),week=$("analyticsWeekChart"),pace=$("dashPaceChart");
   bindChart(visits,{show:i=>showColumnTip(visits,i),count:()=>(visits._items||[]).length,rerender:()=>{if(visits._series)renderVisitsChart(visits._series,visits._anon)}});
   bindChart(week,{show:i=>showColumnTip(week,i),count:()=>(week._items||[]).length,start:()=>Math.max(0,(week._items||[]).findIndex(it=>!it.muted)),rerender:()=>{if(week._series)renderWeekdayChart(week._series)}});
+  const goal=$("dashGoalChart");
+  bindChart(goal,{show:i=>showGoalTip(goal,i),count:()=>(goal._points||[]).length,rerender:()=>{if(goal._goal)renderGoalChart(goal._goal)},
+    indexAt:e=>{const g=goal._geo,pts=goal._points;if(!g||!pts||!pts.length)return -1;const xx=e.clientX-goal.getBoundingClientRect().left;let best=0;pts.forEach(([d],k)=>{if(Math.abs(g.x(d)-xx)<Math.abs(g.x(pts[best][0])-xx))best=k});return best}});
   bindChart(pace,{show:i=>showPaceTip(pace,i),count:()=>pace._pace?pace._pace.N:0,start:()=>pace._pace?pace._pace.n-1:0,rerender:()=>{if(pace._args)renderPaceChart(...pace._args)},
     indexAt:e=>{const g=pace._geo,p=pace._pace;if(!g||!p)return -1;const xx=e.clientX-pace.getBoundingClientRect().left;return p.N===1?0:Math.max(0,Math.min(p.N-1,Math.round((xx-g.padL)/(g.plotW/(p.N-1)))))}});
 })();

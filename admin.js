@@ -72,7 +72,7 @@ async function init(){
 function showLogin(){$("loginView").classList.remove("hidden");$("appView").classList.add("hidden");$("loginEmail").focus()}
 async function login(e){e.preventDefault();$("loginError").textContent="";try{await enterApp(await api("/api/admin/login",{method:"POST",body:JSON.stringify({email:$("loginEmail").value.trim(),password:$("loginPassword").value})}))}catch(e){$("loginError").textContent=e.message}}
 async function logout(){try{await api("/api/admin/logout",{method:"POST"})}catch{}products=[];orders=[];showLogin();$("loginPassword").value=""}
-async function enterApp(s){$("loginView").classList.add("hidden");$("appView").classList.remove("hidden");$("adminEmail").textContent=s.email||"Administrador";if(typeof window.ensureCarouselSharePreview==="function")window.ensureCarouselSharePreview();loadOlistSales().then(()=>{if(olistSalesEnabled)syncOlistSalesNow()});loadInfinitePayReport();try{await Promise.all([loadProducts(),loadOrders(),loadStockMovements()]);renderDashboard()}catch(e){console.error("Falha ao carregar dados do painel:",e);$("loginError").textContent="Login realizado, mas houve um erro ao carregar os dados. Atualize a página e tente novamente.";renderDashboard()}}
+async function enterApp(s){$("loginView").classList.add("hidden");$("appView").classList.remove("hidden");$("adminEmail").textContent=s.email||"Administrador";if(typeof window.ensureCarouselSharePreview==="function")window.ensureCarouselSharePreview();loadOlistSales().then(()=>{if(olistSalesEnabled)syncOlistSalesNow()});loadInfinitePayReport();loadMonthlyGoals();try{await Promise.all([loadProducts(),loadOrders(),loadStockMovements()]);renderDashboard()}catch(e){console.error("Falha ao carregar dados do painel:",e);$("loginError").textContent="Login realizado, mas houve um erro ao carregar os dados. Atualize a página e tente novamente.";renderDashboard()}}
 function showSection(s){document.querySelectorAll(".section").forEach(x=>x.classList.add("hidden"));$(s+"Section").classList.remove("hidden");document.querySelectorAll(".nav-button").forEach(b=>{const on=b.dataset.section===s;b.classList.toggle("active",on);if(on&&window.matchMedia&&window.matchMedia("(max-width:800px)").matches)b.scrollIntoView({block:"nearest",inline:"center"})});window.scrollTo(0,0);$("pageTitle").textContent={dashboard:"Visão geral",products:"Produtos",carousel:"Banners",orders:"Pedidos",coupons:"Cupons",promotions:"Promoções",stock:"Estoque",analytics:"Analytics & Financeiro",sms:"SMS"}[s];if(s==="analytics")loadAnalytics();if(s==="products")renderProducts();if(s==="carousel"&&typeof window.loadCarousel==="function")window.loadCarousel();if(s==="orders")renderOrders();if(s==="coupons")loadCoupons();if(s==="promotions")loadPromotions();if(s==="sms"&&typeof window.loadSms==="function")window.loadSms();if(s==="stock"){renderStock();loadStockSyncStatus()}}
 async function loadProducts(){const d=await api("/api/admin/products");products=d.products||[];renderProducts();renderStock();renderDashboard();renderPhotoOptimizerInfo()}
 async function loadStockMovements(){try{const d=await api("/api/admin/stock/movements");renderStockMovements(d.movements||[])}catch(e){setHTML($("stockMovements"), '<p>'+esc(e.message)+'</p>')}}
@@ -486,7 +486,7 @@ async function runStockSync(){
 }
 
 /* Saudação do topo (antes era um script dentro do admin.html; a CSP não aceita mais). */
-(function(){const hour=new Date().getHours(),title=$("welcomeTitle"),day=$("welcomeDate");if(title)title.textContent=(hour<12?"Bom dia":hour<18?"Boa tarde":"Boa noite")+".";if(day)day.textContent=new Date().toLocaleDateString("pt-BR",{weekday:"long",day:"numeric",month:"long"}).toUpperCase()})();
+(function(){const hour=new Date().getHours(),title=$("welcomeTitle"),day=$("welcomeDate");if(title)title.textContent=(hour<12?"Bom dia":hour<18?"Boa tarde":"Boa noite")+".";if(day){const d=new Date().toLocaleDateString("pt-BR",{weekday:"long",day:"numeric",month:"long"});day.textContent=d.charAt(0).toUpperCase()+d.slice(1)}})();
 
 /* Botões montados pelo painel (data-click em vez de onclick). */
 /* =====================================================
@@ -795,14 +795,14 @@ function olistSaleRows(){
     items:(Array.isArray(s.itens)?s.itens:[]).filter(i=>Number(i.valor)>0).map(i=>{const p=i.sku?bySku.get(String(i.sku).toUpperCase()):null;return {key:p?String(p.id):"olist:"+(i.sku||i.descricao),product_id:p?p.id:null,name:p?p.name:(i.descricao||"Produto"),qty:Number(i.quantidade||1),total:Number(i.valor||0)*Number(i.quantidade||1)}}),
     payment:s.detail_at?paymentLabel(s.pagamento):"Não informado",shipping:s.envio||(Number(s.origem)===1?"Na loja (PDV)":"Não informado na Olist"),channel:olistChannel(s),pay:s.infinitepay||null,olist:s}));
 }
-function dashRows(){return dashSource==="site"?siteSaleRows():dashSource==="olist"?olistSaleRows():siteSaleRows().concat(olistSaleRows())}
+function dashRows(source=dashSource){return source==="site"?siteSaleRows():source==="olist"?olistSaleRows():siteSaleRows().concat(olistSaleRows())}
 // Vendas das contas da Visão geral. Nos dias que o relatório da InfinitePay cobre, ele manda, para
 // o faturamento e o líquido baterem com o app: cada venda registrada vale o que foi cobrado dela;
 // cobrança sem venda registrada (Pix na conta, link sem lançamento na Olist) entra como venda; e
 // venda registrada que não aparece no relatório fica de fora (o quadro "Valor líquido na
 // InfinitePay" mostra cada uma). Depois do relatório, as vendas registradas como sempre.
-function dashSales(){
-  const base=dashRows();
+function dashSales(source=dashSource){
+  const base=dashRows(source);
   if(!ipReport.coverage.length||!window.InfinitePayReport)return base;
   const M=ipMatches(),out=[];
   base.forEach(s=>{
@@ -812,7 +812,7 @@ function dashSales(){
   });
   const used=new Set();M.saleTxs.forEach(l=>l.forEach(t=>used.add(t)));
   ipReport.transactions.forEach(t=>{
-    if(used.has(t)||!(dashSource==="all"||(dashSource==="site")===t.site))return;
+    if(used.has(t)||!(source==="all"||(source==="site")===t.site))return;
     out.push({source:"infinitepay",time:t.time,total:t.valor,hasItems:true,items:[],payment:paymentLabel(t.meio),shipping:"Não informado",channel:"InfinitePay · sem venda registrada",pay:null,txs:[t],tx:t});
   });
   return out;
@@ -864,6 +864,7 @@ function renderDashboard(){
   const sales=dashSales();
   renderDashboardSource();
   renderDashboardHero(sales);
+  renderDashboardGoal(dashSource==="all"?sales:dashSales("all"));
   renderDashboardTodo();
   renderDashboardPeriod(sales);
   renderDashboardPipeline();
@@ -893,17 +894,92 @@ function renderDashboardHero(sales){
   const p=window.DashCompare.previousMonthRange(first,new Date(now.getFullYear(),now.getMonth(),day),now);
   const cur=sales.filter(s=>s.time>=start),prev=sales.filter(s=>s.time>=p.start&&s.time<p.end);
   const month=now.toLocaleDateString("pt-BR",{month:"long"}),prevMonth=p.from.toLocaleDateString("pt-BR",{month:"long"}),prevDay=p.to.getDate();
-  if($("heroLabel"))$("heroLabel").textContent="FATURAMENTO DE "+month.toUpperCase()+" · "+DASH_SOURCES[dashSource].toUpperCase();
+  if($("heroLabel"))$("heroLabel").textContent="Faturamento de "+month+" · "+DASH_SOURCES[dashSource];
   if(!$("statRevenue"))return;
   const total=sumTotal(cur),prevTotal=sumTotal(prev);
-  $("statRevenue").textContent=money(total);
+  setHTML($("statRevenue"),moneyHtml(total));
   setTrend($("statRevenue"),total,prevTotal);
-  setHTML($("heroDelta"), deltaHtml(total,prevTotal,`vs ${prevDay===1?"1º":"1º a "+prevDay} de ${prevMonth}`));
+  setHTML($("heroDelta"), deltaHtml(total,prevTotal,`vs ${prevDay===1?"dia 1":"1 a "+prevDay} de ${prevMonth}`));
   // O líquido conta as mesmas vendas do faturamento: as da Olist só têm o dia (ficam ao meio-dia),
   // então a venda de hoje lançada na Olist entra mesmo antes do meio-dia.
   if($("heroNet")){const n=periodNet(start,new Date(now.getFullYear(),now.getMonth(),day+1).getTime()-1);$("heroNet").textContent=cur.length?`Líquido das vendas: ${(n.approx?"≈ ":"")+money(n.net)}`:""}
   $("statRevenueHint").textContent=cur.length?`${cur.length} ${plural(cur.length,"venda","vendas")} · ticket médio ${money(total/cur.length)}`:"Nenhuma venda este mês ainda";
 }
+/* ---------- Meta do mês (site + Olist) ----------
+   A meta fica no servidor (/api/admin/monthly-goals), uma por mês. As contas ficam em
+   goal-pace.js; o gráfico, em admin-charts.js (renderGoalChart). Conta sempre site + Olist,
+   mesmo com outro "Vendas de" escolhido: a meta é da loja inteira. */
+let monthlyGoals={},monthlyGoalsLoaded=false,monthlyGoalsError="",goalSales=[],goalEditing=false;
+// "R$ 1.234,56" com o símbolo e os centavos em cinza (como no Axis).
+function moneyHtml(v){const t=money(v),m=/^(-?)R\$\s?(-?[\d.]+)(,\d{2})$/.exec(t);return m?`${m[1]}<span class="cur">R$&nbsp;</span>${m[2]}<span class="cur">${m[3]}</span>`:esc(t)}
+// Valor digitado em reais: "25.000,00", "25000", "25000,5" ou "25000.50".
+function parseMoneyInput(v){let t=String(v||"").replace(/R\$|\s/gi,"");if(!t)return NaN;if(t.includes(","))t=t.replace(/\./g,"").replace(",",".");else if(!/^\d+\.\d{1,2}$/.test(t))t=t.replace(/\./g,"");return /^\d+(\.\d+)?$/.test(t)?Number(t):NaN}
+function goalMonthName(){return new Date().toLocaleDateString("pt-BR",{month:"long"})}
+async function loadMonthlyGoals(){
+  try{const d=await api("/api/admin/monthly-goals");monthlyGoals=d.goals||{};monthlyGoalsError=""}
+  catch(e){monthlyGoalsError=e.message}
+  monthlyGoalsLoaded=true;renderDashboardGoal(goalSales);
+}
+function renderDashboardGoal(sales){
+  goalSales=sales||[];
+  const box=$("dashGoal");if(!box||!window.GoalPace)return;
+  const now=new Date(),key=window.GoalPace.monthInfo(now).key,goal=monthlyGoals[key]||0,name=goalMonthName();
+  const title=$("dashGoalTitle"),hint=$("dashGoalHint"),edit=$("dashGoalEdit"),form=$("dashGoalForm"),chart=$("dashGoalChart"),table=$("dashGoalTableWrap");
+  if(title)title.textContent="Meta de "+name;
+  if(hint)hint.textContent="Faturamento do site e da Olist somados"+(dashSource==="all"?".":", mesmo com outro filtro em “Vendas de”.");
+  if(form)form.hidden=!goalEditing;
+  if(edit){edit.hidden=goalEditing||!monthlyGoalsLoaded||!!monthlyGoalsError;edit.textContent=goal?"Alterar meta":"Definir meta";edit.classList.toggle("secondary",!!goal)}
+  const hideChart=()=>{if(chart){chart.hidden=true;chart._goal=null}if(table)table.hidden=true;const h=$("dashGoalChartHint");if(h)h.textContent=""};
+  if(!monthlyGoalsLoaded){hideChart();setHTML(box,'<p class="field-help">Carregando a meta…</p>');return}
+  if(monthlyGoalsError){hideChart();setHTML(box,`<p class="error">Não foi possível carregar a meta: ${esc(monthlyGoalsError)}</p><button type="button" class="secondary small-button" data-click="retryMonthlyGoals">Tentar de novo</button>`);return}
+  if(!goal){hideChart();setHTML(box,goalEditing?"":`<div class="goal-empty"><p><strong>Sem meta para ${esc(name)}.</strong> Defina quanto a loja quer faturar no mês e acompanhe aqui se as vendas estão no ritmo.</p></div>`);return}
+  const p=window.GoalPace.goalProgress(goalSales,goal,now);
+  const fill=Math.min(100,p.percent),mark=Math.min(100,p.elapsed/p.days*100);
+  const pctText=p.percent.toLocaleString("pt-BR",{maximumFractionDigits:p.percent<10?1:0})+"%";
+  const ahead=p.diff>=0;
+  const pace=p.reached
+    ?`<div class="goal-stat"><span class="goal-stat-label">Ritmo da meta</span><strong class="goal-stat-value up">Meta batida</strong><small>${moneyHtml(p.actual-p.goal)} acima da meta</small></div>`
+    :`<div class="goal-stat"><span class="goal-stat-label">Ritmo da meta</span><strong class="goal-stat-value">${moneyHtml(Math.abs(p.diff))} <span class="goal-unit goal-tag ${ahead?"up":"down"}">${ahead?"à frente":"atrás"}</span></strong><small>o esperado até agora era ${moneyHtml(p.expected)}</small></div>`;
+  const need=p.reached
+    ?`<div class="goal-stat"><span class="goal-stat-label">Para bater a meta</span><strong class="goal-stat-value">Já foi</strong><small>tudo o que vender agora é extra</small></div>`
+    :`<div class="goal-stat"><span class="goal-stat-label">Para bater a meta</span><strong class="goal-stat-value">${moneyHtml(p.perDay)} <span class="goal-unit">por dia</span></strong><small>${p.daysLeft===1?"só hoje":`nos ${p.daysLeft} dias que faltam, contando hoje`}</small></div>`;
+  const projPct=p.goal?(p.projection/p.goal*100).toLocaleString("pt-BR",{maximumFractionDigits:0})+"%":"";
+  const forecast=p.hasProjection
+    ?`<div class="goal-stat"><span class="goal-stat-label">Previsão do mês</span><strong class="goal-stat-value ${p.projection>=p.goal?"up":""}">${moneyHtml(p.projection)}</strong><small>no ritmo de até agora · ${projPct} da meta</small></div>`
+    :`<div class="goal-stat"><span class="goal-stat-label">Previsão do mês</span><strong class="goal-stat-value is-muted">Em breve</strong><small>aparece a partir do dia 4 do mês</small></div>`;
+  setHTML(box,`<div class="goal-figure"><strong class="goal-actual">${moneyHtml(p.actual)}</strong><span class="goal-target">meta ${moneyHtml(p.goal)}</span></div>
+<div class="goal-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(fill)}" aria-label="${esc(`${pctText} da meta de ${name}`)}"><i class="goal-bar-fill" data-w="${fill.toFixed(2)}"></i><b class="goal-bar-mark" data-left="${mark.toFixed(2)}" title="Onde a meta pedia estar agora"></b></div>
+<div class="goal-under"><span class="goal-pct">${esc(pctText)} da meta</span>${p.reached?'<span class="goal-badge">Meta atingida</span>':`<span class="goal-left">faltam ${moneyHtml(p.remaining)}</span>`}</div>
+<div class="goal-stats">${pace}${need}${forecast}</div>`);
+  box.querySelectorAll("[data-w]").forEach(el=>{el.style.width=Math.max(0,Math.min(100,Number(el.dataset.w)))+"%"});
+  box.querySelectorAll("[data-left]").forEach(el=>{el.style.left=Number(el.dataset.left)+"%"});
+  if(chart){chart.hidden=false;if(typeof renderGoalChart==="function")renderGoalChart(p)}
+  if(table)table.hidden=false;
+}
+function openGoalForm(){
+  goalEditing=true;const key=window.GoalPace.monthInfo(new Date()).key,goal=monthlyGoals[key]||0;
+  const input=$("dashGoalInput"),remove=$("dashGoalRemove"),label=$("dashGoalFormMonth"),err=$("dashGoalError");
+  if(label)label.textContent=goalMonthName();
+  if(input)input.value=goal?goal.toLocaleString("pt-BR",{minimumFractionDigits:2,maximumFractionDigits:2}):"";
+  if(remove)remove.hidden=!goal;if(err)err.textContent="";
+  renderDashboardGoal(goalSales);if(input)input.focus();
+}
+function closeGoalForm(){goalEditing=false;renderDashboardGoal(goalSales);const edit=$("dashGoalEdit");if(edit&&!edit.hidden)edit.focus()}
+async function saveMonthlyGoal(target){
+  const err=$("dashGoalError"),save=$("dashGoalSave"),remove=$("dashGoalRemove");if(err)err.textContent="";
+  [save,remove].forEach(b=>{if(b)b.disabled=true});
+  try{const d=await api("/api/admin/monthly-goals",{method:"PUT",body:JSON.stringify({month:window.GoalPace.monthInfo(new Date()).key,target})});monthlyGoals=d.goals||{};closeGoalForm()}
+  catch(e){if(err)err.textContent=e.message}
+  finally{[save,remove].forEach(b=>{if(b)b.disabled=false})}
+}
+(function(){
+  const edit=$("dashGoalEdit"),form=$("dashGoalForm"),cancel=$("dashGoalCancel"),remove=$("dashGoalRemove");
+  if(edit)edit.addEventListener("click",openGoalForm);
+  if(cancel)cancel.addEventListener("click",closeGoalForm);
+  if(form)form.addEventListener("submit",e=>{e.preventDefault();const v=parseMoneyInput($("dashGoalInput").value);if(!(v>0)){$("dashGoalError").textContent="Digite a meta em reais, por exemplo 25.000,00.";return}saveMonthlyGoal(v)});
+  if(remove)remove.addEventListener("click",()=>{if(window.confirm("Tirar a meta de "+goalMonthName()+"?"))saveMonthlyGoal(null)});
+  if(window.registerClickActions)window.registerClickActions({retryMonthlyGoals:()=>{monthlyGoalsLoaded=false;renderDashboardGoal(goalSales);loadMonthlyGoals()}});
+})();
 // Datas no formato dos campos (AAAA-MM-DD), no fuso do navegador.
 function ymd(t){const d=new Date(t);return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`}
 function fromYmd(v){const m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(String(v||""));return m?new Date(Number(m[1]),Number(m[2])-1,Number(m[3])):null}
@@ -932,13 +1008,13 @@ function renderDashboardPeriod(sales){
   const cur=sales.filter(s=>inRange(s,r.start,r.end)),prev=sales.filter(s=>s.time>=r.prevStart&&s.time<r.prevEnd);
   const revenue=sumTotal(cur),pieces=soldPieces(cur),noItems=cur.filter(s=>!s.hasItems).length;
   // Valor em verde quando subiu em relação ao mesmo período do mês anterior, em vermelho quando caiu, preto quando igual.
-  const kpi=(label,value,c,p,sub,extra="")=>`<div class="kpi"><span class="kpi-label">${esc(label)}</span><strong class="kpi-value ${window.DashCompare.trend(c,p)}">${esc(value)}</strong>${extra}<span class="delta">${deltaHtml(c,p,r.compare)}</span><small class="kpi-sub">${esc(sub)}</small></div>`;
+  const kpi=(label,value,c,p,sub,extra="")=>`<div class="kpi"><span class="kpi-label">${esc(label)}</span><strong class="kpi-value ${window.DashCompare.trend(c,p)}">${value}</strong>${extra}<span class="delta">${deltaHtml(c,p,r.compare)}</span><small class="kpi-sub">${esc(sub)}</small></div>`;
   const prevRevenue=sumTotal(prev),prevTicket=prev.length?prevRevenue/prev.length:0;
   // Dois cartões (faturamento e vendas, com ticket médio e peças dentro) e, ao lado, o ritmo das vendas.
   const ticket=cur.length?revenue/cur.length:0,prevPieces=soldPieces(prev);
   const mini=(label,value,c,p)=>`<div class="kpi-mini"><span>${esc(label)}</span><strong>${esc(value)}</strong>${deltaShort(c,p)}</div>`;
   setHTML($("dashKpis"),
-    kpi("Faturamento",money(revenue),revenue,prevRevenue,ipCoversRange(r)?"total cobrado na InfinitePay nos dias do relatório":dashSource==="olist"?"valor dos pedidos na Olist":"total pago pelas clientes, com frete",(()=>{const n=periodNet(r.start,r.end);return cur.length?`<span class="kpi-net">líquido ${esc((n.approx?"≈ ":"")+money(n.net))}</span>`:""})())+
+    kpi("Faturamento",moneyHtml(revenue),revenue,prevRevenue,ipCoversRange(r)?"total cobrado na InfinitePay nos dias do relatório":dashSource==="olist"?"valor dos pedidos na Olist":"total pago pelas clientes, com frete",(()=>{const n=periodNet(r.start,r.end);return cur.length?`<span class="kpi-net">líquido ${esc((n.approx?"≈ ":"")+money(n.net))}</span>`:""})())+
     `<div class="kpi"><span class="kpi-label">Vendas</span><strong class="kpi-value ${window.DashCompare.trend(cur.length,prev.length)}">${esc(fmtInt(cur.length))}</strong><span class="delta">${deltaHtml(cur.length,prev.length,r.compare)}</span><small class="kpi-sub">${esc(noItems?`${noItems} ${plural(noItems,"venda da Olist ainda sem itens","vendas da Olist ainda sem itens")}`:(dashSource==="site"?"pedidos pagos":"pedidos pagos no site e vendas na Olist")+(ipReport.coverage.length?"; nos dias do relatório, as cobranças da InfinitePay":""))}</small><div class="kpi-minis">${mini("Ticket médio",money(ticket),ticket,prevTicket)}${mini("Peças vendidas",fmtInt(pieces),pieces,prevPieces)}</div></div>`);
   if(typeof renderPaceChart==="function")renderPaceChart(cur,prev,r);
   renderRevenueChart(revenueBins(cur,r));
@@ -1003,7 +1079,7 @@ function showChartTip(box,i){
   const w=tip.offsetWidth,left=cx+14+w<=g.W?cx+14:Math.max(0,cx-14-w);
   tip.style.left=left+"px";tip.style.top=Math.max(0,g.padT-6)+"px";
 }
-function hideChartTip(box){box._active=null;const tip=box.querySelector(".dc-tip"),cross=box.querySelector(".dc-cross");if(tip)tip.hidden=true;if(cross)cross.setAttribute("visibility","hidden");box.querySelectorAll(".dc-bar.is-active").forEach(el=>el.classList.remove("is-active"))}
+function hideChartTip(box){box._active=null;const tip=box.querySelector(".dc-tip"),cross=box.querySelector(".dc-cross");if(tip)tip.hidden=true;if(cross)cross.setAttribute("visibility","hidden");box.querySelectorAll(".dc-bar.is-active").forEach(el=>el.classList.remove("is-active"));box.querySelectorAll(".gc-hover").forEach(el=>el.setAttribute("visibility","hidden"))}
 (function(){
   const box=$("dashRevenueChart");if(!box)return;
   const indexAt=e=>{const g=box._geo;if(!g)return -1;const x=e.clientX-box.getBoundingClientRect().left;return Math.max(0,Math.min(box._bins.length-1,Math.floor((x-g.padL)/g.slot)))};

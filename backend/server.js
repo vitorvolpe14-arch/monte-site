@@ -17,6 +17,7 @@ const { giftCardPdf, giftCardPdfFilename } = require("./gift-card-pdf.js");
 const { VariantsError, saveProductVariants } = require("./product-variants.js");
 const { infinitePayNet, currentInfinitePayFees, olistStoreNet, cardBillingByMonth, currentMachineFees } = require("./infinitepay-fees.js");
 const { forwardToAxis } = require("./axis-forward.js");
+const { MONTHLY_GOALS_KEY, normalizeMonthlyGoals, applyMonthlyGoal } = require("./monthly-goals.js");
 const { sanitizeReportRow, reportRowKey, reportUntil, sanitizeSummary, mergeCoverage, reportTotals, sanitizeStatementRow, sanitizeStatementSummary, statementMatches, mergeStatement } = require("./infinitepay-report-import.js");
 // Contagem de SMS e leitura de listas de celulares: o mesmo arquivo roda no painel (navegador).
 const SmsText = require("../sms-text.js");
@@ -5799,6 +5800,38 @@ app.put("/api/admin/store-benefits", requireAdmin, async (req, res) => {
     } catch (error) {
         console.error("Admin benefícios PUT:", error);
         return res.status(500).json({ success: false, message: "Não foi possível salvar." });
+    }
+});
+
+// Meta do mês (painel, Visão geral): quanto a loja quer faturar em cada mês, site + Olist.
+async function loadMonthlyGoals() {
+    const rows = await supabaseRequest("kv_store_48db9b7e?key=eq." + MONTHLY_GOALS_KEY + "&select=value&limit=1", { method: "GET" });
+    return normalizeMonthlyGoals(rows?.[0]?.value);
+}
+
+app.get("/api/admin/monthly-goals", requireAdmin, async (req, res) => {
+    try {
+        const { goals } = await loadMonthlyGoals();
+        return res.json({ success: true, goals });
+    } catch (error) {
+        console.error("Admin meta do mês GET:", error);
+        return res.status(500).json({ success: false, message: "Não foi possível carregar a meta." });
+    }
+});
+
+app.put("/api/admin/monthly-goals", requireAdmin, async (req, res) => {
+    try {
+        const result = applyMonthlyGoal(await loadMonthlyGoals(), req.body || {});
+        if (result.error) return res.status(400).json({ success: false, message: result.error });
+        await supabaseRequest("kv_store_48db9b7e?on_conflict=key", {
+            method: "POST",
+            headers: { "Prefer": "resolution=merge-duplicates,return=minimal" },
+            body: JSON.stringify({ key: MONTHLY_GOALS_KEY, value: result.value })
+        });
+        return res.json({ success: true, goals: result.value.goals });
+    } catch (error) {
+        console.error("Admin meta do mês PUT:", error);
+        return res.status(500).json({ success: false, message: "Não foi possível salvar a meta." });
     }
 });
 
