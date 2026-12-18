@@ -147,3 +147,24 @@ test("dias do mês", () => {
     assert.equal(m.to, "2026-02-28");
     assert.equal(P.dayKey(new Date(2026, 11, 18, 23, 30).getTime()), "2026-12-18");
 });
+
+test("retiradas dividem o lucro sem mudar o lucro real", () => {
+    const r = P.profitReport({
+        sales: [{ day: "2026-12-05", total: 1000, net: 950, freight: 0, hasItems: false }],
+        operatingCosts: [{ spent_on: "2026-12-06", category: "linha", amount: 50 }],
+        withdrawals: [
+            { taken_on: "2026-12-10", kind: "guardado", amount: 300 },
+            { taken_on: "2026-12-11", kind: "reinvestimento", amount: "100.50" },
+            { taken_on: "2026-11-30", kind: "guardado", amount: 999 },      // outro mês
+            { taken_on: "2026-12-12", kind: "festa", amount: 77 }           // tipo que não existe
+        ],
+        from: "2026-12-01", to: "2026-12-31"
+    });
+    assert.equal(r.profit, 900);
+    assert.equal(r.withdrawn, 400.5);
+    assert.deepEqual(r.withdrawnByKind, { reinvestimento: 100.5, guardado: 300 });
+    assert.equal(r.leftover, 499.5);
+    const over = P.profitReport({ sales: [], withdrawals: [{ taken_on: "2026-12-10", kind: "reinvestimento", amount: 200 }], from: "2026-12-01", to: "2026-12-31" });
+    assert.equal(over.profit, 0);
+    assert.equal(over.leftover, -200);
+});

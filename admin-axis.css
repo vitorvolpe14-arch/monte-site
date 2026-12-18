@@ -537,6 +537,25 @@ html[data-theme] .opex-chips{display:flex;flex-wrap:wrap;gap:6px}
 html[data-theme] .opex-chip{display:inline-flex;gap:6px;padding:6px 12px;border-radius:999px;background:var(--ax-surface-2);font-size:13px;color:var(--ax-ink-2)}
 html[data-theme] .opex-chip b{color:var(--ax-ink);font-weight:500}
 html[data-theme] .opex-empty{margin:12px 0 0}
+/* Retiradas: o destino do lucro do mês. */
+html[data-theme] .withdraw-panel{margin-top:16px}
+html[data-theme] .wd-split{display:grid;gap:12px;margin:14px 0 16px;padding:16px 18px;border-radius:20px;background:var(--ax-surface-2)}
+html[data-theme] .wd-head{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:4px 12px}
+html[data-theme] .wd-head span{color:var(--ax-ink-2);font-size:13px}
+html[data-theme] .wd-head strong{font:300 28px/1.1 var(--ax-font);font-variant-numeric:tabular-nums;white-space:nowrap}
+html[data-theme] .wd-head .cur,html[data-theme] .wd-item .cur{color:var(--ax-ink-2)}
+html[data-theme] .wd-bar{display:flex;height:10px;border-radius:999px;background:repeating-linear-gradient(135deg,var(--ax-axis) 0 4px,transparent 4px 8px);overflow:hidden}
+html[data-theme] .wd-bar i{display:block;height:100%}
+html[data-theme] .wd-bar .is-reinvest,html[data-theme] .wd-item.is-reinvest .wd-dot{background:var(--ax-lime)}
+html[data-theme] .wd-bar .is-saved,html[data-theme] .wd-item.is-saved .wd-dot{background:var(--ax-series-2)}
+html[data-theme] .wd-item.is-left .wd-dot{background:repeating-linear-gradient(135deg,var(--ax-ink-2) 0 2px,transparent 2px 4px)}
+html[data-theme] .wd-items{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:0;padding:0;list-style:none}
+html[data-theme] .wd-item{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:2px 8px}
+html[data-theme] .wd-dot{width:10px;height:10px;border-radius:50%}
+html[data-theme] .wd-name{color:var(--ax-ink-2);font-size:13px}
+html[data-theme] .wd-item b{grid-column:2;font-weight:500;font-size:17px;font-variant-numeric:tabular-nums;white-space:nowrap}
+html[data-theme] .wd-split .is-alert{margin:0;color:var(--ax-critical)}
+html[data-theme] #withdrawError:empty{display:none}
 
 html[data-theme] .admin-product-cost{margin-top:2px;color:var(--ax-ink-2);font-size:12px}
 html[data-theme] .admin-product-cost.is-missing{opacity:.75}
@@ -554,6 +573,9 @@ html[data-theme] .product-cost-hint{margin:-4px 0 0}
   html[data-theme] .opex-form{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
   html[data-theme] .opex-form .opex-desc{grid-column:1 / -1}
   html[data-theme] .opex-form button{grid-column:1 / -1}
+  html[data-theme] .wd-items{grid-template-columns:1fr}
+  html[data-theme] .wd-item{grid-template-columns:auto minmax(0,1fr) auto}
+  html[data-theme] .wd-item b{grid-column:3}
   html[data-theme] .restock-card-head{flex-direction:column}
   html[data-theme] .cost-rows{display:grid;gap:8px}
   html[data-theme] .cost-wide{display:none}

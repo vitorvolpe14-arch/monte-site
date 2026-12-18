@@ -51,6 +51,16 @@ test("custo operacional", () => {
     assert.ok(C.sanitizeOperatingCost({ spent_on: "ontem", category: "linha", amount: 5 }).error);
 });
 
+test("retirada para reinvestir ou guardar", () => {
+    assert.deepEqual(C.sanitizeWithdrawal({ taken_on: "2026-12-18", kind: "guardado", description: "  Reserva  de emergência ", amount: "500" }),
+        { value: { taken_on: "2026-12-18", kind: "guardado", description: "Reserva de emergência", amount: 500 } });
+    assert.equal(C.sanitizeWithdrawal({ taken_on: "2026-12-18", kind: "reinvestimento", amount: 1200.456 }).value.amount, 1200.46);
+    assert.ok(C.sanitizeWithdrawal({ taken_on: "2026-12-18", kind: "pessoal", amount: 10 }).error);
+    assert.ok(C.sanitizeWithdrawal({ taken_on: "2026-12-18", kind: "guardado", amount: 0 }).error);
+    assert.ok(C.sanitizeWithdrawal({ taken_on: "2026-02-30", kind: "guardado", amount: 10 }).error);
+    assert.ok(C.sanitizeWithdrawal({ taken_on: "2026-12-18", kind: "guardado", amount: 2000000 }).error);
+});
+
 test("id das linhas", () => {
     assert.equal(C.rowId("12"), "12");
     assert.equal(C.rowId("0"), null);

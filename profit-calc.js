@@ -22,6 +22,8 @@
     "use strict";
 
     const OPERATING_CATEGORIES = { tecidos: "Tecidos", linha: "Linha", motoboy: "Motoboy", impostos: "Impostos", outros: "Outros" };
+    // Retiradas: o destino do lucro. Não são custo, então não mudam o lucro real.
+    const WITHDRAWAL_KINDS = { reinvestimento: "Reinvestimento", guardado: "Guardado" };
     const cents = v => Math.round(Number(v || 0) * 100);
     const reais = c => Math.round(c) / 100;
 
@@ -140,7 +142,9 @@
     // Lucro real de um período (from/to: "AAAA-MM-DD", com os dois dias).
     // sales: [{ day, total, net (null: taxa desconhecida), freight (frete repassado), hasItems,
     //          items: [{ product_id, name, qty }] }]
-    function profitReport({ sales = [], operatingCosts = [], restocks = [], resolver, from, to } = {}) {
+    // withdrawals: [{ taken_on, kind, amount }] — o que saiu do lucro (reinvestir ou guardar).
+    //   leftover = lucro real − retiradas: o que ainda não teve destino (negativo: retirou mais que o lucro).
+    function profitReport({ sales = [], operatingCosts = [], restocks = [], withdrawals = [], resolver, from, to } = {}) {
         const resolve = resolver || costResolver({ restocks });
         const inRange = d => d >= from && d <= to;
         let revenueC = 0, feesC = 0, freightC = 0, cogsC = 0, pieces = 0, piecesCosted = 0, salesNoItems = 0, count = 0, feesUnknown = 0;
@@ -184,15 +188,26 @@
         });
         const profitC = revenueC - feesC - freightC - cogsC - opexC;
         Object.keys(byCat).forEach(k => { byCat[k] = reais(byCat[k]); });
+        const byKind = {};
+        Object.keys(WITHDRAWAL_KINDS).forEach(k => { byKind[k] = 0; });
+        let withdrawnC = 0;
+        withdrawals.forEach(w => {
+            if (!inRange(dayOf(w.taken_on)) || !WITHDRAWAL_KINDS[w.kind]) return;
+            const c = cents(w.amount);
+            withdrawnC += c;
+            byKind[w.kind] += c;
+        });
+        Object.keys(byKind).forEach(k => { byKind[k] = reais(byKind[k]); });
         return {
             sales: count, revenue: reais(revenueC), fees: reais(feesC), feesUnknown, freight: reais(freightC),
             cogs: reais(cogsC), pieces, piecesCosted, salesNoItems,
             missing: [...missing.entries()].map(([name, qty]) => ({ name, qty })).sort((a, b) => b.qty - a.qty || a.name.localeCompare(b.name, "pt-BR")),
             opex: reais(opexC), opexByCategory: byCat,
             profit: reais(profitC), margin: revenueC ? profitC / revenueC : null,
-            restockBought: reais(boughtC), restockPlanned: reais(plannedC)
+            restockBought: reais(boughtC), restockPlanned: reais(plannedC),
+            withdrawn: reais(withdrawnC), withdrawnByKind: byKind, leftover: reais(profitC - withdrawnC)
         };
     }
 
-    return { OPERATING_CATEGORIES, parseMoney, discountFromInput, restockItems, restockSummary, costResolver, monthRange, dayKey, profitReport };
+    return { OPERATING_CATEGORIES, WITHDRAWAL_KINDS, parseMoney, discountFromInput, restockItems, restockSummary, costResolver, monthRange, dayKey, profitReport };
 });

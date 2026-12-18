@@ -6,10 +6,12 @@
    · Reposição: as bolsas que vou comprar do fornecedor, com desconto, frete e kit de
      embalagem; mostra o custo real de cada bolsa.
    · Custos operacionais: tecidos, linha, motoboy, impostos, outros.
+   · Retiradas: o que sai do lucro para reinvestir ou para guardar (não é custo).
    Usa as funções do admin.js ($, api, money, moneyHtml, esc, setHTML, products, dashSales).
 ===================================================== */
-let costsData = { loaded: false, error: "", productCosts: {}, restocks: [], operating: [] };
+let costsData = { loaded: false, error: "", productCosts: {}, restocks: [], operating: [], withdrawals: [] };
 let profitMonth = null;
+let profitLast = null; // conta do Lucro real do mês na tela (as Retiradas mostram o destino dela)
 let restockEditing = null;
 let restockStatus = "planned";
 let restockShowAll = false;
@@ -19,13 +21,15 @@ const costDayBr = v => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(v || "
 const moneyInput = v => Number(v || 0).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const costPct = v => (v * 100).toLocaleString("pt-BR", { maximumFractionDigits: Math.abs(v) < 0.1 ? 1 : 0 }) + "%";
 const capFirst = t => t.charAt(0).toUpperCase() + t.slice(1);
+// Quanto do lucro do mês ainda não teve destino (negativo: saiu mais que o lucro). Prejuízo não se divide.
+const profitLeft = r => Math.round((Math.max(r.profit, 0) - r.withdrawn) * 100) / 100;
 
 async function loadCosts() {
     try {
         const d = await api("/api/admin/costs");
         const map = {};
         (d.product_costs || []).forEach(r => { map[r.product_id] = Number(r.cost_price); });
-        costsData = { loaded: true, error: "", productCosts: map, restocks: d.restocks || [], operating: d.operating_costs || [] };
+        costsData = { loaded: true, error: "", productCosts: map, restocks: d.restocks || [], operating: d.operating_costs || [], withdrawals: d.withdrawals || [] };
     } catch (e) {
         costsData = { ...costsData, loaded: true, error: e.message };
     }
@@ -37,6 +41,7 @@ function renderCosts() {
     renderProfit();
     renderRestockList();
     renderOpex();
+    renderWithdrawals();
 }
 
 /* ---------- Preço de custo no produto ---------- */
@@ -117,7 +122,8 @@ function renderProfit() {
     }
     const sales = profitSales();
     const resolver = ProfitCalc.costResolver({ productCosts: costsData.productCosts, restocks: costsData.restocks });
-    const r = ProfitCalc.profitReport({ sales, operatingCosts: costsData.operating, restocks: costsData.restocks, resolver, from: range.from, to: range.to });
+    const r = ProfitCalc.profitReport({ sales, operatingCosts: costsData.operating, restocks: costsData.restocks, withdrawals: costsData.withdrawals, resolver, from: range.from, to: range.to });
+    profitLast = { key: range.key, report: r };
     const estimated = sales.some(s => s.day >= range.from && s.day <= range.to && s.estimated);
     const bar = v => r.revenue > 0 ? `<span class="pl-bar"><i data-w="${Math.min(100, Math.max(0, v / r.revenue * 100)).toFixed(2)}"></i></span>` : "";
     const line = (cls, name, sub, value, sign) => `<li class="profit-line ${cls}"><div class="pl-text"><span class="pl-name">${esc(name)}</span>${sub ? `<small>${esc(sub)}</small>` : ""}</div><b class="pl-value">${sign}${moneyHtml(value)}</b>${cls === "is-total" ? "" : bar(value)}</li>`;
@@ -142,6 +148,12 @@ function renderProfit() {
         if (r.restockBought) parts.push(`Reposição comprada em ${month}: <strong>${esc(money(r.restockBought))}</strong>. Ela não sai do lucro de uma vez: cada bolsa vira custo quando é vendida.`);
         if (r.restockPlanned) parts.push(`Para comprar (reposição planejada): <strong>${esc(money(r.restockPlanned))}</strong>.`);
         notes.push(`<p class="profit-note">${parts.join(" ")}</p>`);
+    }
+    if (r.withdrawn) {
+        const k = r.withdrawnByKind;
+        const parts = [k.reinvestimento ? `<strong>${esc(money(k.reinvestimento))}</strong> para reinvestir` : "", k.guardado ? `<strong>${esc(money(k.guardado))}</strong> guardados` : ""].filter(Boolean).join(" e ");
+        const left = profitLeft(r);
+        notes.push(`<p class="profit-note">Retiradas em ${esc(month)}: ${parts}. ${left >= 0 ? `Ainda sem destino: <strong>${esc(money(left))}</strong>.` : r.profit > 0 ? `Saiu <strong>${esc(money(-left))}</strong> a mais que o lucro do mês.` : "Como o mês está sem lucro, elas saíram do caixa da loja."}</p>`);
     }
     setHTML(box, `<div class="profit-figure"><span class="profit-label">Lucro real de ${esc(month)}${isCurrent ? " até hoje" : ""}</span><strong class="profit-value${r.profit < 0 ? " is-neg" : ""}">${moneyHtml(r.profit)}</strong><span class="profit-margin">${r.margin === null ? "sem vendas no mês" : `margem de ${esc(costPct(r.margin))} sobre ${esc(money(r.revenue))} de faturamento`}</span></div>
 <ul class="profit-lines">${lines}</ul>${notes.length ? `<div class="profit-notes">${notes.join("")}</div>` : ""}`);
@@ -422,6 +434,70 @@ async function deleteOpex(id) {
     } catch (ex) { $("opexError").textContent = ex.message; }
 }
 
+/* ---------- Retiradas: o destino do lucro ---------- */
+function renderWithdrawals() {
+    const box = $("withdrawList"), split = $("withdrawSplit"), form = $("withdrawForm");
+    if (!box) return;
+    const ready = costsData.loaded && !costsData.error;
+    if (form) form.hidden = !ready;
+    if (!ready) { setHTML(box, ""); if (split) setHTML(split, ""); return; }
+    const now = new Date(), pm = profitMonth || { y: now.getFullYear(), m: now.getMonth() };
+    const range = ProfitCalc.monthRange(pm.y, pm.m);
+    const month = new Date(pm.y, pm.m, 1).toLocaleDateString("pt-BR", { month: "long" });
+    const date = $("withdrawDate");
+    if (date && !date.value) date.value = costDay(now);
+    const r = profitLast && profitLast.key === range.key ? profitLast.report : null;
+    if (split && r) {
+        const k = r.withdrawnByKind, base = Math.max(r.profit, r.withdrawn, 0);
+        const seg = (cls, v) => base > 0 && v > 0 ? `<i class="${cls}" data-w="${Math.min(100, v / base * 100).toFixed(2)}"></i>` : "";
+        const item = (cls, name, v) => `<li class="wd-item ${cls}"><span class="wd-dot"></span><span class="wd-name">${esc(name)}</span><b>${moneyHtml(v)}</b></li>`;
+        const left = profitLeft(r);
+        let note = "";
+        if (r.profit <= 0 && r.withdrawn) note = `<p class="field-help is-alert">Sem lucro em ${esc(month)} até agora: as retiradas saíram do caixa da loja.</p>`;
+        else if (left < 0) note = `<p class="field-help is-alert">Saiu ${esc(money(-left))} a mais que o lucro real de ${esc(month)}.</p>`;
+        setHTML(split, `<div class="wd-split"><div class="wd-head"><span>Lucro real de ${esc(month)}</span><strong>${moneyHtml(r.profit)}</strong></div>
+<span class="wd-bar">${seg("is-reinvest", k.reinvestimento)}${seg("is-saved", k.guardado)}</span>
+<ul class="wd-items">${item("is-reinvest", "Reinvestimento", k.reinvestimento)}${item("is-saved", "Guardado", k.guardado)}${item("is-left", left < 0 ? "Acima do lucro" : "Ainda sem destino", Math.abs(left))}</ul>${note}</div>`);
+        split.querySelectorAll("[data-w]").forEach(el => { el.style.width = Number(el.dataset.w) + "%"; });
+    } else if (split) setHTML(split, "");
+    const list = costsData.withdrawals.filter(w => w.taken_on >= range.from && w.taken_on <= range.to)
+        .sort((a, b) => (a.taken_on < b.taken_on ? 1 : a.taken_on > b.taken_on ? -1 : 0) || Number(b.id) - Number(a.id));
+    if (!list.length) { setHTML(box, `<p class="field-help opex-empty">Nenhuma retirada lançada em ${esc(month)} de ${pm.y}.</p>`); return; }
+    const kind = w => ProfitCalc.WITHDRAWAL_KINDS[w.kind] || "Retirada";
+    const del = w => `<button type="button" class="secondary small-button" data-click="deleteWithdrawal" data-args="${esc(JSON.stringify([String(w.id)]))}" aria-label="${esc(`Apagar a retirada de ${money(w.amount)} de ${costDayBr(w.taken_on)}`)}">Apagar</button>`;
+    setHTML(box, `<ul class="cost-rows">${list.map(w => `<li class="cost-row"><span class="cost-row-title">${esc(w.description || kind(w))}</span><b class="cost-row-value">${esc(money(w.amount))}</b><span class="cost-row-sub">${esc(costDayBr(w.taken_on))}${w.description ? ` · ${esc(kind(w))}` : ""}</span>${del(w)}</li>`).join("")}</ul>
+<div class="table-wrap cost-wide"><table class="table opex-table"><thead><tr><th>Data</th><th>Para onde vai</th><th>Descrição</th><th>Valor</th><th></th></tr></thead><tbody>${list.map(w => `<tr><td>${esc(costDayBr(w.taken_on))}</td><td>${esc(kind(w))}</td><td>${esc(w.description || "—")}</td><td>${esc(money(w.amount))}</td><td>${del(w)}</td></tr>`).join("")}</tbody></table></div>`);
+}
+async function saveWithdrawal(e) {
+    e.preventDefault();
+    const err = $("withdrawError"), button = $("withdrawSave");
+    const amount = ProfitCalc.parseMoney($("withdrawAmount").value);
+    if (!$("withdrawDate").value) { err.textContent = "Informe a data da retirada."; return; }
+    if (!amount) { err.textContent = "Informe o valor da retirada."; return; }
+    err.textContent = "";
+    button.disabled = true;
+    try {
+        const d = await api("/api/admin/withdrawals", { method: "POST", body: JSON.stringify({ taken_on: $("withdrawDate").value, kind: $("withdrawKind").value, description: $("withdrawDescription").value.trim(), amount }) });
+        if (d.row) costsData.withdrawals = costsData.withdrawals.concat(d.row);
+        $("withdrawDescription").value = "";
+        $("withdrawAmount").value = "";
+        const day = d.row && d.row.taken_on;
+        if (day) { const [y, m] = day.split("-").map(Number); profitMonth = { y, m: m - 1 }; }
+        renderCosts();
+        $("withdrawAmount").focus();
+    } catch (ex) { err.textContent = ex.message; }
+    finally { button.disabled = false; }
+}
+async function deleteWithdrawal(id) {
+    const w = costsData.withdrawals.find(x => String(x.id) === String(id));
+    if (!w || !confirm(`Apagar a retirada de ${money(w.amount)} (${ProfitCalc.WITHDRAWAL_KINDS[w.kind] || "Retirada"}) de ${costDayBr(w.taken_on)}?`)) return;
+    try {
+        await api("/api/admin/withdrawals/" + encodeURIComponent(id), { method: "DELETE" });
+        costsData.withdrawals = costsData.withdrawals.filter(x => String(x.id) !== String(id));
+        renderCosts();
+    } catch (ex) { $("withdrawError").textContent = ex.message; }
+}
+
 (function () {
     const on = (id, ev, fn) => { const el = $(id); if (el) el.addEventListener(ev, fn); };
     on("productCostPrice", "input", updateProductCostHint);
@@ -437,11 +513,13 @@ async function deleteOpex(id) {
     ["restockDiscount", "restockFreight", "restockKit"].forEach(id => on(id, "input", updateRestockPreview));
     document.querySelectorAll(".restock-status [data-status]").forEach(b => b.addEventListener("click", () => setRestockStatus(b.dataset.status)));
     on("opexForm", "submit", saveOpex);
+    on("withdrawForm", "submit", saveWithdrawal);
     if (window.registerClickActions) window.registerClickActions({
         retryCosts: () => { costsData.loaded = false; renderCosts(); loadCosts(); },
         editRestock: id => openRestockForm(id),
         markRestockBought: id => openRestockForm(id, { status: "bought", today: true, message: "Confira a data, o desconto e o frete que você pagou e salve." }),
         toggleRestockAll: () => { restockShowAll = !restockShowAll; renderRestockList(); },
-        deleteOpex
+        deleteOpex,
+        deleteWithdrawal
     });
 })();
