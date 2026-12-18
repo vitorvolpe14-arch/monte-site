@@ -444,3 +444,118 @@ html[data-theme] .order-item span{color:var(--ax-ink-2)}
 /* Busca com lupa (o fundo novo apagava o ícone) */
 html[data-theme] .toolbar input{padding-left:44px;background:var(--ax-surface-2) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='18' height='18' viewBox='0 0 24 24' fill='none' stroke='%239a9a9a' stroke-width='1.8' stroke-linecap='round'%3E%3Ccircle cx='11' cy='11' r='6.5'/%3E%3Cpath d='m20 20-4.2-4.2'/%3E%3C/svg%3E") no-repeat 17px 50%}
 html[data-theme="light"] .toolbar input{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='18' height='18' viewBox='0 0 24 24' fill='none' stroke='%23666666' stroke-width='1.8' stroke-linecap='round'%3E%3Ccircle cx='11' cy='11' r='6.5'/%3E%3Cpath d='m20 20-4.2-4.2'/%3E%3C/svg%3E")}
+
+/* =====================================================
+   CUSTOS: lucro real, reposição e custos operacionais (admin-costs.js)
+===================================================== */
+html[data-theme] .profit-month{display:inline-flex;align-items:center;gap:2px;padding:4px;border-radius:999px;background:var(--ax-surface)}
+html[data-theme] .app .profit-month button.dash-period{min-width:36px;padding:0 10px;font-size:18px;line-height:1;color:var(--ax-ink)!important}
+html[data-theme] .app .profit-month button.dash-period:disabled{opacity:.3;cursor:default}
+html[data-theme] .profit-month-label{min-width:150px;text-align:center;font-size:14px;font-weight:600;color:var(--ax-ink)}
+html[data-theme] .profit-figure{display:grid;gap:4px;margin:0 0 14px}
+html[data-theme] .profit-label{color:var(--ax-ink-2);font-size:14px}
+html[data-theme] .profit-value{font:300 clamp(2.5rem,5vw,3.5rem)/1.05 var(--ax-font);letter-spacing:-.02em;font-variant-numeric:tabular-nums;color:var(--ax-ink)}
+html[data-theme] .profit-value .cur{color:var(--ax-ink-2)}
+html[data-theme] .profit-margin{color:var(--ax-ink-2);font-size:13px}
+html[data-theme] .profit-lines{list-style:none;margin:0;padding:0}
+html[data-theme] .profit-line{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:baseline;gap:6px 16px;padding:12px 0;border-top:1px solid var(--ax-surface-2)}
+html[data-theme] .pl-text{display:grid;gap:2px;min-width:0}
+html[data-theme] .pl-name{font-size:15px;font-weight:500;color:var(--ax-ink)}
+html[data-theme] .pl-text small{color:var(--ax-ink-2);font-size:12px;line-height:1.4}
+html[data-theme] .pl-value{font-size:16px;font-weight:400;white-space:nowrap;font-variant-numeric:tabular-nums}
+html[data-theme] .pl-value .cur{color:var(--ax-ink-2)}
+html[data-theme] .pl-bar{grid-column:1 / -1;display:block;height:8px;border-radius:999px;background:repeating-linear-gradient(135deg,var(--ax-grid) 0 4px,transparent 4px 8px);overflow:hidden}
+html[data-theme] .pl-bar i{display:block;height:100%;border-radius:inherit;background:var(--ax-series-2)}
+html[data-theme] .profit-line.is-plus .pl-bar i{background:var(--ax-lime)}
+html[data-theme] .profit-line.is-total{border-top:1px solid var(--ax-axis);padding-top:14px}
+html[data-theme] .profit-line.is-total .pl-name{font-size:16px;font-weight:600}
+html[data-theme] .profit-line.is-total .pl-value{font-size:20px;font-weight:600}
+html[data-theme] .profit-notes{display:grid;gap:8px;margin-top:14px}
+html[data-theme] .profit-note{margin:0;padding:12px 14px;border-radius:16px;background:var(--ax-surface-2);color:var(--ax-ink-2);font-size:13px;line-height:1.5}
+html[data-theme] .profit-note strong{color:var(--ax-ink);font-weight:600}
+html[data-theme] .profit-note.is-alert strong{color:var(--ax-critical)}
+html[data-theme] .profit-note .link-button{margin-left:4px;color:var(--ax-ink);font-weight:600;text-decoration:underline;text-underline-offset:3px}
+
+html[data-theme] .restock-panel,html[data-theme] .opex-panel{margin-top:16px}
+html[data-theme] .restock-form{display:grid;gap:14px;margin:8px 0 18px;padding-top:16px;border-top:1px solid var(--ax-surface-2)}
+html[data-theme] .restock-fields{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;align-items:end}
+html[data-theme] .restock-status-field{display:grid;gap:7px}
+html[data-theme] .restock-label{color:var(--ax-ink-2);font-size:13px;font-weight:500}
+html[data-theme] .restock-status{width:max-content;max-width:100%;padding:2px;background:var(--ax-surface-2)}
+html[data-theme] .restock-subtitle{margin:4px 0 0;font:600 15px/1.3 var(--ax-font);color:var(--ax-ink)}
+html[data-theme] .restock-items{display:grid;gap:10px}
+html[data-theme] .restock-item{display:grid;grid-template-columns:minmax(0,2.2fr) minmax(0,1.5fr) 84px minmax(0,1fr) 96px auto;gap:10px;align-items:end}
+html[data-theme] .restock-item label{display:grid;gap:6px;min-width:0}
+html[data-theme] .restock-item .ri-name[hidden]{display:none!important}
+html[data-theme] .restock-item:not(:has(.ri-name:not([hidden]))){grid-template-columns:minmax(0,3.7fr) 84px minmax(0,1fr) 96px auto}
+html[data-theme] .ri-total{align-self:center;padding-top:20px;text-align:right;color:var(--ax-ink-2);font-size:14px;font-variant-numeric:tabular-nums}
+html[data-theme] .restock-add{justify-self:start}
+html[data-theme] .restock-notes{display:grid;gap:6px}
+html[data-theme] .restock-preview{display:grid;gap:12px}
+html[data-theme] .restock-sum{display:grid;gap:6px;max-width:440px;padding:14px 16px;border-radius:20px;background:var(--ax-surface-2)}
+html[data-theme] .restock-sum div{display:flex;justify-content:space-between;gap:16px;font-size:14px;color:var(--ax-ink-2)}
+html[data-theme] .restock-sum b{color:var(--ax-ink);font-weight:500;white-space:nowrap;font-variant-numeric:tabular-nums}
+html[data-theme] .restock-sum .cur{color:var(--ax-ink-2)}
+html[data-theme] .restock-sum .is-total{margin-top:4px;padding-top:8px;border-top:1px solid var(--ax-axis);color:var(--ax-ink);font-weight:600;font-size:16px}
+html[data-theme] .restock-sum .is-total b{font-weight:600}
+html[data-theme] #restockError.is-info{color:var(--ax-ink-2)}
+html[data-theme] .restock-list{display:grid;gap:12px;margin-top:6px}
+html[data-theme] .restock-card{display:grid;gap:8px;padding:16px 18px;border-radius:20px;background:var(--ax-surface-2)}
+html[data-theme] .restock-card-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
+html[data-theme] .restock-card-title{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+html[data-theme] .restock-card-title strong{font-size:15px;font-weight:600}
+html[data-theme] .restock-card-total{display:grid;justify-items:end;flex-shrink:0;font:300 22px/1.1 var(--ax-font);font-variant-numeric:tabular-nums;white-space:nowrap}
+html[data-theme] .restock-card-total .cur{color:var(--ax-ink-2)}
+html[data-theme] .restock-card-total small{font:400 12px var(--ax-font);color:var(--ax-ink-2)}
+html[data-theme] .restock-card-sub{margin:0;color:var(--ax-ink-2);font-size:13px}
+html[data-theme] .restock-card-actions{display:flex;flex-wrap:wrap;gap:8px}
+html[data-theme] .restock-card .table th,html[data-theme] .restock-card .table td{border-bottom-color:var(--ax-border)}
+html[data-theme] #restockError{margin:0}
+html[data-theme] #restockError:empty{display:none}
+html[data-theme] .restock-pending{margin:-4px 0 0;color:var(--ax-critical)}
+/* Linhas de custo: tabela no computador, cartões no celular. */
+html[data-theme] .cost-rows{display:none;list-style:none;margin:8px 0 0;padding:0}
+html[data-theme] .cost-row{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:4px 12px;padding:12px 14px;border:1px solid var(--ax-border);border-radius:16px}
+html[data-theme] .cost-row-title{min-width:0;font-weight:600;font-size:14px;overflow-wrap:anywhere}
+html[data-theme] .cost-row-title small{font-weight:400;color:var(--ax-ink-2);font-size:13px}
+html[data-theme] .cost-row-value{font-weight:600;font-size:14px;white-space:nowrap;text-align:right;font-variant-numeric:tabular-nums}
+html[data-theme] .cost-row-sub{grid-column:1;color:var(--ax-ink-2);font-size:12px;line-height:1.5}
+html[data-theme] .cost-row-sub:last-child{grid-column:1/-1}
+html[data-theme] .cost-row .small-button{grid-column:2;justify-self:end}
+html[data-theme] .restock-real td,html[data-theme] .restock-real th{white-space:nowrap}
+html[data-theme] .restock-more{justify-self:start;font-weight:600}
+
+html[data-theme] .opex-form{display:grid;grid-template-columns:150px 140px minmax(0,1fr) 130px auto;gap:10px;align-items:end;margin:6px 0 2px}
+html[data-theme] .opex-form label{display:grid;gap:6px;min-width:0}
+html[data-theme] .opex-form .error:empty,html[data-theme] #opexError:empty{display:none}
+html[data-theme] .opex-summary{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:12px;margin:14px 0 6px}
+html[data-theme] .opex-total{display:grid;gap:2px}
+html[data-theme] .opex-total span{color:var(--ax-ink-2);font-size:13px}
+html[data-theme] .opex-total strong{font:300 28px/1.1 var(--ax-font);font-variant-numeric:tabular-nums}
+html[data-theme] .opex-total .cur{color:var(--ax-ink-2)}
+html[data-theme] .opex-chips{display:flex;flex-wrap:wrap;gap:6px}
+html[data-theme] .opex-chip{display:inline-flex;gap:6px;padding:6px 12px;border-radius:999px;background:var(--ax-surface-2);font-size:13px;color:var(--ax-ink-2)}
+html[data-theme] .opex-chip b{color:var(--ax-ink);font-weight:500}
+html[data-theme] .opex-empty{margin:12px 0 0}
+
+html[data-theme] .admin-product-cost{margin-top:2px;color:var(--ax-ink-2);font-size:12px}
+html[data-theme] .admin-product-cost.is-missing{opacity:.75}
+html[data-theme] .product-cost-hint{margin:-4px 0 0}
+
+@media (max-width:800px){
+  html[data-theme] .costs-head{align-items:stretch}
+  html[data-theme] .profit-month{width:100%;justify-content:space-between}
+  html[data-theme] .restock-fields{grid-template-columns:1fr}
+  html[data-theme] .restock-item,html[data-theme] .restock-item:not(:has(.ri-name:not([hidden]))){grid-template-columns:minmax(0,1fr) minmax(0,1fr);padding:12px;border-radius:20px;background:var(--ax-surface-2)}
+  html[data-theme] .restock-item .ri-product,html[data-theme] .restock-item .ri-name{grid-column:1 / -1}
+  html[data-theme] .restock-item input,html[data-theme] .restock-item select{background:var(--ax-surface)}
+  html[data-theme] .ri-total{padding-top:0;text-align:left;align-self:center}
+  html[data-theme] .ri-remove{justify-self:end}
+  html[data-theme] .opex-form{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+  html[data-theme] .opex-form .opex-desc{grid-column:1 / -1}
+  html[data-theme] .opex-form button{grid-column:1 / -1}
+  html[data-theme] .restock-card-head{flex-direction:column}
+  html[data-theme] .cost-rows{display:grid;gap:8px}
+  html[data-theme] .cost-wide{display:none}
+  html[data-theme] .restock-card-total{justify-items:start}
+}

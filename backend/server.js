@@ -18,6 +18,7 @@ const { VariantsError, saveProductVariants } = require("./product-variants.js");
 const { infinitePayNet, currentInfinitePayFees, olistStoreNet, cardBillingByMonth, currentMachineFees } = require("./infinitepay-fees.js");
 const { forwardToAxis } = require("./axis-forward.js");
 const { MONTHLY_GOALS_KEY, normalizeMonthlyGoals, applyMonthlyGoal } = require("./monthly-goals.js");
+const Costs = require("./costs.js");
 const { sanitizeReportRow, reportRowKey, reportUntil, sanitizeSummary, mergeCoverage, reportTotals, sanitizeStatementRow, sanitizeStatementSummary, statementMatches, mergeStatement } = require("./infinitepay-report-import.js");
 // Contagem de SMS e leitura de listas de celulares: o mesmo arquivo roda no painel (navegador).
 const SmsText = require("../sms-text.js");
@@ -5834,6 +5835,85 @@ app.put("/api/admin/monthly-goals", requireAdmin, async (req, res) => {
         return res.status(500).json({ success: false, message: "Não foi possível salvar a meta." });
     }
 });
+
+// Custos da MONTÊ (painel, Visão geral e Produtos): preço de custo de cada bolsa, reposições e
+// custos operacionais. Tudo só para o painel; o catálogo público nunca lê essas tabelas.
+app.get("/api/admin/costs", requireAdmin, async (req, res) => {
+    try {
+        const [productCosts, restocks, operatingCosts] = await Promise.all([
+            supabaseRequest("product_costs?select=product_id,cost_price", { method: "GET" }),
+            supabaseRequest("restock_purchases?select=*&order=purchased_on.desc,id.desc&limit=1000", { method: "GET" }),
+            supabaseRequest("operating_costs?select=*&order=spent_on.desc,id.desc&limit=5000", { method: "GET" })
+        ]);
+        return res.json({ success: true, product_costs: productCosts || [], restocks: restocks || [], operating_costs: operatingCosts || [] });
+    } catch (error) {
+        console.error("Admin custos GET:", error);
+        return res.status(500).json({ success: false, message: "Não foi possível carregar os custos." });
+    }
+});
+
+app.put("/api/admin/product-costs/:id", requireAdmin, async (req, res) => {
+    try {
+        const id = String(req.params.id || "");
+        if (!Costs.isUuid(id)) return res.status(400).json({ success: false, message: "Produto inválido." });
+        const result = Costs.sanitizeProductCost(req.body);
+        if (result.error) return res.status(400).json({ success: false, message: result.error });
+        if (!result.value) {
+            await supabaseRequest("product_costs?product_id=eq." + id, { method: "DELETE", headers: { "Prefer": "return=minimal" } });
+            return res.json({ success: true, cost_price: null });
+        }
+        await supabaseRequest("product_costs?on_conflict=product_id", {
+            method: "POST",
+            headers: { "Prefer": "resolution=merge-duplicates,return=minimal" },
+            body: JSON.stringify({ product_id: id, cost_price: result.value.cost_price, updated_at: new Date().toISOString() })
+        });
+        return res.json({ success: true, cost_price: result.value.cost_price });
+    } catch (error) {
+        console.error("Admin preço de custo PUT:", error);
+        return res.status(500).json({ success: false, message: "Não foi possível salvar o preço de custo." });
+    }
+});
+
+function costRowRoutes(base, table, sanitize, label) {
+    app.post(base, requireAdmin, async (req, res) => {
+        try {
+            const result = sanitize(req.body);
+            if (result.error) return res.status(400).json({ success: false, message: result.error });
+            const rows = await supabaseRequest(table, { method: "POST", body: JSON.stringify(result.value) });
+            return res.status(201).json({ success: true, row: rows?.[0] || null });
+        } catch (error) {
+            console.error(`Admin ${label} POST:`, error);
+            return res.status(500).json({ success: false, message: `Não foi possível salvar ${label}.` });
+        }
+    });
+    app.put(base + "/:id", requireAdmin, async (req, res) => {
+        try {
+            const id = Costs.rowId(req.params.id);
+            if (!id) return res.status(400).json({ success: false, message: "Linha inválida." });
+            const result = sanitize(req.body);
+            if (result.error) return res.status(400).json({ success: false, message: result.error });
+            const rows = await supabaseRequest(`${table}?id=eq.${id}`, { method: "PATCH", body: JSON.stringify({ ...result.value, updated_at: new Date().toISOString() }) });
+            if (!rows?.length) return res.status(404).json({ success: false, message: "Não encontrei essa linha. Atualize a página." });
+            return res.json({ success: true, row: rows[0] });
+        } catch (error) {
+            console.error(`Admin ${label} PUT:`, error);
+            return res.status(500).json({ success: false, message: `Não foi possível salvar ${label}.` });
+        }
+    });
+    app.delete(base + "/:id", requireAdmin, async (req, res) => {
+        try {
+            const id = Costs.rowId(req.params.id);
+            if (!id) return res.status(400).json({ success: false, message: "Linha inválida." });
+            await supabaseRequest(`${table}?id=eq.${id}`, { method: "DELETE", headers: { "Prefer": "return=minimal" } });
+            return res.json({ success: true });
+        } catch (error) {
+            console.error(`Admin ${label} DELETE:`, error);
+            return res.status(500).json({ success: false, message: `Não foi possível apagar ${label}.` });
+        }
+    });
+}
+costRowRoutes("/api/admin/restocks", "restock_purchases", Costs.sanitizeRestock, "a reposição");
+costRowRoutes("/api/admin/operating-costs", "operating_costs", Costs.sanitizeOperatingCost, "o custo operacional");
 
 // Avisos da barra do topo (painel, aba Promoções). Sem nenhum, a barra volta ao automático.
 app.put("/api/admin/top-bar", requireAdmin, async (req, res) => {
