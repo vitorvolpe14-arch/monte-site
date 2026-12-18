@@ -157,6 +157,7 @@ html[data-theme] .auth-side-foot{color:var(--ax-ink-2);letter-spacing:.2em}
 html[data-theme] .auth-card{background:transparent;border:0;box-shadow:none}
 html[data-theme] .auth-card .brand{color:var(--ax-ink)}
 html[data-theme] .auth-card h1{font-size:clamp(2.625rem,4vw,3.5rem)}
+html[data-theme] #loginForm button{min-height:48px;background:var(--ax-lime);color:var(--ax-on-accent);font-size:15px;font-weight:600;letter-spacing:0}
 html[data-theme] .auth-card p:not(.eyebrow){color:var(--ax-ink-2)}
 html[data-theme] #loginForm button{min-height:44px}
 
