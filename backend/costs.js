@@ -1,10 +1,11 @@
 /* =====================================================
    CUSTOS DA MONTÊ — conferência do que o painel manda ao servidor.
-   Preço de custo de cada bolsa (product_costs), reposições (restock_purchases) e custos
-   operacionais (operating_costs). Tabelas em backend/sql/custos-reposicao.sql.
+   Preço de custo de cada bolsa (product_costs), reposições (restock_purchases), custos
+   operacionais (operating_costs) e retiradas (profit_withdrawals). Tabelas em
+   backend/sql/custos-reposicao.sql e backend/sql/retiradas.sql.
    Funções puras: devolvem { value } pronto para o banco ou { error } para a tela.
 ===================================================== */
-const { OPERATING_CATEGORIES, restockSummary } = require("../profit-calc.js");
+const { OPERATING_CATEGORIES, WITHDRAWAL_KINDS, restockSummary } = require("../profit-calc.js");
 
 const MAX_MONEY = 1000000;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -84,10 +85,20 @@ function sanitizeOperatingCost(body) {
     return { value: { spent_on: b.spent_on, category: b.category, description: text(b.description, 120), amount } };
 }
 
-// Id numérico das linhas (reposição e custo operacional).
+// Retirada do lucro: para reinvestir ou para guardar.
+function sanitizeWithdrawal(body) {
+    const b = body || {};
+    if (!isDay(b.taken_on)) return { error: "Informe a data da retirada." };
+    if (!Object.prototype.hasOwnProperty.call(WITHDRAWAL_KINDS, b.kind)) return { error: "Diga se a retirada é para reinvestir ou para guardar." };
+    const amount = moneyValue(b.amount);
+    if (amount === null || amount <= 0) return { error: "Informe o valor da retirada." };
+    return { value: { taken_on: b.taken_on, kind: b.kind, description: text(b.description, 120), amount } };
+}
+
+// Id numérico das linhas (reposição, custo operacional e retirada).
 function rowId(v) {
     const s = String(v || "");
     return /^[1-9]\d{0,15}$/.test(s) ? s : null;
 }
 
-module.exports = { isUuid, isDay, moneyValue, sanitizeProductCost, sanitizeRestock, sanitizeOperatingCost, rowId };
+module.exports = { isUuid, isDay, moneyValue, sanitizeProductCost, sanitizeRestock, sanitizeOperatingCost, sanitizeWithdrawal, rowId };

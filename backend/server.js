@@ -5836,16 +5836,17 @@ app.put("/api/admin/monthly-goals", requireAdmin, async (req, res) => {
     }
 });
 
-// Custos da MONTÊ (painel, Visão geral e Produtos): preço de custo de cada bolsa, reposições e
-// custos operacionais. Tudo só para o painel; o catálogo público nunca lê essas tabelas.
+// Custos da MONTÊ (painel, Visão geral e Produtos): preço de custo de cada bolsa, reposições,
+// custos operacionais e retiradas. Tudo só para o painel; o catálogo público nunca lê essas tabelas.
 app.get("/api/admin/costs", requireAdmin, async (req, res) => {
     try {
-        const [productCosts, restocks, operatingCosts] = await Promise.all([
+        const [productCosts, restocks, operatingCosts, withdrawals] = await Promise.all([
             supabaseRequest("product_costs?select=product_id,cost_price", { method: "GET" }),
             supabaseRequest("restock_purchases?select=*&order=purchased_on.desc,id.desc&limit=1000", { method: "GET" }),
-            supabaseRequest("operating_costs?select=*&order=spent_on.desc,id.desc&limit=5000", { method: "GET" })
+            supabaseRequest("operating_costs?select=*&order=spent_on.desc,id.desc&limit=5000", { method: "GET" }),
+            supabaseRequest("profit_withdrawals?select=*&order=taken_on.desc,id.desc&limit=5000", { method: "GET" })
         ]);
-        return res.json({ success: true, product_costs: productCosts || [], restocks: restocks || [], operating_costs: operatingCosts || [] });
+        return res.json({ success: true, product_costs: productCosts || [], restocks: restocks || [], operating_costs: operatingCosts || [], withdrawals: withdrawals || [] });
     } catch (error) {
         console.error("Admin custos GET:", error);
         return res.status(500).json({ success: false, message: "Não foi possível carregar os custos." });
@@ -5914,6 +5915,8 @@ function costRowRoutes(base, table, sanitize, label) {
 }
 costRowRoutes("/api/admin/restocks", "restock_purchases", Costs.sanitizeRestock, "a reposição");
 costRowRoutes("/api/admin/operating-costs", "operating_costs", Costs.sanitizeOperatingCost, "o custo operacional");
+// Retiradas: o que sai do lucro para reinvestir e o que fica guardado. Não é custo: não muda o lucro real.
+costRowRoutes("/api/admin/withdrawals", "profit_withdrawals", Costs.sanitizeWithdrawal, "a retirada");
 
 // Avisos da barra do topo (painel, aba Promoções). Sem nenhum, a barra volta ao automático.
 app.put("/api/admin/top-bar", requireAdmin, async (req, res) => {
