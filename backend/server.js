@@ -586,10 +586,17 @@ async function createOrGetOlistOrder(order) {
    altera o estoque do MONTÊ a partir da Olist.
 ===================================================== */
 
+// Pedidos que ainda podem ir para a Olist: pagos e "em separação". Se a primeira tentativa
+// falhar (ex.: Olist API 429) e a loja passar o pedido para "em separação" antes da nova
+// tentativa, ele continua na fila. Enviados/entregues não são reenviados: a loja pode já ter
+// lançado a venda à mão na Olist (ver backend/sql/pedido-0044-olist.sql).
+const OLIST_SENDABLE_STATUSES = ["paid", "processing"];
+const olistSendable = order => OLIST_SENDABLE_STATUSES.includes(safeString(order?.status).toLowerCase());
+
 async function syncPaidOrderToOlist(order) {
     if (!OLIST_SYNC_ENABLED) throw new Error("OLIST_SYNC_DISABLED");
     if (!order) throw new Error("OLIST_ORDER_MISSING");
-    if (safeString(order.status).toLowerCase() !== "paid") {
+    if (!olistSendable(order)) {
         throw new Error("OLIST_ORDER_NOT_PAID");
     }
 
@@ -624,7 +631,7 @@ const OLIST_RATE_LIMIT_DELAY_MS = 2 * 60 * 1000;
 async function processPendingOlistOrder(order) {
     if (!OLIST_SYNC_ENABLED) return {skipped:true};
     if (!order?.id || olistSyncLocks.has(String(order.id))) return {skipped:true};
-    if (safeString(order.status).toLowerCase() !== "paid") return {skipped:true};
+    if (!olistSendable(order)) return {skipped:true};
     // Pedido de pré-venda ainda não aceito (ou recusado) pela loja: não vai para a Olist.
     if (order.approval_status && order.approval_status !== "accepted") return {skipped:true};
 
@@ -685,7 +692,7 @@ async function runPendingOlistSync() {
     try {
         calls++;
         const rows = await supabaseRequest(
-            "orders?status=eq.paid&and=(or(olist_sync_status.is.null,olist_sync_status.neq.completed),or(approval_status.is.null,approval_status.eq.accepted))&select=*&order=paid_at.asc&limit=10",
+            "orders?status=in.(" + OLIST_SENDABLE_STATUSES.join(",") + ")&and=(or(olist_sync_status.is.null,olist_sync_status.neq.completed),or(approval_status.is.null,approval_status.eq.accepted))&select=*&order=paid_at.asc&limit=10",
             {method:"GET"}
         );
 
@@ -869,10 +876,10 @@ app.post("/api/admin/olist/sync-paid-order", requireAdmin, async (req, res) => {
             });
         }
 
-        if (safeString(order.status).toLowerCase() !== "paid") {
+        if (!olistSendable(order)) {
             return res.status(409).json({
                 success:false,
-                message:"A venda encontrada não está marcada como paga.",
+                message:"Só pedidos pagos ou em separação vão para a Olist.",
                 status:order.status || null
             });
         }
@@ -9888,4 +9895,4 @@ app.use((error, req, res, next) => {
 // "node server.js" (Render) sobe o servidor; o Worker importa o app (backend/worker.js).
 if (!IS_WORKERS && require.main === module) startNodeServer();
 
-module.exports = { app, runScheduledTask, runCustomerUpkeep, setSiteAssets, setBackgroundRunner, serveMediaRequest, syncOlistSales };
+module.exports = { app, runScheduledTask, runCustomerUpkeep, setSiteAssets, setBackgroundRunner, serveMediaRequest, syncOlistSales, runPendingOlistSync };
