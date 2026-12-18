@@ -1,0 +1,149 @@
+// Contas de custo e lucro real da MONTÊ (profit-calc.js).
+import test from "node:test";
+import assert from "node:assert/strict";
+import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url);
+const P = require("../profit-calc.js");
+
+test("valor digitado em reais", () => {
+    assert.equal(P.parseMoney("1.250,50"), 1250.5);
+    assert.equal(P.parseMoney("R$ 180"), 180);
+    assert.equal(P.parseMoney("99.90"), 99.9);
+    assert.equal(P.parseMoney("abc"), null);
+    assert.equal(P.parseMoney(""), null);
+});
+
+test("desconto em porcentagem ou em reais", () => {
+    assert.deepEqual(P.discountFromInput("10%", 1500), { value: 150, percent: 10 });
+    assert.deepEqual(P.discountFromInput("7,5 %", 1000), { value: 75, percent: 7.5 });
+    assert.deepEqual(P.discountFromInput("150,00", 1500), { value: 150 });
+    assert.deepEqual(P.discountFromInput("", 1500), { value: 0 });
+    assert.ok(P.discountFromInput("2000", 1500).error, "maior que o valor das bolsas");
+    assert.ok(P.discountFromInput("120%", 1500).error);
+    assert.ok(P.discountFromInput("dez", 1500).error);
+});
+
+test("reposição: total e custo real de cada bolsa", () => {
+    const s = P.restockSummary({
+        items: [
+            { product_id: "a", name: "Bag Paris", quantity: 2, unit_cost: 200 },
+            { product_id: "b", name: "Bolsa Viena", quantity: 1, unit_cost: 100 }
+        ],
+        discount: 50, freight: 30, kit_unit_cost: 12
+    });
+    assert.equal(s.pieces, 3);
+    assert.equal(s.subtotal, 500);
+    assert.equal(s.kit, 36);
+    assert.equal(s.total, 516); // 500 − 50 + 30 + 36
+    const [paris, viena] = s.items;
+    // desconto pelo valor: 50 × 200/500 = 20 por Paris; 50 × 100/500 = 10 na Viena; frete 10 por peça
+    assert.equal(paris.realUnit, 202); // 200 − 20 + 10 + 12
+    assert.equal(viena.realUnit, 112); // 100 − 10 + 10 + 12
+    assert.equal(paris.lineTotal + viena.lineTotal, s.total);
+});
+
+test("reposição sem desconto, frete e kit: custo real é o do fornecedor", () => {
+    const s = P.restockSummary({ items: [{ name: "Bolsa nova", quantity: 3, unit_cost: 99.9 }] });
+    assert.equal(s.total, 299.7);
+    assert.equal(s.items[0].realUnit, 99.9);
+});
+
+test("desconto nunca passa do subtotal", () => {
+    const s = P.restockSummary({ items: [{ name: "X", quantity: 1, unit_cost: 100 }], discount: 500 });
+    assert.equal(s.discount, 100);
+    assert.equal(s.total, 0);
+});
+
+test("custo da bolsa vendida: reposição comprada até o dia da venda", () => {
+    const resolve = P.costResolver({
+        productCosts: { a: 150 },
+        restocks: [
+            { status: "bought", purchased_on: "2026-10-05", items: [{ product_id: "a", name: "A", quantity: 1, unit_cost: 180 }], kit_unit_cost: 10 },
+            { status: "bought", purchased_on: "2026-12-01", items: [{ product_id: "a", name: "A", quantity: 1, unit_cost: 200 }], kit_unit_cost: 10 },
+            { status: "planned", purchased_on: "2026-12-20", items: [{ product_id: "a", name: "A", quantity: 5, unit_cost: 50 }] }
+        ]
+    });
+    assert.deepEqual(resolve("a", "2026-11-10"), { cost: 190, source: "reposicao", day: "2026-10-05" });
+    assert.deepEqual(resolve("a", "2026-12-15"), { cost: 210, source: "reposicao", day: "2026-12-01" });
+    // venda antes da primeira reposição: usa a mais antiga
+    assert.equal(resolve("a", "2026-09-01").cost, 190);
+});
+
+test("sem reposição: preço de custo do produto + kit da última compra", () => {
+    const resolve = P.costResolver({
+        productCosts: { b: 120, c: 0 },
+        restocks: [
+            { status: "bought", purchased_on: "2026-11-01", items: [{ product_id: "a", name: "A", quantity: 1, unit_cost: 100 }], kit_unit_cost: 15 },
+            { status: "bought", purchased_on: "2026-12-01", items: [{ product_id: "a", name: "A", quantity: 1, unit_cost: 100 }], kit_unit_cost: 0 }
+        ]
+    });
+    assert.deepEqual(resolve("b", "2026-12-10"), { cost: 135, source: "produto", kit: 15 });
+    assert.equal(resolve("c", "2026-12-10").cost, 15, "custo zero é custo informado");
+    assert.equal(resolve("z", "2026-12-10"), null);
+    assert.equal(resolve(null, "2026-12-10"), null);
+});
+
+test("mesma bolsa duas vezes na compra: custo médio pela quantidade", () => {
+    const resolve = P.costResolver({
+        restocks: [{ status: "bought", purchased_on: "2026-12-01", items: [
+            { product_id: "a", name: "A preta", quantity: 1, unit_cost: 100 },
+            { product_id: "a", name: "A caramelo", quantity: 3, unit_cost: 140 }
+        ] }]
+    });
+    assert.equal(resolve("a", "2026-12-02").cost, 130);
+});
+
+test("lucro real do mês pelas bolsas vendidas", () => {
+    const resolver = P.costResolver({ productCosts: { a: 200, b: 100 } });
+    const r = P.profitReport({
+        from: "2026-12-01", to: "2026-12-31", resolver,
+        sales: [
+            { day: "2026-12-02", total: 520, net: 500, freight: 20, hasItems: true, items: [{ product_id: "a", name: "A", qty: 1 }] },
+            { day: "2026-12-03", total: 300, net: null, freight: 0, hasItems: true, items: [{ product_id: "b", name: "B", qty: 2 }] },
+            { day: "2026-12-04", total: 250, net: 240, hasItems: true, items: [{ product_id: "x", name: "Cinto sem custo", qty: 1 }] },
+            { day: "2026-12-05", total: 400, net: 400, hasItems: false, items: [] },
+            { day: "2026-11-30", total: 999, net: 999, hasItems: true, items: [{ product_id: "a", name: "A", qty: 1 }] }
+        ],
+        operatingCosts: [
+            { spent_on: "2026-12-10", category: "tecidos", amount: 80 },
+            { spent_on: "2026-12-11", category: "motoboy", amount: 25.5 },
+            { spent_on: "2026-11-11", category: "motoboy", amount: 1000 }
+        ],
+        restocks: [
+            { status: "bought", purchased_on: "2026-12-06", items: [{ name: "A", quantity: 2, unit_cost: 200 }], freight: 20 },
+            { status: "planned", purchased_on: "2027-01-10", items: [{ name: "B", quantity: 1, unit_cost: 100 }] }
+        ]
+    });
+    assert.equal(r.sales, 4);
+    assert.equal(r.revenue, 1470);
+    assert.equal(r.fees, 30);
+    assert.equal(r.feesUnknown, 1);
+    assert.equal(r.freight, 20);
+    assert.equal(r.cogs, 400); // A 200 + B 2 × 100
+    assert.equal(r.pieces, 4);
+    assert.equal(r.piecesCosted, 3);
+    assert.deepEqual(r.missing, [{ name: "Cinto sem custo", qty: 1 }]);
+    assert.equal(r.salesNoItems, 1);
+    assert.equal(r.opex, 105.5);
+    assert.equal(r.opexByCategory.tecidos, 80);
+    assert.equal(r.opexByCategory.motoboy, 25.5);
+    assert.equal(r.profit, 914.5); // 1470 − 30 − 20 − 400 − 105,50
+    assert.ok(Math.abs(r.margin - 914.5 / 1470) < 1e-9);
+    assert.equal(r.restockBought, 420);
+    assert.equal(r.restockPlanned, 100);
+});
+
+test("mês sem vendas: lucro negativo com os custos, margem sem número", () => {
+    const r = P.profitReport({ from: "2026-12-01", to: "2026-12-31", sales: [], operatingCosts: [{ spent_on: "2026-12-01", category: "linha", amount: 30 }] });
+    assert.equal(r.profit, -30);
+    assert.equal(r.margin, null);
+});
+
+test("dias do mês", () => {
+    const m = P.monthRange(2026, 1);
+    assert.equal(m.key, "2026-02");
+    assert.equal(m.from, "2026-02-01");
+    assert.equal(m.to, "2026-02-28");
+    assert.equal(P.dayKey(new Date(2026, 11, 18, 23, 30).getTime()), "2026-12-18");
+});
