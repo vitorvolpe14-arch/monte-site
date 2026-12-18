@@ -7,7 +7,7 @@ const cors = require("cors");
 const { pixLinkDiscountPercent, infinitePayPixQuote, isExpectedPixAmount, paidPriceKey } = require("./pix-discount.js");
 const { PROMOTION_GIFTS_CEILING, promotionGiftCount } = require("./gift-promotion.js");
 const { OLIST_SALE_SITUATIONS, olistSaleSummary, olistSaleDetail, olistSalesListNow } = require("./olist-sales.js");
-const { olistWaitingSales } = require("./olist-stock-waiting.js");
+const { olistWaitingSales, siteSaleKind, SALE_STATUSES: OLIST_SALE_ORDER_STATUSES, UNSENT_DAYS: OLIST_UNSENT_SALE_DAYS } = require("./olist-stock-waiting.js");
 const { olistPriceSourceChange } = require("./olist-price-source.js");
 const olistNewProducts = require("./olist-new-products.js");
 const { couponAppliesTo, couponDiscountCents, splitCouponDiscount } = require("./coupon-discount.js");
@@ -3981,19 +3981,23 @@ async function syncProductWithOlist(product, ctx) {
         }
         // Vendas do site que a Olist ainda não baixou: as que ela já baixou não são descontadas de novo.
         const sold = ctx.pending.get(String(variant.id)) || 0;
+        // Vendas do site que não chegaram à Olist: ela não baixou, então descontam sempre.
+        const notSent = (ctx.unsent && ctx.unsent.get(String(variant.id))) || 0;
         const waiting = olistWaitingSales({ sold, available: stock.available, reserved: stock.reserved, prev: state.snapshot.variants[variant.id] });
-        const target = Math.max(0, stock.available - waiting);
+        const target = Math.max(0, stock.available - waiting - notSent);
         const change = await setSiteStock(
             variant,
             target,
-            "Estoque da Olist: " + stock.available + " disponível" + (waiting ? " (" + waiting + " vendida" + (waiting > 1 ? "s" : "") + " no site aguardando a Olist)" : ""),
+            "Estoque da Olist: " + stock.available + " disponível" +
+                (waiting ? " (" + waiting + " vendida" + (waiting > 1 ? "s" : "") + " no site aguardando a Olist)" : "") +
+                (notSent ? " (" + notSent + " vendida" + (notSent > 1 ? "s" : "") + " no site fora da Olist)" : ""),
             budget
         );
         if (change) {
             ctx.changes.push({ ...label(variant), what: "estoque", from: change.from, to: change.to });
             publicCache.delete("catalog");
         }
-        snap(variant, { st: "igual", olist: stock.available, res: stock.reserved, sold, pend: waiting, target, site: change ? change.to : Number(variant.stock || 0) });
+        snap(variant, { st: "igual", olist: stock.available, res: stock.reserved, sold, pend: waiting, unsent: notSent, target, site: change ? change.to : Number(variant.stock || 0) });
     }
 }
 
@@ -4029,7 +4033,7 @@ async function syncOlistStockBatch({ trigger = "agendada", calls = WORKER_CALL_L
     try {
         await ensureOlistAccess(budget);
         budget.use(3);
-        const since = new Date(Date.now() - OLIST_PENDING_SALE_DAYS * 24 * 60 * 60 * 1000).toISOString();
+        const since = new Date(Date.now() - Math.max(OLIST_PENDING_SALE_DAYS, OLIST_UNSENT_SALE_DAYS) * 24 * 60 * 60 * 1000).toISOString();
         const [products, pendingRows, skuRows] = await Promise.all([
             supabaseRequest(
                 "products?select=id,name,price,sale_price,is_sale,is_presale,product_variants(id,color,sku,stock,active,olist_product_id)" +
@@ -4037,18 +4041,25 @@ async function syncOlistStockBatch({ trigger = "agendada", calls = WORKER_CALL_L
                 "&order=id.asc&limit=" + OLIST_SYNC_PRODUCT_PAGE,
                 { method: "GET" }
             ),
-            // Vendas do site já baixadas no site e ainda não enviadas.
+            // Vendas do site já baixadas no site: as recentes ainda não enviadas e as que não
+            // chegaram à Olist (essas a Olist não baixou, mesmo com o pedido entregue; venda
+            // lançada à mão na Olist fica ligada pelo olist_order_id e não entra).
             supabaseRequest(
-                "order_items?select=variant_id,quantity,orders!inner(status,stock_decremented,created_at)" +
-                "&variant_id=not.is.null&orders.status=in.(paid,processing)&orders.stock_decremented=is.true" +
+                "order_items?select=variant_id,quantity,orders!inner(status,stock_decremented,created_at,olist_order_id,olist_synced_at)" +
+                "&variant_id=not.is.null&orders.status=in.(" + OLIST_SALE_ORDER_STATUSES.join(",") + ")&orders.stock_decremented=is.true" +
                 "&orders.created_at=gte." + encodeURIComponent(since),
                 { method: "GET" }
             ),
             supabaseRequest("product_variants?select=sku,active,products!inner(active)&sku=not.is.null", { method: "GET" })
         ]);
         const pending = new Map();
+        const unsent = new Map();
+        const nowMs = Date.now();
         (Array.isArray(pendingRows) ? pendingRows : []).forEach(row => {
-            pending.set(String(row.variant_id), (pending.get(String(row.variant_id)) || 0) + Math.max(0, Number(row.quantity) || 0));
+            const kind = siteSaleKind(row.orders, nowMs);
+            if (!kind) return;
+            const map = kind === "unsent" ? unsent : pending;
+            map.set(String(row.variant_id), (map.get(String(row.variant_id)) || 0) + Math.max(0, Number(row.quantity) || 0));
         });
         // Um SKU em duas peças ativas do site não é conferido: o estoque da Olist seria vendido duas vezes.
         const allSkus = new Set();
@@ -4061,7 +4072,7 @@ async function syncOlistStockBatch({ trigger = "agendada", calls = WORKER_CALL_L
         });
         const dupSkus = new Set([...activeCount].filter(([, count]) => count > 1).map(([sku]) => sku));
 
-        const ctx = { budget, state, settings: state.settings, cycle, pending, allSkus, dupSkus, changes: changesNow, pace: createOlistPacer() };
+        const ctx = { budget, state, settings: state.settings, cycle, pending, unsent, allSkus, dupSkus, changes: changesNow, pace: createOlistPacer() };
         const list = Array.isArray(products) ? products : [];
         let index = 0;
         for (; index < list.length; index++) {
