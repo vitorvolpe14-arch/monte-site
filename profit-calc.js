@@ -9,11 +9,12 @@
        · o desconto vem em % da compra
        · o desconto é dividido pelo valor (bolsa mais cara leva mais desconto, como um "10%")
        · o frete é dividido igual entre as peças
-   Lucro real do mês: o que sai de verdade da conta.
-     faturamento − taxas da maquininha − custos operacionais (motoboy, contador, Olist...)
-   Só para informar (não saem do lucro): custo das bolsas vendidas, frete dos Correios repassado
-     e custo por venda = número de vendas × valor por venda, com o valor de cada mês
-     (saleCostRate: vale até mudar).
+   Lucro real do mês (pelas bolsas vendidas):
+     faturamento − taxas da maquininha − frete dos Correios repassado
+       − custo das bolsas vendidas − custo por venda − custos operacionais
+     custo por venda = número de vendas × valor por venda (embalagem e Uber/motoboy da entrega),
+       com o valor de cada mês (saleCostRate: vale até mudar)
+   O que foi gasto em reposição não sai do lucro na hora: vira custo quando a bolsa é vendida.
    Retiradas (reinvestimento, guardado e pessoal) não são custo; o guardado pode ir para um
    objetivo (goalsSummary).
    Tudo é contado em centavos para não errar nas somas.
@@ -217,13 +218,11 @@
             if (r.status === "bought" && inRange(dayOf(r.purchased_on))) boughtC += t;
             else if (r.status === "planned") plannedC += t;
         });
-        // Do faturamento só sai da conta o que sai de verdade: as taxas (o líquido da InfinitePay) e
-        // os custos operacionais (motoboy, contador, Olist...). O custo das bolsas vendidas, o custo
-        // por venda e o frete ficam só para informar.
-        const profitC = revenueC - feesC - opexC;
-        // Dinheiro do mês: o mesmo, menos só os custos pagos pela loja. É dele que saem as retiradas.
-        // Os custos pagos com o reinvestimento saem do reinvestimento (reinvestFund).
-        const cashC = revenueC - feesC - (opexC - opexReinvestC);
+        const profitC = revenueC - feesC - freightC - cogsC - saleCostC - opexC;
+        // Dinheiro do mês: o que as vendas deixaram depois das taxas, do frete, do custo por venda e
+        // dos custos pagos pela loja. É dele que saem as retiradas. O custo das bolsas e os custos
+        // pagos com o reinvestimento não entram: saem do reinvestimento (reinvestFund).
+        const cashC = revenueC - feesC - freightC - saleCostC - (opexC - opexReinvestC);
         Object.keys(byCat).forEach(k => { byCat[k] = reais(byCat[k]); });
         const byKind = {};
         Object.keys(WITHDRAWAL_KINDS).forEach(k => { byKind[k] = 0; });
@@ -325,8 +324,10 @@
     // custos pagos por ela; o reinvestimento soma as retiradas de reinvestimento e desconta as
     // reposições e os custos pagos com ele. Lançamentos só com data contam se forem de depois do
     // dia conferido, ou do mesmo dia e lançados depois de conferir.
-    // sales: [{ time, net }]. Sem saldo conferido: null.
-    function balances({ balances: b = {}, sales = [], withdrawals = [], restocks = [], operatingCosts = [] } = {}) {
+    // Cada venda nova soma o líquido (InfinitePay) e desconta o frete dos Correios e o custo por
+    // venda (embalagem, Uber/motoboy), que a loja paga. As bolsas não entram: saem do reinvestimento.
+    // sales: [{ time, net, freight }]. Sem saldo conferido: null.
+    function balances({ balances: b = {}, sales = [], withdrawals = [], restocks = [], operatingCosts = [], saleCostRates = null } = {}) {
         const after = cp => {
             const at = Date.parse(cp.at), day = dayKey(at);
             return (d, created) => { const x = dayOf(d); return x > day || (x === day && !!created && Date.parse(created) > at); };
@@ -335,7 +336,13 @@
         if (b && b.store) {
             const at = Date.parse(b.store.at), late = after(b.store);
             let salesC = 0, outC = 0;
-            sales.forEach(s => { if (Number(s.time) > at) salesC += cents(s.net); });
+            sales.forEach(s => {
+                if (!(Number(s.time) > at)) return;
+                salesC += cents(s.net);
+                outC += Math.max(0, cents(s.freight));
+                const rate = saleCostRate(saleCostRates, dayKey(Number(s.time)));
+                if (rate !== null) outC += cents(rate);
+            });
             withdrawals.forEach(w => { if (w && WITHDRAWAL_KINDS[w.kind] && late(w.taken_on, w.created_at)) outC += cents(w.amount); });
             operatingCosts.forEach(o => { if (o && o.paid_from !== "reinvestimento" && late(o.spent_on, o.created_at)) outC += cents(o.amount); });
             store = { amount: reais(cents(b.store.amount) + salesC - outC), checked: reais(cents(b.store.amount)), at: b.store.at, sales: reais(salesC), out: reais(outC) };
