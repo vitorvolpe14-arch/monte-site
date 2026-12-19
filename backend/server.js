@@ -5859,20 +5859,44 @@ app.put("/api/admin/sale-cost", requireAdmin, async (req, res) => {
     }
 });
 
+// Saldos conferidos (painel, Retiradas): o dinheiro da loja e o reinvestimento de verdade num
+// momento; o painel segue a partir deles.
+async function loadBalances() {
+    const rows = await supabaseRequest("kv_store_48db9b7e?key=eq." + Costs.BALANCES_KEY + "&select=value&limit=1", { method: "GET" });
+    return Costs.normalizeBalances(rows?.[0]?.value);
+}
+
+app.put("/api/admin/balances", requireAdmin, async (req, res) => {
+    try {
+        const result = Costs.applyBalances(await loadBalances(), req.body || {});
+        if (result.error) return res.status(400).json({ success: false, message: result.error });
+        await supabaseRequest("kv_store_48db9b7e?on_conflict=key", {
+            method: "POST",
+            headers: { "Prefer": "resolution=merge-duplicates,return=minimal" },
+            body: JSON.stringify({ key: Costs.BALANCES_KEY, value: result.value })
+        });
+        return res.json({ success: true, balances: result.value });
+    } catch (error) {
+        console.error("Admin saldos PUT:", error);
+        return res.status(500).json({ success: false, message: "Não foi possível salvar os saldos." });
+    }
+});
+
 // Custos da MONTÊ (painel, Visão geral e Produtos): preço de custo de cada bolsa, reposições,
 // custos operacionais, retiradas, objetivos do dinheiro guardado e custo por venda. Tudo só
 // para o painel; o catálogo público nunca lê essas tabelas.
 app.get("/api/admin/costs", requireAdmin, async (req, res) => {
     try {
-        const [productCosts, restocks, operatingCosts, withdrawals, goals, saleCost] = await Promise.all([
+        const [productCosts, restocks, operatingCosts, withdrawals, goals, saleCost, balances] = await Promise.all([
             supabaseRequest("product_costs?select=product_id,cost_price", { method: "GET" }),
             supabaseRequest("restock_purchases?select=*&order=purchased_on.desc,id.desc&limit=1000", { method: "GET" }),
             supabaseRequest("operating_costs?select=*&order=spent_on.desc,id.desc&limit=5000", { method: "GET" }),
             supabaseRequest("profit_withdrawals?select=*&order=taken_on.desc,id.desc&limit=5000", { method: "GET" }),
             supabaseRequest("savings_goals?select=*&order=id.asc&limit=500", { method: "GET" }),
-            loadSaleCost()
+            loadSaleCost(),
+            loadBalances()
         ]);
-        return res.json({ success: true, product_costs: productCosts || [], restocks: restocks || [], operating_costs: operatingCosts || [], withdrawals: withdrawals || [], goals: goals || [], sale_cost: saleCost });
+        return res.json({ success: true, product_costs: productCosts || [], restocks: restocks || [], operating_costs: operatingCosts || [], withdrawals: withdrawals || [], goals: goals || [], sale_cost: saleCost, balances });
     } catch (error) {
         console.error("Admin custos GET:", error);
         return res.status(500).json({ success: false, message: "Não foi possível carregar os custos." });

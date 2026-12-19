@@ -203,7 +203,7 @@ function renderReport() {
     });
 
     // Destino do dinheiro do mês (as reposições saem do reinvestimento)
-    const fund = ProfitCalc.reinvestFund({ withdrawals: costsData.withdrawals, restocks: costsData.restocks, from: range.from, to: range.to });
+    const fund = fundOf(range);
     const dest = ReportCalc.profitDestination(r, Math.max(0, -fund.left));
     const destParts = dest.parts.map(x => ({ ...x, cls: x.key === "reinvest" ? "rp-s1" : x.key === "saved" ? "rp-gray" : x.key === "personal" ? "rp-s2" : x.key === "short" ? "rp-s3" : "rp-hatch" }));
     rpDonut("rpDestination", {

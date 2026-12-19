@@ -79,7 +79,7 @@
             total: reais(totalC),
             over: reais(Math.max(0, outC - baseC)),
             parts: [part("reinvest", "Reinvestimento", reinvestC), part("saved", "Guardado", savedC), part("personal", "Pessoal", personalC)]
-                .concat(shortC ? [part("short", "Reposição além do reinvestimento", shortC)] : [], [part("left", "Fica na loja", leftC)])
+                .concat(shortC ? [part("short", "Reposição além do reinvestimento", shortC)] : [], [part("left", "Sobra do mês", leftC)])
         };
     }
 

@@ -250,6 +250,47 @@ test("reinvestimento paga as reposições: o que sobra passa para o mês seguint
     assert.deepEqual(P.reinvestFund({ from: "2026-12-01", to: "2026-12-31" }), { carried: 0, added: 0, used: 0, left: 0 });
 });
 
+test("custos pagos com o reinvestimento: saem do reinvestimento, não do dinheiro do mês", () => {
+    const r = P.profitReport({
+        sales: [{ day: "2026-12-05", total: 1000, net: 950, freight: 0, hasItems: false }],
+        operatingCosts: [{ spent_on: "2026-12-06", amount: 100 }, { spent_on: "2026-12-16", amount: 40, paid_from: "reinvestimento" }],
+        from: "2026-12-01", to: "2026-12-31"
+    });
+    assert.equal(r.opex, 140, "no lucro real entram todos");
+    assert.equal(r.profit, 810);
+    assert.equal(r.cash, 850, "só o pago pela loja sai do dinheiro do mês");
+    const fund = P.reinvestFund({ withdrawals: [{ taken_on: "2026-12-15", kind: "reinvestimento", amount: 500 }], operatingCosts: [{ spent_on: "2026-12-16", amount: 40, paid_from: "reinvestimento" }, { spent_on: "2026-12-16", amount: 99 }], from: "2026-12-01", to: "2026-12-31" });
+    assert.deepEqual(fund, { carried: 0, added: 500, used: 40, left: 460 });
+});
+
+test("saldos conferidos: a partir do valor real, soma o líquido das vendas e desconta o que sai", () => {
+    const at = "2026-12-20T02:10:00.000Z"; // 19/12 às 23:10 em Fortaleza
+    const balances = { store: { amount: 2363.22, at }, reinvest: { amount: 5244.51, at } };
+    const t = s => new Date(s).getTime();
+    const sales = [
+        { time: t("2026-12-19T20:00:00-03:00"), net: 999 },   // antes de conferir: já está no saldo
+        { time: t("2026-12-21T10:00:00-03:00"), net: 470.3 },
+        { time: t("2026-12-22T15:00:00-03:00"), net: 412.8 }
+    ];
+    const withdrawals = [
+        { taken_on: "2026-12-15", kind: "pessoal", amount: 6000 },                                            // antes
+        { taken_on: "2026-12-19", kind: "guardado", amount: 50, created_at: "2026-12-20T03:00:00Z" },          // mesmo dia, lançada depois
+        { taken_on: "2026-12-23", kind: "reinvestimento", amount: 300 }
+    ];
+    const restocks = [{ status: "planned", purchased_on: "2026-12-18", items: [{ name: "A", quantity: 6, unit_cost: 130 }] }, { status: "planned", purchased_on: "2026-12-24", items: [{ name: "B", quantity: 1, unit_cost: 200 }] }];
+    const operatingCosts = [
+        { spent_on: "2026-12-08", amount: 389, created_at: "2026-12-21T12:00:00Z" },                          // lançado depois, mas de antes
+        { spent_on: "2026-12-22", amount: 60, paid_from: "loja" },
+        { spent_on: "2026-12-22", amount: 80, paid_from: "reinvestimento" }
+    ];
+    const b = P.balances({ balances, sales, withdrawals, restocks, operatingCosts });
+    // Loja: 2.363,22 + 470,30 + 412,80 − 50 (guardado) − 300 (reinvestimento) − 60 = 2.836,32
+    assert.deepEqual(b.store, { amount: 2836.32, checked: 2363.22, at, sales: 883.1, out: 410 });
+    // Reinvestimento: 5.244,51 + 300 − 200 (reposição) − 80 = 5.264,51
+    assert.deepEqual(b.reinvest, { amount: 5264.51, checked: 5244.51, at, in: 300, out: 280 });
+    assert.equal(P.balances({ balances: {}, sales }).store, null);
+});
+
 test("objetivos: o que foi guardado, quanto falta, por mês até a data e ritmo", () => {
     const goals = [
         { id: 1, name: "Máquina", target_amount: 5000, target_date: "2027-05-31" },
