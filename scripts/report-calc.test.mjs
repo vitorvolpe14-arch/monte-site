@@ -34,7 +34,7 @@ test("partes da rosca: as maiores, o resto em Outras, na ordem fixa", () => {
 });
 
 test("para onde foi o faturamento e destino do lucro", () => {
-    const r = { revenue: 1000, cogs: 400, fees: 50, freight: 30, saleCost: 20, opex: 120, profit: 380, withdrawnByKind: { reinvestimento: 150, guardado: 100 } };
+    const r = { revenue: 1000, cogs: 400, fees: 50, freight: 30, saleCost: 20, opex: 120, profit: 380, cash: 780, withdrawnByKind: { reinvestimento: 150, guardado: 100 } };
     const split = R.revenueSplit(r);
     assert.equal(split.total, 1000);
     assert.equal(split.loss, 0);
@@ -47,13 +47,16 @@ test("para onde foi o faturamento e destino do lucro", () => {
     const loss = R.revenueSplit({ ...r, opex: 700, profit: -200 });
     assert.equal(loss.loss, 200);
     assert.equal(loss.parts[0].value, 0);
+    // Destino do dinheiro do mês (sem o custo das bolsas: elas saem do reinvestimento).
     const dest = R.profitDestination(r);
-    assert.deepEqual(dest.parts.map(p => [p.key, p.value]), [["reinvest", 150], ["saved", 100], ["personal", 0], ["left", 130]]);
+    assert.deepEqual(dest.parts.map(p => [p.key, p.label, p.value]), [["reinvest", "Reinvestimento", 150], ["saved", "Guardado", 100], ["personal", "Pessoal", 0], ["left", "Fica na loja", 530]]);
     assert.equal(dest.over, 0);
-    // Retirada pessoal também é destino do lucro.
     const personal = R.profitDestination({ ...r, withdrawnByKind: { reinvestimento: 150, guardado: 100, pessoal: 120 } });
-    assert.deepEqual(personal.parts.map(p => p.value), [150, 100, 120, 10]);
-    const over = R.profitDestination({ profit: 200, withdrawnByKind: { reinvestimento: 150, guardado: 100, pessoal: 50 } });
+    assert.deepEqual(personal.parts.map(p => p.value), [150, 100, 120, 410]);
+    // Reposição maior que o reinvestimento: o que faltou sai do que fica na loja.
+    const short = R.profitDestination(r, 45);
+    assert.deepEqual(short.parts.map(p => [p.key, p.value]), [["reinvest", 150], ["saved", 100], ["personal", 0], ["short", 45], ["left", 485]]);
+    const over = R.profitDestination({ cash: 200, withdrawnByKind: { reinvestimento: 150, guardado: 100, pessoal: 50 } });
     assert.equal(over.over, 100);
     assert.equal(over.parts[3].value, 0);
 });

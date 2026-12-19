@@ -16,7 +16,7 @@
 <meta name="theme-color" content="#0f0f0f">
 <script src="admin-theme.js?v=20261112-escuro"></script>
 <link rel="stylesheet" href="admin.css?v=20261116-push">
-<link rel="stylesheet" href="admin-axis.css?v=20261219-custo-venda">
+<link rel="stylesheet" href="admin-axis.css?v=20261219-reinvest">
 </head>
 <body>
 <div id="loginView" class="auth-view">
@@ -66,7 +66,7 @@
     <section id="carouselSection" class="section hidden">
       <div class="section-head"><div class="section-head-text"><p class="eyebrow">SITE</p><h1>Banners da página inicial</h1><p class="section-desc">As fotos do carrossel do topo e do banner do meio. Nada muda no site até você salvar.</p></div></div>
       <div class="panel">
-        <div class="panel-head"><div><h2>Carrossel do topo</h2><p class="field-help">A primeira foto aparece primeiro no site. Arraste para alterar a ordem. A primeira foto também é a imagem da prévia quando você manda o link da loja (WhatsApp, Instagram); o painel faz sozinho uma versão leve dela.</p></div></div>
+        <div class="panel-head"><div><h2>Carrossel do topo</h2></div></div>
         <div id="carouselImageDropzone" class="product-image-dropzone" tabindex="0" role="button" aria-label="Adicionar fotos ao carrossel">
           <input id="carouselImageFiles" class="native-file-input" type="file" accept="image/jpeg,image/png,image/webp" multiple>
           <div class="dropzone-icon">＋</div>
@@ -81,7 +81,7 @@
         </div>
       </div>
       <div class="panel">
-        <div class="panel-head"><div><h2>Banner do meio — “Mais que bolsas.”</h2><p class="field-help">Fotos que passam ao lado do texto “Mais que bolsas.”, no meio da página inicial. Use fotos deitadas na proporção 2:1 (por exemplo 2000 × 1000 px) para aparecerem inteiras. A primeira foto aparece primeiro; arraste para alterar a ordem.</p></div></div>
+        <div class="panel-head"><div><h2>Banner do meio — “Mais que bolsas.”</h2></div></div>
         <div id="editorialImageDropzone" class="product-image-dropzone" tabindex="0" role="button" aria-label="Adicionar fotos ao banner do meio">
           <input id="editorialImageFiles" class="native-file-input" type="file" accept="image/jpeg,image/png,image/webp" multiple>
           <div class="dropzone-icon">＋</div>
@@ -127,7 +127,7 @@
       </div>
 
       <section class="panel goal-panel" aria-labelledby="dashGoalTitle">
-        <div class="panel-head"><div><h2 id="dashGoalTitle">Meta do mês</h2><p id="dashGoalHint" class="field-help">Faturamento do site e da Olist somados.</p></div><button type="button" id="dashGoalEdit" hidden>Definir meta</button></div>
+        <div class="panel-head"><div><h2 id="dashGoalTitle">Meta do mês</h2><p id="dashGoalHint" class="field-help"></p></div><button type="button" id="dashGoalEdit" hidden>Definir meta</button></div>
         <form id="dashGoalForm" class="goal-form" autocomplete="off" hidden>
           <label><span>Meta de faturamento de <span id="dashGoalFormMonth">este mês</span> (R$)</span><input id="dashGoalInput" inputmode="decimal" placeholder="Ex.: 25.000,00" required></label>
           <div class="goal-form-actions"><button type="submit" id="dashGoalSave">Salvar meta</button><button type="button" id="dashGoalCancel" class="secondary">Cancelar</button><button type="button" id="dashGoalRemove" class="danger-button" hidden>Tirar meta</button></div>
@@ -167,7 +167,7 @@
           <div id="dashRevenueChart" class="dash-chart" tabindex="0" aria-describedby="dashChartHint"></div>
           <details class="help-more dash-table"><summary>Ver em tabela</summary><div id="dashRevenueTable" class="table-wrap"></div></details>
         </div>
-        <div class="panel"><div class="panel-head"><div><h2>Mais vendidas</h2><p class="field-help">Peças com mais faturamento no período (presentes não contam).</p></div></div><div id="dashTopProducts" class="rank-list"></div></div>
+        <div class="panel"><div class="panel-head"><div><h2>Mais vendidas</h2></div></div><div id="dashTopProducts" class="rank-list"></div></div>
       </div>
       <div class="dash-block-head costs-head">
         <div><p class="eyebrow">CUSTOS</p><h2>Lucro real</h2></div>
@@ -187,7 +187,7 @@
       </section>
 
       <section class="panel restock-panel" aria-labelledby="restockTitle">
-        <div class="panel-head"><div><h2 id="restockTitle">Reposição</h2><p class="field-help">As bolsas que você pediu ao fornecedor. Quando chegarem, marque como recebida: o painel dá entrada delas no estoque da Olist e do site. Ele soma o preço de custo, o desconto e o frete e mostra o custo real de cada bolsa, que entra no lucro quando ela é vendida.</p></div><button type="button" id="restockNew">Nova reposição</button></div>
+        <div class="panel-head"><div><h2 id="restockTitle">Reposição</h2><p id="restockFund" class="restock-fund" aria-live="polite" hidden></p></div><button type="button" id="restockNew">Nova reposição</button></div>
         <form id="restockForm" class="restock-form" autocomplete="off" novalidate hidden>
           <div class="restock-fields">
             <label>Data da compra<input type="date" id="restockDate" required></label>
@@ -215,7 +215,7 @@
       </section>
 
       <section class="panel sale-cost-panel" aria-labelledby="saleCostTitle">
-        <div class="panel-head"><div><h2 id="saleCostTitle">Custo por venda</h2><p class="field-help">O que sai a cada venda: embalagem e Uber/motoboy da entrega. Coloque quanto isso dá, em média, por venda: o painel multiplica pelas vendas do mês e tira do lucro real. O valor vale do mês que você salvar em diante, até você mudar. Contador e plano da Olist vão em Custos operacionais.</p></div></div>
+        <div class="panel-head"><div><h2 id="saleCostTitle">Custo por venda</h2></div></div>
         <form id="saleCostForm" class="sale-cost-form" autocomplete="off" novalidate>
           <label>Valor por venda (R$)<input id="saleCostAmount" inputmode="decimal" placeholder="0,00" aria-describedby="saleCostStatus"></label>
           <button type="submit" id="saleCostSave">Salvar</button>
@@ -225,7 +225,7 @@
       </section>
 
       <section class="panel opex-panel" aria-labelledby="opexTitle">
-        <div class="panel-head"><div><h2 id="opexTitle">Custos operacionais</h2><p id="opexHint" class="field-help">As contas do mês: contador, plano da Olist, tecidos, linha e o que mais a loja pagar. Lance só o valor; a observação é opcional. Embalagem e Uber/motoboy da entrega não entram aqui: vão no Custo por venda. Cada valor sai do lucro do mês da data.</p></div></div>
+        <div class="panel-head"><div><h2 id="opexTitle">Custos operacionais</h2></div></div>
         <form id="opexForm" class="opex-form" autocomplete="off" novalidate>
           <label>Data<input type="date" id="opexDate" required></label>
           <label class="opex-desc">Observação (opcional)<input id="opexDescription" maxlength="120" placeholder="Ex.: contador de dezembro"></label>
@@ -236,7 +236,7 @@
         <div id="opexList" aria-live="polite"></div>
       </section>
       <section class="panel withdraw-panel" aria-labelledby="withdrawTitle">
-        <div class="panel-head"><div><h2 id="withdrawTitle">Retiradas</h2><p class="field-help">O que sai do lucro da loja: para reinvestir, para guardar ou pessoal. Retirada não é custo, então o lucro real não muda: aqui você vê quanto dele já tem destino e quanto ainda sobra. O dinheiro guardado pode ir para um dos seus objetivos.</p></div></div>
+        <div class="panel-head"><div><h2 id="withdrawTitle">Retiradas</h2></div></div>
         <div id="withdrawSplit" aria-live="polite"></div>
         <form id="withdrawForm" class="opex-form withdraw-form" autocomplete="off" novalidate>
           <label>Data<input type="date" id="withdrawDate" required></label>
@@ -250,7 +250,7 @@
         <div id="withdrawList" aria-live="polite"></div>
       </section>
       <section class="panel goals-panel" aria-labelledby="goalsTitle">
-        <div class="panel-head"><div><h2 id="goalsTitle">Objetivos</h2><p class="field-help">O que você quer alcançar com o dinheiro guardado. Ao lançar uma retirada "Guardado", escolha o objetivo: o painel soma o que já foi guardado, mostra quanto falta e quanto guardar por mês para chegar na data.</p></div><button type="button" id="goalNew">Novo objetivo</button></div>
+        <div class="panel-head"><div><h2 id="goalsTitle">Objetivos</h2></div><button type="button" id="goalNew">Novo objetivo</button></div>
         <form id="goalForm" class="goal-edit-form" autocomplete="off" novalidate hidden>
           <label class="goal-name-field">Objetivo<input id="goalName" maxlength="60" placeholder="Ex.: máquina de costura, reserva da loja" required></label>
           <label>Quanto quer juntar (R$)<input id="goalTarget" inputmode="decimal" placeholder="0,00" required></label>
@@ -313,7 +313,7 @@
       </div>
       <div class="subpanel" data-subpanel="topbar" role="tabpanel" hidden>
       <div class="panel top-bar-panel">
-        <div class="panel-head"><div><h2>Barra do topo do site</h2><p class="field-help">A faixa preta logo abaixo do banner da página inicial. Coloque um ou mais avisos: com mais de um, eles se alternam no site a cada 4 segundos.</p><details class="help-more"><summary>Como funciona</summary><p>Com avisos, a barra mostra só eles, no computador e no celular. Sem nenhum aviso, a barra volta ao automático: os avisos das promoções de presente no ar (se houver) ou o frete grátis e o Pix.</p></details></div></div>
+        <div class="panel-head"><div><h2>Barra do topo do site</h2><details class="help-more"><summary>Como funciona</summary><p>Com avisos, a barra mostra só eles, no computador e no celular. Sem nenhum aviso, a barra volta ao automático: os avisos das promoções de presente no ar (se houver) ou o frete grátis e o Pix.</p></details></div></div>
         <form id="topBarForm" class="top-bar-form" autocomplete="off">
           <div class="top-bar-preview" aria-live="polite"><span class="top-bar-preview-label" id="topBarPreviewNote">Como aparece no site</span><div class="top-bar-preview-strip"><span id="topBarPreview"></span></div></div>
           <div id="topBarList" class="top-bar-list"></div>
@@ -324,7 +324,7 @@
       </div>
       <div class="subpanel" data-subpanel="benefits" role="tabpanel" hidden>
       <div class="panel benefits-panel">
-        <div class="panel-head"><div><h2>Benefícios da loja</h2><p class="field-help">Valem o tempo todo, até você desligar. O site, a sacola e a barra do topo mostram os valores daqui.</p></div></div>
+        <div class="panel-head"><div><h2>Benefícios da loja</h2></div></div>
         <form id="benefitsForm" class="benefits-grid" autocomplete="off">
           <div class="benefit-card">
             <label class="benefit-toggle"><input id="benefitShippingOn" type="checkbox"> <strong>Frete grátis</strong></label>
@@ -374,7 +374,7 @@
       <div class="section-head"><div class="section-head-text"><p class="eyebrow">MARKETING</p><h1>SMS</h1><p class="section-desc">Mensagens de texto para as clientes, enviadas pela Mobizon. Cada SMS é descontado do saldo da Mobizon.</p></div><div class="section-head-actions"><button id="refreshSms" class="secondary">ATUALIZAR</button></div></div>
       <div id="smsStatus" class="panel sms-status"><p class="field-help">Carregando…</p></div>
       <div class="panel sms-compose">
-        <div class="panel-head"><div><h2>Nova campanha</h2><p class="field-help">Escolha quem recebe, escreva a mensagem, mande um teste para você e confira a lista antes de enviar.</p></div></div>
+        <div class="panel-head"><div><h2>Nova campanha</h2></div></div>
         <form id="smsForm" autocomplete="off">
           <fieldset class="form-block">
             <legend>1. Quem recebe</legend>
@@ -407,17 +407,17 @@
         </form>
       </div>
       <div class="panel">
-        <div class="panel-head"><div><h2>Campanhas enviadas</h2><p class="field-help">A operadora confirma a entrega em alguns minutos. Com a entrega automática ligada (mais abaixo), ela aparece sozinha; senão, use ATUALIZAR ENTREGA.</p></div></div>
+        <div class="panel-head"><div><h2>Campanhas enviadas</h2></div></div>
         <span id="smsCampaignsInfo" class="field-help"></span>
         <div id="smsCampaigns" class="table-wrap"></div>
         <div id="smsMessages" class="sms-messages"></div>
       </div>
       <div class="panel">
-        <div class="panel-head"><div><h2>Entrega automática</h2><p class="field-help">A Mobizon avisa o site quando cada SMS é entregue ou falha, sem precisar atualizar à mão. Ligue uma vez, na própria Mobizon.</p></div></div>
+        <div class="panel-head"><div><h2>Entrega automática</h2></div></div>
         <div id="smsWebhook"><p class="field-help">Carregando…</p></div>
       </div>
       <div class="panel">
-        <div class="panel-head"><div><h2>Não querem receber</h2><p class="field-help">Quem pediu para sair (pelo WhatsApp, por exemplo). Esses números nunca recebem SMS da loja, nem de uma campanha que já estava sendo enviada.</p></div></div>
+        <div class="panel-head"><div><h2>Não querem receber</h2></div></div>
         <form id="smsOptoutForm" class="sms-optout-form" autocomplete="off">
           <label>Celular<input id="smsOptoutNumbers" inputmode="tel" required placeholder="(85) 99123-4567"></label>
           <label>Observação<input id="smsOptoutNote" maxlength="200" placeholder="Ex.: pediu pelo WhatsApp"></label>
@@ -433,16 +433,16 @@
       <div id="analyticsError" class="error"></div><div id="analyticsKpis" class="kpis analytics-kpis"></div>
       <div class="analytics-grid">
         <div class="panel analytics-visits"><div class="panel-head"><div><h2>Visitas por dia</h2><p id="analyticsChartHint" class="field-help"></p></div></div><div id="analyticsChart" class="dash-chart" tabindex="0" aria-describedby="analyticsChartHint"></div><details class="help-more dash-table"><summary>Ver em tabela</summary><div id="analyticsVisitsTable" class="table-wrap"></div></details></div>
-        <div class="panel"><div class="panel-head"><div><h2>Funil de compra</h2><p class="field-help">Quantas pessoas passam de uma etapa para a outra no período.</p></div></div><div id="analyticsFunnel" class="rank-list funnel"></div></div>
+        <div class="panel"><div class="panel-head"><div><h2>Funil de compra</h2></div></div><div id="analyticsFunnel" class="rank-list funnel"></div></div>
       </div>
       <div class="analytics-grid analytics-grid-sources">
         <div class="panel"><div class="panel-head"><div><h2>Visitas por dia da semana</h2><p id="analyticsWeekHint" class="field-help"></p></div></div><div id="analyticsWeekChart" class="dash-chart" tabindex="0" aria-describedby="analyticsWeekHint"></div><details class="help-more dash-table"><summary>Ver em tabela</summary><div id="analyticsWeekTable" class="table-wrap"></div></details></div>
-        <div id="analyticsSourcesPanel" class="panel" hidden><div class="panel-head"><div><h2>De onde vêm as visitas</h2><p class="field-help">Todas as visitas do período, contadas de forma anônima. “Direto”: digitou o endereço, usou um link salvo ou veio de um app que não diz a origem.</p></div></div><div id="analyticsSources"></div></div>
+        <div id="analyticsSourcesPanel" class="panel" hidden><div class="panel-head"><div><h2>De onde vêm as visitas</h2></div></div><div id="analyticsSources"></div></div>
       </div>
       <div class="analytics-grid analytics-grid-three">
-        <div class="panel"><div class="panel-head"><div><h2>Produtos mais vendidos</h2><p class="field-help">Faturamento de cada peça nos pedidos pagos do site no período.</p></div></div><div id="analyticsTopProducts" class="rank-list"></div></div>
-        <div class="panel"><div class="panel-head"><div><h2>Formas de pagamento</h2><p class="field-help">Faturamento de cada forma nos pedidos pagos do site.</p></div></div><div id="analyticsPayments" class="rank-list"></div></div>
-        <div class="panel"><div class="panel-head"><div><h2>Abandono de carrinho</h2><p class="field-help">Carrinhos do período que não viraram pedido pago. Só de quem aceitou as estatísticas: guardar a sacola precisa do código no navegador.</p></div></div><div id="analyticsCarts" class="cart-meter"></div></div>
+        <div class="panel"><div class="panel-head"><div><h2>Produtos mais vendidos</h2></div></div><div id="analyticsTopProducts" class="rank-list"></div></div>
+        <div class="panel"><div class="panel-head"><div><h2>Formas de pagamento</h2></div></div><div id="analyticsPayments" class="rank-list"></div></div>
+        <div class="panel"><div class="panel-head"><div><h2>Abandono de carrinho</h2></div></div><div id="analyticsCarts" class="cart-meter"></div></div>
       </div>
       <div class="panel analytics-orders"><div class="panel-head"><div><h2>Pedidos do período</h2></div></div><div id="analyticsOrders" class="table-wrap"></div></div>
       <div class="panel"><div class="panel-head"><div><h2>Carrinhos recentes</h2></div></div><div id="analyticsRecentCarts" class="table-wrap"></div></div>
@@ -456,32 +456,32 @@
         <button type="button" class="subtab" role="tab" aria-selected="false" data-subtab="history">Histórico</button>
       </div>
       <div class="subpanel" data-subpanel="stock" role="tabpanel">
-        <div class="panel"><div class="panel-head"><div><h2>Estoque por cor</h2><p class="field-help">Peças disponíveis em cada cor. Use AJUSTAR para repor ou corrigir; o ajuste entra no histórico.</p></div></div><div id="stockTable" class="table-wrap"></div></div>
+        <div class="panel"><div class="panel-head"><div><h2>Estoque por cor</h2></div></div><div id="stockTable" class="table-wrap"></div></div>
       </div>
       <div class="subpanel" data-subpanel="olist" role="tabpanel" hidden>
       <div class="panel stock-sync-panel">
-        <div class="panel-head"><div><h2>Olist → site</h2><p class="field-help">O site confere cada produto na Olist o dia todo e deixa o estoque, o preço e as cores iguais aos da Olist. Nada é alterado na Olist.</p><details class="help-more"><summary>Como funciona</summary><p>A Olist manda: o site confere cada produto na Olist o dia todo, em pequenos lotes (uma rodada completa a cada poucos minutos), e deixa o site igual: estoque de cada cor (sobe e desce), preço e promoção, e cores. Vendas do site que a Olist ainda não registrou ficam descontadas, para a peça não ser vendida duas vezes. Nome, descrição e fotos continuam sendo os do site, e nada é alterado na Olist. As peças são reconhecidas pelo SKU.</p></details></div><button id="stockSyncButton" type="button">SINCRONIZAR AGORA</button></div>
+        <div class="panel-head"><div><h2>Olist → site</h2><details class="help-more"><summary>Como funciona</summary><p>A Olist manda: o site confere cada produto na Olist o dia todo, em pequenos lotes (uma rodada completa a cada poucos minutos), e deixa o site igual: estoque de cada cor (sobe e desce), preço e promoção, e cores. Vendas do site que a Olist ainda não registrou ficam descontadas, para a peça não ser vendida duas vezes. Nome, descrição e fotos continuam sendo os do site, e nada é alterado na Olist. As peças são reconhecidas pelo SKU.</p></details></div><button id="stockSyncButton" type="button">SINCRONIZAR AGORA</button></div>
         <div class="olist-sync-options"><label class="sku-toggle"><input id="olistSyncPrices" type="checkbox" checked> Atualizar preço e promoção pela Olist</label><label class="sku-toggle"><input id="olistSyncColors" type="checkbox" checked> Atualizar cores pela Olist (nome da cor e cores novas)</label><span id="olistSyncOptionsMsg" class="field-help"></span></div>
         <div id="stockSyncStatus" class="stock-sync-status"></div>
         <div id="olistConference" class="olist-conference"></div>
       </div>
       <div class="panel olist-new-panel">
-        <div class="panel-head"><div><h2>Produtos novos da Olist</h2><p class="field-help">Produto cadastrado na Olist (com SKU que o site ainda não tem) entra no site sozinho, a cada poucos minutos, <strong>oculto</strong>: com nome, preço, cores, medidas e fotos da Olist. Confira as fotos e a categoria e ative o produto para ele aparecer na loja; depois disso o estoque, o preço e as cores seguem a Olist.</p></div><button id="olistNewButton" type="button" class="secondary">BUSCAR NA OLIST AGORA</button></div>
+        <div class="panel-head"><div><h2>Produtos novos da Olist</h2></div><button id="olistNewButton" type="button" class="secondary">BUSCAR NA OLIST AGORA</button></div>
         <div id="olistNewStatus" class="stock-sync-status"></div>
       </div>
       <div class="panel sku-sync-panel">
-        <div class="panel-head"><div><h2>SKUs site × Olist</h2><p class="field-help">Compara os SKUs dos produtos do site com os da Olist. Se houver diferença, corrige só no site, apenas nos produtos que já existem. Nada é alterado na Olist.</p></div><div class="sku-head-actions"><a class="secondary-link" href="/api/olist/auth" target="_blank" rel="noopener">RECONECTAR OLIST</a><button id="compareSkuButton" type="button">COMPARAR COM A OLIST</button></div></div>
+        <div class="panel-head"><div><h2>SKUs site × Olist</h2></div><div class="sku-head-actions"><a class="secondary-link" href="/api/olist/auth" target="_blank" rel="noopener">RECONECTAR OLIST</a><button id="compareSkuButton" type="button">COMPARAR COM A OLIST</button></div></div>
         <div id="skuSyncResult"></div>
       </div>
       </div>
       <div class="subpanel" data-subpanel="history" role="tabpanel" hidden>
-        <div class="panel stock-history-panel"><div class="panel-head"><div><h2>Histórico de movimentações</h2><p class="field-help">As últimas 100 movimentações de estoque (entradas, vendas e ajustes), da mais recente para a mais antiga.</p></div><button id="refreshStock" class="secondary">ATUALIZAR</button></div><div id="stockMovements" class="table-wrap"></div></div>
+        <div class="panel stock-history-panel"><div class="panel-head"><div><h2>Histórico de movimentações</h2></div><button id="refreshStock" class="secondary">ATUALIZAR</button></div><div id="stockMovements" class="table-wrap"></div></div>
       </div>
     </section>
 
     <section id="reportSection" class="section hidden" aria-labelledby="reportTitle">
       <div class="dash-block-head report-head">
-        <div><p class="eyebrow">RELATÓRIO DO MÊS</p><h2 id="reportTitle">Relatório</h2><p id="reportHint" class="field-help">Tudo o que aconteceu na loja no mês: vendas do site e da Olist, lucro real, reposições, custos e retiradas. No último dia do mês você recebe o aviso para conferir.</p></div>
+        <div><p class="eyebrow">RELATÓRIO DO MÊS</p><h2 id="reportTitle">Relatório</h2></div>
         <div class="report-tools">
           <div class="dash-periods profit-month" role="group" aria-label="Mês do relatório">
             <button type="button" id="reportPrev" class="dash-period" aria-label="Mês anterior">‹</button>
@@ -499,16 +499,16 @@
         </div>
         <div id="reportKpis" class="report-kpis"></div>
         <div class="report-grid">
-          <section class="panel report-card report-wide" aria-labelledby="rpSplitTitle"><div class="panel-head"><div><h2 id="rpSplitTitle">Para onde foi o faturamento</h2><p id="rpSplitHint" class="field-help">Cada real vendido no mês: o que pagou as bolsas, as taxas, o frete e os custos, e o que sobrou de lucro.</p></div></div><div id="rpSplit"></div></section>
+          <section class="panel report-card report-wide" aria-labelledby="rpSplitTitle"><div class="panel-head"><div><h2 id="rpSplitTitle">Para onde foi o faturamento</h2><p id="rpSplitHint" class="field-help"></p></div></div><div id="rpSplit"></div></section>
           <section class="panel report-card report-wide" aria-labelledby="rpDailyTitle"><div class="panel-head"><div><h2 id="rpDailyTitle">Faturamento por dia</h2><p id="rpDailyHint" class="field-help"></p></div></div><div id="rpDaily" class="dash-chart" tabindex="0" aria-describedby="rpDailyHint"></div><details class="help-more dash-table"><summary>Ver em tabela</summary><div id="rpDailyTable" class="table-wrap"></div></details></section>
-          <section class="panel report-card" aria-labelledby="rpChannelsTitle"><div class="panel-head"><div><h2 id="rpChannelsTitle">Canais de venda</h2><p class="field-help">Onde as vendas aconteceram, pelo faturamento.</p></div></div><div id="rpChannels"></div></section>
-          <section class="panel report-card" aria-labelledby="rpPaymentsTitle"><div class="panel-head"><div><h2 id="rpPaymentsTitle">Formas de pagamento</h2><p class="field-help">Como as clientes pagaram, pelo faturamento.</p></div></div><div id="rpPayments"></div></section>
-          <section class="panel report-card" aria-labelledby="rpShippingTitle"><div class="panel-head"><div><h2 id="rpShippingTitle">Entrega</h2><p class="field-help">Como as bolsas chegaram às clientes, pelo número de vendas.</p></div></div><div id="rpShipping"></div></section>
-          <section class="panel report-card" aria-labelledby="rpDestTitle"><div class="panel-head"><div><h2 id="rpDestTitle">Destino do lucro</h2><p class="field-help">O que foi retirado para reinvestir, guardar ou pessoal e o que ainda não teve destino.</p></div></div><div id="rpDestination"></div></section>
-          <section class="panel report-card report-wide" aria-labelledby="rpGoalsTitle"><div class="panel-head"><div><h2 id="rpGoalsTitle">Objetivos</h2><p id="rpGoalsHint" class="field-help">Quanto já foi guardado para cada objetivo até o fim do mês.</p></div></div><div id="rpGoals"></div></section>
-          <section class="panel report-card report-wide" aria-labelledby="rpTopTitle"><div class="panel-head"><div><h2 id="rpTopTitle">Bolsas mais vendidas</h2><p class="field-help">As que mais faturaram no mês, com as peças vendidas.</p></div></div><div id="rpTop"></div></section>
+          <section class="panel report-card" aria-labelledby="rpChannelsTitle"><div class="panel-head"><div><h2 id="rpChannelsTitle">Canais de venda</h2></div></div><div id="rpChannels"></div></section>
+          <section class="panel report-card" aria-labelledby="rpPaymentsTitle"><div class="panel-head"><div><h2 id="rpPaymentsTitle">Formas de pagamento</h2></div></div><div id="rpPayments"></div></section>
+          <section class="panel report-card" aria-labelledby="rpShippingTitle"><div class="panel-head"><div><h2 id="rpShippingTitle">Entrega</h2></div></div><div id="rpShipping"></div></section>
+          <section class="panel report-card" aria-labelledby="rpDestTitle"><div class="panel-head"><div><h2 id="rpDestTitle">Destino do dinheiro</h2></div></div><div id="rpDestination"></div></section>
+          <section class="panel report-card report-wide" aria-labelledby="rpGoalsTitle"><div class="panel-head"><div><h2 id="rpGoalsTitle">Objetivos</h2><p id="rpGoalsHint" class="field-help"></p></div></div><div id="rpGoals"></div></section>
+          <section class="panel report-card report-wide" aria-labelledby="rpTopTitle"><div class="panel-head"><div><h2 id="rpTopTitle">Bolsas mais vendidas</h2></div></div><div id="rpTop"></div></section>
           <section class="panel report-card report-wide" aria-labelledby="rpMonthsTitle"><div class="panel-head"><div><h2 id="rpMonthsTitle">Últimos 6 meses</h2><p id="rpMonthsHint" class="field-help"></p></div></div><div id="rpMonths" class="dash-chart" tabindex="0" aria-describedby="rpMonthsHint"></div><details class="help-more dash-table"><summary>Ver em tabela</summary><div id="rpMonthsTable" class="table-wrap"></div></details></section>
-          <section class="panel report-card report-wide" aria-labelledby="rpListsTitle"><div class="panel-head"><div><h2 id="rpListsTitle">Reposições, custos e retiradas</h2><p class="field-help">O que entrou e saiu da loja no mês, lançado na Visão geral.</p></div></div><div id="rpLists"></div></section>
+          <section class="panel report-card report-wide" aria-labelledby="rpListsTitle"><div class="panel-head"><div><h2 id="rpListsTitle">Reposições, custos e retiradas</h2></div></div><div id="rpLists"></div></section>
         </div>
       </div>
     </section>
@@ -611,12 +611,12 @@
 <script src="dash-compare.js?v=20261105-evolucao"></script>
 <script src="chart-data.js?v=20261112-contagem-anonima"></script>
 <script src="goal-pace.js?v=20261218-meta"></script>
-<script src="profit-calc.js?v=20261219-custo-venda"></script>
-<script src="admin.js?v=20261219-relatorio-ip"></script>
-<script src="admin-charts.js?v=20261218-meta-axis"></script>
-<script src="admin-costs.js?v=20261219-custo-venda"></script>
-<script src="report-calc.js?v=20261219-custo-venda"></script>
-<script src="admin-report.js?v=20261219-custo-venda"></script>
+<script src="profit-calc.js?v=20261219-reinvest"></script>
+<script src="admin.js?v=20261219-reinvest"></script>
+<script src="admin-charts.js?v=20261219-reinvest"></script>
+<script src="admin-costs.js?v=20261219-reinvest"></script>
+<script src="report-calc.js?v=20261219-reinvest"></script>
+<script src="admin-report.js?v=20261219-reinvest"></script>
 <script src="admin-carousel.js?v=20261104-previa-link"></script>
 <script src="sms-text.js?v=20261110-sms-motivo"></script>
 <script src="admin-sms.js?v=20261110-sms-arquivo"></script>

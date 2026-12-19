@@ -170,7 +170,7 @@ function renderReport() {
     const splitHint = $("rpSplitHint");
     if (splitHint) splitHint.textContent = split.loss
         ? `Os custos passaram do faturamento: prejuízo de ${money(split.loss)} no mês.`
-        : "Cada real vendido no mês: o que pagou as bolsas, as taxas, o frete, a embalagem e a entrega de cada venda e as contas do mês, e o que sobrou de lucro.";
+        : "";
 
     // Faturamento por dia
     const days = ReportCalc.daily(inMonth, range.from, isCurrent ? ProfitCalc.dayKey(now) : range.to);
@@ -180,7 +180,7 @@ function renderReport() {
         renderReportDaily();
         const best = days.reduce((b, d) => (d.value > (b ? b.value : 0) ? d : b), null);
         const hint = $("rpDailyHint");
-        if (hint) hint.textContent = best ? `Melhor dia: ${new Date(best.day + "T12:00:00").toLocaleDateString("pt-BR", { weekday: "long", day: "2-digit", month: "2-digit" })}, ${money(best.value)}. ${chartHow()} para ver cada dia.` : "Sem vendas no mês.";
+        if (hint) hint.textContent = best ? `Melhor dia: ${new Date(best.day + "T12:00:00").toLocaleDateString("pt-BR", { weekday: "long", day: "2-digit", month: "2-digit" })}, ${money(best.value)}.` : "Sem vendas no mês.";
         setHTML($("rpDailyTable"), `<table class="table"><thead><tr><th>Dia</th><th>Vendas</th><th>Faturamento</th></tr></thead><tbody>${days.filter(d => d.count).map(d => `<tr><td>${esc(new Date(d.day + "T12:00:00").toLocaleDateString("pt-BR", { weekday: "short", day: "2-digit", month: "2-digit" }))}</td><td>${fmtInt(d.count)}</td><td>${esc(money(d.value))}</td></tr>`).join("") || "<tr><td colspan='3'>Sem vendas no mês.</td></tr>"}</tbody></table>`);
     }
 
@@ -202,17 +202,18 @@ function renderReport() {
         valueHtml: v => esc(salesSub(v)), short: v => fmtInt(v)
     });
 
-    // Destino do lucro
-    const dest = ReportCalc.profitDestination(r);
-    const destParts = dest.parts.map(x => ({ ...x, cls: x.key === "reinvest" ? "rp-s1" : x.key === "saved" ? "rp-gray" : x.key === "personal" ? "rp-s2" : "rp-hatch" }));
+    // Destino do dinheiro do mês (as reposições saem do reinvestimento)
+    const fund = ProfitCalc.reinvestFund({ withdrawals: costsData.withdrawals, restocks: costsData.restocks, from: range.from, to: range.to });
+    const dest = ReportCalc.profitDestination(r, Math.max(0, -fund.left));
+    const destParts = dest.parts.map(x => ({ ...x, cls: x.key === "reinvest" ? "rp-s1" : x.key === "saved" ? "rp-gray" : x.key === "personal" ? "rp-s2" : x.key === "short" ? "rp-s3" : "rp-hatch" }));
     rpDonut("rpDestination", {
-        parts: destParts, center: rpShort(Math.max(0, r.profit)), centerSub: "lucro real",
-        label: `Destino do lucro de ${name}`,
-        empty: r.profit > 0 ? "Nada retirado no mês." : r.withdrawn ? `Sem lucro em ${name}: as retiradas (${money(r.withdrawn)}) saíram do caixa da loja.` : `Sem lucro em ${name} até agora.`
+        parts: destParts, center: rpShort(Math.max(0, r.cash)), centerSub: "dinheiro do mês",
+        label: `Destino do dinheiro de ${name}`,
+        empty: r.cash > 0 ? "Nada retirado no mês." : r.withdrawn ? `As retiradas (${money(r.withdrawn)}) passaram do dinheiro de ${name}.` : `Sem dinheiro das vendas em ${name} até agora.`
     });
-    if (dest.over && r.profit > 0) {
+    if (dest.over && r.cash > 0) {
         const box = $("rpDestination");
-        if (box) box.insertAdjacentHTML("beforeend", `<p class="field-help is-alert">Saiu ${esc(money(dest.over))} a mais que o lucro real do mês.</p>`);
+        if (box) box.insertAdjacentHTML("beforeend", `<p class="field-help is-alert">Saiu ${esc(money(dest.over))} a mais que o dinheiro do mês.</p>`);
     }
 
     renderReportGoals(range, name, isCurrent);
@@ -239,7 +240,7 @@ function renderReport() {
         const hint = $("rpMonthsHint");
         const prev = months[4];
         const ch = ReportCalc.change(months[5].revenue, prev.revenue);
-        if (hint) hint.textContent = `Faturamento de cada mês; ${name} em destaque${ch === null || isCurrent ? "" : ` (${ch >= 0 ? "+" : "−"}${rpPct(Math.abs(ch))} sobre ${rpMonthName(prev.mo)})`}. ${chartHow()} para ver o lucro de cada mês.`;
+        if (hint) hint.textContent = ch === null || isCurrent ? "" : `${ch >= 0 ? "+" : "−"}${rpPct(Math.abs(ch))} sobre ${rpMonthName(prev.mo)}.`;
         setHTML($("rpMonthsTable"), `<table class="table"><thead><tr><th>Mês</th><th>Vendas</th><th>Faturamento</th><th>Lucro real</th></tr></thead><tbody>${months.map(x => `<tr><td>${esc(rpMonthName(x.mo))} ${x.mo.y}</td><td>${fmtInt(x.sales)}</td><td>${esc(money(x.revenue))}</td><td>${esc(money(x.profit))}</td></tr>`).join("")}</tbody></table>`);
     }
 
@@ -257,7 +258,7 @@ function renderReportGoals(range, name, isCurrent) {
     const inMonth = new Map();
     wds.forEach(w => { if (w.kind === "guardado" && w.goal_id && w.taken_on >= range.from) inMonth.set(String(w.goal_id), (inMonth.get(String(w.goal_id)) || 0) + Number(w.amount || 0)); });
     const hint = $("rpGoalsHint");
-    if (hint) hint.textContent = `Guardado ${isCurrent ? "até hoje" : `até o fim de ${name}`}: ${money(sum.saved)}${sum.open.length ? ` (${money(sum.inGoals)} nos objetivos, ${money(sum.loose)} sem objetivo)` : ""}.`;
+    if (hint) hint.textContent = `Guardado ${isCurrent ? "até hoje" : `até o fim de ${name}`}: ${money(sum.saved)}.`;
     if (!sum.open.length) { setHTML(box, `<p class="field-help report-empty">Nenhum objetivo em aberto ${isCurrent ? "agora" : `em ${esc(name)}`}. Crie em Objetivos, na Visão geral.</p>`); return; }
     setHTML(box, `<ol class="report-rank report-goals">${sum.open.map(g => {
         const month = inMonth.get(String(g.id)) || 0;
@@ -330,7 +331,7 @@ function renderReportLists(range, name) {
     });
     const restockTotal = sum(restocks, x => ProfitCalc.restockSummary(x).total);
     setHTML(box, [
-        block("Reposições", restockTotal, ["Data", "Situação", "Peças", "Total"], restockRows, `Nenhuma reposição em ${name}.`),
+        block("Reposições (reinvestimento)", restockTotal, ["Data", "Situação", "Peças", "Total"], restockRows, `Nenhuma reposição em ${name}.`),
         block("Custos operacionais", sum(opex, x => x.amount), ["Data", "Observação", "Valor"], opex.map(x => `<tr><td>${esc(costDayBr(x.spent_on))}</td><td>${esc(x.description || ProfitCalc.OPERATING_CATEGORIES[x.category] || "—")}</td><td>${esc(money(x.amount))}</td></tr>`), `Nenhum custo lançado em ${name}.`),
         block("Retiradas", sum(wds, x => x.amount), ["Data", "Destino", "Valor"], wds.map(x => `<tr><td>${esc(costDayBr(x.taken_on))}</td><td>${esc(withdrawalLabel(x) + (x.description ? " · " + x.description : ""))}</td><td>${esc(money(x.amount))}</td></tr>`), `Nenhuma retirada em ${name}.`)
     ].join(""));

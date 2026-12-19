@@ -218,6 +218,10 @@
             else if (r.status === "planned") plannedC += t;
         });
         const profitC = revenueC - feesC - freightC - cogsC - saleCostC - opexC;
+        // Dinheiro do mês: o que as vendas deixaram depois das taxas, do frete, do custo por venda e
+        // dos custos operacionais. É dele que saem as retiradas. O custo das bolsas não entra: as
+        // bolsas são compradas com o reinvestimento (reinvestFund).
+        const cashC = revenueC - feesC - freightC - saleCostC - opexC;
         Object.keys(byCat).forEach(k => { byCat[k] = reais(byCat[k]); });
         const byKind = {};
         Object.keys(WITHDRAWAL_KINDS).forEach(k => { byKind[k] = 0; });
@@ -237,7 +241,8 @@
             opex: reais(opexC), opexCount, opexByCategory: byCat,
             profit: reais(profitC), margin: revenueC ? profitC / revenueC : null,
             restockBought: reais(boughtC), restockPlanned: reais(plannedC),
-            withdrawn: reais(withdrawnC), withdrawnByKind: byKind, leftover: reais(profitC - withdrawnC)
+            withdrawn: reais(withdrawnC), withdrawnByKind: byKind, leftover: reais(profitC - withdrawnC),
+            cash: reais(cashC), cashLeft: reais(cashC - withdrawnC)
         };
     }
 
@@ -295,5 +300,22 @@
         };
     }
 
-    return { OPERATING_CATEGORIES, WITHDRAWAL_KINDS, parseMoney, discountFromInput, discountFromPercent, restockItems, restockSummary, costResolver, saleCostRate, monthRange, dayKey, profitReport, goalsSummary };
+    // Dinheiro do reinvestimento: no dia 15 o dono tira o reinvestimento para o banco dele e paga
+    // as bolsas do fornecedor com ele. Cada reposição (pedido feito ou recebida) sai desse dinheiro,
+    // nunca do dinheiro da loja. O que sobra passa para o mês seguinte; o que faltou saiu do
+    // dinheiro da loja e não vira dívida. carried = o que veio dos meses antes; left < 0 = faltou.
+    function reinvestFund({ withdrawals = [], restocks = [], from, to } = {}) {
+        const events = [];
+        withdrawals.forEach(w => { if (w && w.kind === "reinvestimento") events.push({ day: dayOf(w.taken_on), c: cents(w.amount) }); });
+        restocks.forEach(r => { if (r && (r.status === "bought" || r.status === "planned")) events.push({ day: dayOf(r.purchased_on), c: -cents(restockSummary(r).total) }); });
+        const before = new Map();
+        events.forEach(e => { if (e.day && e.day < from) before.set(e.day.slice(0, 7), (before.get(e.day.slice(0, 7)) || 0) + e.c); });
+        let carriedC = 0;
+        [...before.keys()].sort().forEach(m => { carriedC = Math.max(0, carriedC + before.get(m)); });
+        let addedC = 0, usedC = 0;
+        events.forEach(e => { if (e.day >= from && e.day <= to) { if (e.c > 0) addedC += e.c; else usedC -= e.c; } });
+        return { carried: reais(carriedC), added: reais(addedC), used: reais(usedC), left: reais(carriedC + addedC - usedC) };
+    }
+
+    return { OPERATING_CATEGORIES, WITHDRAWAL_KINDS, parseMoney, discountFromInput, discountFromPercent, restockItems, restockSummary, costResolver, saleCostRate, monthRange, dayKey, profitReport, reinvestFund, goalsSummary };
 });

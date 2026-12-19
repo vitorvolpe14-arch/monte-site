@@ -926,7 +926,7 @@ function renderDashboardGoal(sales){
   const now=new Date(),key=window.GoalPace.monthInfo(now).key,goal=monthlyGoals[key]||0,name=goalMonthName();
   const title=$("dashGoalTitle"),hint=$("dashGoalHint"),edit=$("dashGoalEdit"),form=$("dashGoalForm"),chart=$("dashGoalChart"),table=$("dashGoalTableWrap");
   if(title)title.textContent="Meta de "+name;
-  if(hint)hint.textContent="Faturamento do site e da Olist somados"+(dashSource==="all"?".":", mesmo com outro filtro em “Vendas de”.");
+  if(hint)hint.textContent="";
   if(form)form.hidden=!goalEditing;
   if(edit){edit.hidden=goalEditing||!monthlyGoalsLoaded||!!monthlyGoalsError;edit.textContent=goal?"Alterar meta":"Definir meta";edit.classList.toggle("secondary",!!goal)}
   const hideChart=()=>{if(chart){chart.hidden=true;chart._goal=null}if(table)table.hidden=true;const h=$("dashGoalChartHint");if(h)h.textContent=""};
@@ -1035,7 +1035,7 @@ function renderRevenueChart(bins){
   const box=$("dashRevenueChart");if(!box)return;
   box._bins=bins;
   const total=bins.reduce((n,b)=>n+b.revenue,0),count=bins.reduce((n,b)=>n+b.count,0),withSales=bins.filter(b=>b.count),both=dashSource==="all";
-  if($("dashChartHint"))$("dashChartHint").textContent=count?`${money(total)} em ${count} ${plural(count,"venda","vendas")} no período (${DASH_SOURCES[dashSource].toLowerCase()}). ${window.matchMedia&&window.matchMedia("(hover: none)").matches?"Toque em uma coluna":"Passe o mouse ou use as setas do teclado"} para ver cada ${bins[0]&&bins[0].week?"semana":"dia"}.`:"Nenhuma venda no período.";
+  if($("dashChartHint"))$("dashChartHint").textContent=count?`${money(total)} em ${count} ${plural(count,"venda","vendas")}.`:"Nenhuma venda no período.";
   box.setAttribute("aria-label","Gráfico de colunas do faturamento por "+(bins[0]&&bins[0].week?"semana":"dia")+": "+money(total)+" no período.");
   const W=Math.round(box.clientWidth);
   if(!W){box._pending=true;return}
@@ -1358,10 +1358,10 @@ function renderIpImport(){
   let text;
   if(!ipReport.loaded)text="Carregando o relatório da InfinitePay…";
   else if(ipReport.error)text="Relatório da InfinitePay: "+ipReport.error;
-  else if(!cov)text="Envie o Relatório de Vendas em PDF que você baixa no app da InfinitePay. Com ele, o faturamento e as taxas do lucro real ficam iguais aos da sua conta, também nas vendas da loja.";
+  else if(!cov)text="Nenhum relatório enviado.";
   else{
     const first=ipReport.transactions.length?ipReport.transactions[ipReport.transactions.length-1].data:cov.from;
-    text=`Conferido com o relatório da InfinitePay de ${ymdBr(first)} até ${ipUntilText(cov)}${last&&last.imported_at?` (enviado em ${new Date(last.imported_at).toLocaleDateString("pt-BR")})`:""}. Para atualizar, envie um relatório novo: pode ser só dos últimos dias.`;
+    text=`Conferido de ${ymdBr(first)} até ${ipUntilText(cov)}.`;
   }
   box.textContent=(ipImportMessage?ipImportMessage+" ":"")+text;
   box.classList.toggle("is-error",!!ipReport.error||ipImportFailed);
