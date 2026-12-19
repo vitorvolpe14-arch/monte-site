@@ -662,10 +662,10 @@ function renderOpex() {
     if (!list.length) { setHTML(box, `<p class="field-help opex-empty">Nenhum custo lançado em ${esc(month)} de ${pm.y}.</p>`); return; }
     const total = list.reduce((t, o) => t + Number(o.amount), 0);
     const title = o => o.description || ProfitCalc.OPERATING_CATEGORIES[o.category] || "Custo operacional";
-    const paid = o => o.paid_from === "reinvestimento" ? "Reinvestimento" : "Loja";
+    const paid = o => o.paid_from === "reinvestimento" ? "Reinvestimento" : o.paid_from === "marketing" ? "Marketing" : "Loja";
     const del = o => `<button type="button" class="secondary small-button" data-click="deleteOpex" data-args="${esc(JSON.stringify([String(o.id)]))}" aria-label="${esc(`Apagar o custo de ${money(o.amount)} de ${costDayBr(o.spent_on)}`)}">Apagar</button>`;
     setHTML(box, `<div class="opex-summary"><div class="opex-total"><span>Total de ${esc(month)} · ${fmtInt(list.length)} ${plural(list.length, "lançamento", "lançamentos")}</span><strong>${moneyHtml(total)}</strong></div></div>
-<ul class="cost-rows">${list.map(o => `<li class="cost-row"><span class="cost-row-title">${esc(title(o))}</span><b class="cost-row-value">${esc(money(o.amount))}</b><span class="cost-row-sub">${esc(costDayBr(o.spent_on))}${o.paid_from === "reinvestimento" ? " · reinvestimento" : ""}</span>${del(o)}</li>`).join("")}</ul>
+<ul class="cost-rows">${list.map(o => `<li class="cost-row"><span class="cost-row-title">${esc(title(o))}</span><b class="cost-row-value">${esc(money(o.amount))}</b><span class="cost-row-sub">${esc(costDayBr(o.spent_on))}${o.paid_from === "reinvestimento" ? " · reinvestimento" : o.paid_from === "marketing" ? " · marketing" : ""}</span>${del(o)}</li>`).join("")}</ul>
 <div class="table-wrap cost-wide"><table class="table opex-table"><thead><tr><th>Data</th><th>Observação</th><th>Pago com</th><th>Valor</th><th></th></tr></thead><tbody>${list.map(o => `<tr><td>${esc(costDayBr(o.spent_on))}</td><td>${esc(o.description || "—")}</td><td>${esc(paid(o))}</td><td>${esc(money(o.amount))}</td><td>${del(o)}</td></tr>`).join("")}</tbody></table></div>`);
 }
 async function saveOpex(e) {
