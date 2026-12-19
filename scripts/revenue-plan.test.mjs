@@ -256,6 +256,8 @@ test("aba Financeiro: projeção, lucro real, custos, retiradas e objetivos fica
     assert.ok(finance.includes("Projeção do semestre"), "projeção semestral");
     assert.ok(finance.includes('data-half="1"') && finance.includes('data-half="2"'), "escolha do primeiro e do segundo semestre");
     assert.ok(!html.includes('id="planStart"'), "o semestre substitui o mês de começo");
+    assert.match(finance, /id="planTableToggle"[^>]*aria-controls="planTable"/, "botão para ver a tabela mês a mês");
+    assert.match(finance, /id="planTable"[^>]*hidden/, "a tabela começa escondida");
     assert.ok(!html.includes('id="planYear"'), "sem a meta do ano");
     const scripts = [...html.matchAll(/<script src="([^"?]+)/g)].map(m => m[1]);
     assert.ok(scripts.indexOf("revenue-plan.js") > -1 && scripts.indexOf("revenue-plan.js") < scripts.indexOf("admin-plan.js"), "revenue-plan.js antes do admin-plan.js");
