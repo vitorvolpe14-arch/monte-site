@@ -104,4 +104,6 @@ test("saldos conferidos e custos pagos com o reinvestimento", () => {
     // O custo vai com "Pago com"; o Relatório e a Reposição usam o mesmo reinvestimento.
     assert.ok(costs.includes('paid_from: $("opexPaidFrom")'));
     assert.ok(read("admin-report.js").includes("fundOf(range)"));
+    // A sobra do Relatório é a mesma de "Fica na loja": o saldo conferido, no mês de hoje.
+    assert.ok(read("admin-report.js").includes("balancesNow().store"));
 });

@@ -204,14 +204,17 @@ function renderReport() {
 
     // Destino do dinheiro do mês (as reposições saem do reinvestimento)
     const fund = fundOf(range);
-    const dest = ReportCalc.profitDestination(r, Math.max(0, -fund.left));
+    // No mês de hoje, com o saldo da loja conferido, a sobra é a real: o que tem na conta já sem as
+    // retiradas (as lançadas para o fim do mês também), a mesma de "Fica na loja" nas Retiradas.
+    const bal = isCurrent ? balancesNow().store : null;
+    const dest = ReportCalc.profitDestination(r, Math.max(0, -fund.left), bal ? bal.amount : null);
     const destParts = dest.parts.map(x => ({ ...x, cls: x.key === "reinvest" ? "rp-s1" : x.key === "saved" ? "rp-gray" : x.key === "personal" ? "rp-s2" : x.key === "short" ? "rp-s3" : "rp-hatch" }));
     rpDonut("rpDestination", {
-        parts: destParts, center: rpShort(Math.max(0, r.cash)), centerSub: "dinheiro do mês",
+        parts: destParts, center: rpShort(bal ? dest.total : Math.max(0, r.cash)), centerSub: "dinheiro do mês",
         label: `Destino do dinheiro de ${name}`,
         empty: r.cash > 0 ? "Nada retirado no mês." : r.withdrawn ? `As retiradas (${money(r.withdrawn)}) passaram do dinheiro de ${name}.` : `Sem dinheiro das vendas em ${name} até agora.`
     });
-    if (dest.over && r.cash > 0) {
+    if (dest.over && (bal || r.cash > 0)) {
         const box = $("rpDestination");
         if (box) box.insertAdjacentHTML("beforeend", `<p class="field-help is-alert">Saiu ${esc(money(dest.over))} a mais que o dinheiro do mês.</p>`);
     }

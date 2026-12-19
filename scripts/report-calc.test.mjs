@@ -56,6 +56,13 @@ test("para onde foi o faturamento e destino do lucro", () => {
     // Reposição maior que o reinvestimento: o que faltou sai do que fica na loja.
     const short = R.profitDestination(r, 45);
     assert.deepEqual(short.parts.map(p => [p.key, p.value]), [["reinvest", 150], ["saved", 100], ["personal", 0], ["short", 45], ["left", 485]]);
+    // Saldo real da loja conferido: a sobra é ele, e a estimativa pelas vendas e a reposição além do reinvestimento saem.
+    const real = R.profitDestination(r, 45, 863.22);
+    assert.deepEqual(real.parts.map(p => [p.key, p.value]), [["reinvest", 150], ["saved", 100], ["personal", 0], ["left", 863.22]]);
+    assert.equal(real.total, 1113.22);
+    assert.equal(real.over, 0);
+    assert.equal(R.profitDestination(r, 0, -40).over, 40, "saldo negativo: saiu a mais");
+    assert.equal(R.profitDestination(r, 0, -40).parts[3].value, 0);
     const over = R.profitDestination({ cash: 200, withdrawnByKind: { reinvestimento: 150, guardado: 100, pessoal: 50 } });
     assert.equal(over.over, 100);
     assert.equal(over.parts[3].value, 0);
