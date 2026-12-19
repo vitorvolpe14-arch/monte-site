@@ -52,8 +52,8 @@
             { key: "cogs", label: "Custo das bolsas vendidas", cls: "rp-s2", value: Number(r.cogs) || 0 },
             { key: "fees", label: "Taxas das maquininhas e do site", cls: "rp-s3", value: Number(r.fees) || 0 },
             { key: "freight", label: "Frete dos Correios", cls: "rp-s4", value: Number(r.freight) || 0 },
-            { key: "salecost", label: "Custo por venda", cls: "rp-gray", value: Number(r.saleCost) || 0 },
-            { key: "opex", label: "Custos operacionais", cls: "rp-s5", value: Number(r.opex) || 0 }
+            { key: "salecost", label: "Custo variável", cls: "rp-gray", value: Number(r.saleCost) || 0 },
+            { key: "opex", label: "Custos fixos", cls: "rp-s5", value: Number(r.opex) || 0 }
         ];
         const totalC = rows.reduce((t, x) => t + cents(x.value), 0);
         return {

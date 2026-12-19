@@ -2,13 +2,13 @@
    CUSTOS DA MONTÊ NO PAINEL — Visão geral e Produtos.
    · Produtos: preço de custo (o que a loja paga ao fornecedor), só no painel.
    · Lucro real do mês: faturamento − taxas − frete repassado − custo das bolsas vendidas
-     − custo por venda − custos operacionais (contas em profit-calc.js).
+     − custo variável − custos fixos (contas em profit-calc.js).
    · Reposição: as bolsas pedidas ao fornecedor (Pedido feito → Recebido), com desconto em % e
      frete; mostra o custo real de cada bolsa. Ao receber, o servidor dá entrada no estoque da
      Olist e do site.
-   · Custo por venda: embalagem e Uber/motoboy de cada venda, um valor por venda que vale do mês
+   · Custo variável (por venda): embalagem e Uber/motoboy de cada venda, um valor por venda que vale do mês
      salvo em diante (kv_store "sale_cost").
-   · Custos operacionais: as contas do mês, como contador, plano da Olist, tecidos, linha… (só
+   · Custos fixos (operacionais): as contas do mês, como contador, plano da Olist, tecidos, linha… (só
      data, valor e observação).
    · Retiradas: o que sai do dinheiro do mês para reinvestir, guardar ou pessoal (não é custo).
      O reinvestimento paga as reposições (ProfitCalc.reinvestFund): elas não saem da loja.
@@ -21,7 +21,7 @@ let profitLast = null; // conta do Lucro real do mês na tela (as Retiradas most
 let restockEditing = null;
 let restockStatus = "planned";
 let restockShowAll = false;
-let saleCostFilled = null; // mês cujo valor já está no campo do Custo por venda (não apaga o que está sendo digitado)
+let saleCostFilled = null; // mês cujo valor já está no campo do Custo variável (não apaga o que está sendo digitado)
 
 const costDay = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 const costDayBr = v => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(v || "")); return m ? `${m[3]}/${m[2]}/${m[1]}` : "—"; };
@@ -89,7 +89,7 @@ function updateProductCostHint() {
     if (costsData.error) { hint.textContent = "Os custos não carregaram; atualize a página antes de mudar o preço de custo."; return; }
     if (raw === "" || !price || !(cost >= 0)) { hint.textContent = "O preço de custo não aparece no site. Com ele, o painel calcula o lucro real de cada venda."; return; }
     const m = price - cost;
-    hint.textContent = `Margem: ${money(m)} por peça (${Math.round(m / price * 100)}% do preço${sale ? " promocional" : ""}). Desconto e frete entram pela Reposição; embalagem e entrega, pelo Custo por venda.`;
+    hint.textContent = `Margem: ${money(m)} por peça (${Math.round(m / price * 100)}% do preço${sale ? " promocional" : ""}). Desconto e frete entram pela Reposição; embalagem e entrega, pelo Custo variável.`;
 }
 async function saveProductCost(pid) {
     const input = $("productCostPrice");
@@ -150,8 +150,8 @@ function renderProfit() {
         line("is-minus", "Taxas", estimated ? "em parte estimadas" : "", r.fees, "− "),
         r.freight > 0 ? line("is-minus", "Frete dos Correios", "", r.freight, "− ") : "",
         line("is-minus", "Custo das bolsas vendidas", r.pieces ? (r.piecesCosted === r.pieces ? `${fmtInt(r.pieces)} ${plural(r.pieces, "peça", "peças")}` : `${fmtInt(r.piecesCosted)} de ${fmtInt(r.pieces)} peças com custo`) : "", r.cogs, "− "),
-        line("is-minus", "Custo por venda", saleCostSub(r), r.saleCost, "− "),
-        line("is-minus", "Custos operacionais", r.opexCount ? `${fmtInt(r.opexCount)} ${plural(r.opexCount, "lançamento", "lançamentos")}` : "", r.opex, "− "),
+        line("is-minus", "Custo variável", saleCostSub(r), r.saleCost, "− "),
+        line("is-minus", "Custos fixos", r.opexCount ? `${fmtInt(r.opexCount)} ${plural(r.opexCount, "lançamento", "lançamentos")}` : "", r.opex, "− "),
         line("is-total", "Lucro real", "", r.profit, "")
     ].join("");
     const notes = [];
@@ -587,7 +587,7 @@ async function deleteRestock() {
     } catch (ex) { $("restockError").textContent = ex.message; }
 }
 
-/* ---------- Custo por venda ---------- */
+/* ---------- Custo variável (por venda) ---------- */
 // Um valor por venda (embalagem e Uber/motoboy da entrega), guardado no mês do Lucro real na
 // tela; vale desse mês em diante até mudar (o primeiro valor vale também para os meses antes).
 const saleCostMonthName = key => { const [y, m] = key.split("-").map(Number); return new Date(y, m - 1, 1).toLocaleDateString("pt-BR", { month: "long" }) + " de " + y; };
@@ -627,7 +627,7 @@ async function saveSaleCost(e) {
     let amount;
     if (!raw) {
         if (!own) { err.textContent = "Informe o valor por venda."; return; }
-        if (!confirm(`Tirar o custo por venda de ${saleCostMonthName(range.key)}? Volta a valer o valor do mês anterior, se houver.`)) return;
+        if (!confirm(`Tirar o custo variável de ${saleCostMonthName(range.key)}? Volta a valer o valor do mês anterior, se houver.`)) return;
         amount = "";
     } else {
         amount = ProfitCalc.parseMoney(raw);
@@ -645,7 +645,7 @@ async function saveSaleCost(e) {
     finally { button.disabled = false; }
 }
 
-/* ---------- Custos operacionais ---------- */
+/* ---------- Custos fixos (operacionais) ---------- */
 // Só a data, o valor e uma observação opcional (contador, plano da Olist, tecidos, linha…).
 function renderOpex() {
     const box = $("opexList"), form = $("opexForm");
@@ -661,7 +661,7 @@ function renderOpex() {
         .sort((a, b) => (a.spent_on < b.spent_on ? 1 : a.spent_on > b.spent_on ? -1 : 0) || Number(b.id) - Number(a.id));
     if (!list.length) { setHTML(box, `<p class="field-help opex-empty">Nenhum custo lançado em ${esc(month)} de ${pm.y}.</p>`); return; }
     const total = list.reduce((t, o) => t + Number(o.amount), 0);
-    const title = o => o.description || ProfitCalc.OPERATING_CATEGORIES[o.category] || "Custo operacional";
+    const title = o => o.description || ProfitCalc.OPERATING_CATEGORIES[o.category] || "Custo fixo";
     const paid = o => o.paid_from === "reinvestimento" ? "Reinvestimento" : o.paid_from === "marketing" ? "Marketing" : "Loja";
     const del = o => `<button type="button" class="secondary small-button" data-click="deleteOpex" data-args="${esc(JSON.stringify([String(o.id)]))}" aria-label="${esc(`Apagar o custo de ${money(o.amount)} de ${costDayBr(o.spent_on)}`)}">Apagar</button>`;
     setHTML(box, `<div class="opex-summary"><div class="opex-total"><span>Total de ${esc(month)} · ${fmtInt(list.length)} ${plural(list.length, "lançamento", "lançamentos")}</span><strong>${moneyHtml(total)}</strong></div></div>

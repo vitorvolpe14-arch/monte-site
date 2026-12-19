@@ -16,7 +16,7 @@
 <meta name="theme-color" content="#0f0f0f">
 <script src="admin-theme.js?v=20261112-escuro"></script>
 <link rel="stylesheet" href="admin.css?v=20261116-push">
-<link rel="stylesheet" href="admin-axis.css?v=20261219-mkt">
+<link rel="stylesheet" href="admin-axis.css?v=20261219-nomes">
 </head>
 <body>
 <div id="loginView" class="auth-view">
@@ -215,7 +215,7 @@
       </section>
 
       <section class="panel sale-cost-panel" aria-labelledby="saleCostTitle">
-        <div class="panel-head"><div><h2 id="saleCostTitle">Custo por venda</h2></div></div>
+        <div class="panel-head"><div><h2 id="saleCostTitle">Custo variável</h2></div></div>
         <form id="saleCostForm" class="sale-cost-form" autocomplete="off" novalidate>
           <label>Valor por venda (R$)<input id="saleCostAmount" inputmode="decimal" placeholder="0,00" aria-describedby="saleCostStatus"></label>
           <button type="submit" id="saleCostSave">Salvar</button>
@@ -225,10 +225,10 @@
       </section>
 
       <section class="panel opex-panel" aria-labelledby="opexTitle">
-        <div class="panel-head"><div><h2 id="opexTitle">Custos operacionais</h2></div></div>
+        <div class="panel-head"><div><h2 id="opexTitle">Custos fixos</h2></div></div>
         <form id="opexForm" class="opex-form opex-paid" autocomplete="off" novalidate>
           <label>Data<input type="date" id="opexDate" required></label>
-          <label class="opex-paidfrom">Pago com<select id="opexPaidFrom"><option value="reinvestimento">Reinvestimento</option><option value="loja">Dinheiro da loja</option><option value="marketing">Bolsas de marketing</option></select></label>
+          <label class="opex-paidfrom">Pago com<select id="opexPaidFrom"><option value="reinvestimento">Reinvestimento</option><option value="loja">Dinheiro da loja</option><option value="marketing">Marketing</option></select></label>
           <label class="opex-desc">Observação (opcional)<input id="opexDescription" maxlength="120" placeholder="Ex.: contador de dezembro"></label>
           <label class="opex-amount">Valor (R$)<input id="opexAmount" inputmode="decimal" placeholder="0,00" required></label>
           <button type="submit" id="opexSave">Lançar custo</button>
@@ -619,12 +619,12 @@
 <script src="dash-compare.js?v=20261105-evolucao"></script>
 <script src="chart-data.js?v=20261112-contagem-anonima"></script>
 <script src="goal-pace.js?v=20261218-meta"></script>
-<script src="profit-calc.js?v=20261219-mkt"></script>
-<script src="admin.js?v=20261219-mkt"></script>
-<script src="admin-charts.js?v=20261219-mkt"></script>
-<script src="admin-costs.js?v=20261219-mkt"></script>
-<script src="report-calc.js?v=20261219-mkt"></script>
-<script src="admin-report.js?v=20261219-mkt"></script>
+<script src="profit-calc.js?v=20261219-nomes"></script>
+<script src="admin.js?v=20261219-nomes"></script>
+<script src="admin-charts.js?v=20261219-nomes"></script>
+<script src="admin-costs.js?v=20261219-nomes"></script>
+<script src="report-calc.js?v=20261219-nomes"></script>
+<script src="admin-report.js?v=20261219-nomes"></script>
 <script src="admin-carousel.js?v=20261104-previa-link"></script>
 <script src="sms-text.js?v=20261110-sms-motivo"></script>
 <script src="admin-sms.js?v=20261110-sms-arquivo"></script>
