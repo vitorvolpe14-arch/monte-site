@@ -24,6 +24,15 @@ test("desconto em porcentagem ou em reais", () => {
     assert.ok(P.discountFromInput("dez", 1500).error);
 });
 
+test("desconto da reposição em porcentagem", () => {
+    assert.deepEqual(P.discountFromPercent("10", 510), { value: 51, percent: 10 });
+    assert.deepEqual(P.discountFromPercent("7,5%", 200), { value: 15, percent: 7.5 });
+    assert.deepEqual(P.discountFromPercent("", 510), { value: 0, percent: 0 });
+    assert.ok(P.discountFromPercent("120", 510).error);
+    assert.ok(P.discountFromPercent("dez", 510).error);
+    assert.ok(P.discountFromPercent("-5", 510).error);
+});
+
 test("reposição: total e custo real de cada bolsa", () => {
     const s = P.restockSummary({
         items: [
@@ -35,12 +44,13 @@ test("reposição: total e custo real de cada bolsa", () => {
     assert.equal(s.pieces, 3);
     assert.equal(s.subtotal, 500);
     assert.equal(s.kit, 36);
-    assert.equal(s.total, 516); // 500 − 50 + 30 + 36
+    // o custo por venda (12 por bolsa) não é pago ao fornecedor: fica fora do total da compra
+    assert.equal(s.total, 480); // 500 − 50 + 30
     const [paris, viena] = s.items;
     // desconto pelo valor: 50 × 200/500 = 20 por Paris; 50 × 100/500 = 10 na Viena; frete 10 por peça
     assert.equal(paris.realUnit, 202); // 200 − 20 + 10 + 12
     assert.equal(viena.realUnit, 112); // 100 − 10 + 10 + 12
-    assert.equal(paris.lineTotal + viena.lineTotal, s.total);
+    assert.equal(paris.lineTotal + viena.lineTotal, s.total + s.kit);
 });
 
 test("reposição sem desconto, frete e kit: custo real é o do fornecedor", () => {

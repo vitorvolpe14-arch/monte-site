@@ -3,9 +3,10 @@
    · Produtos: preço de custo (o que a loja paga ao fornecedor), só no painel.
    · Lucro real do mês: faturamento − taxas − frete repassado − custo das bolsas vendidas
      − custos operacionais (contas em profit-calc.js).
-   · Reposição: as bolsas que vou comprar do fornecedor, com desconto, frete e kit de
-     embalagem; mostra o custo real de cada bolsa.
-   · Custos operacionais: tecidos, linha, motoboy, impostos, outros.
+   · Reposição: as bolsas pedidas ao fornecedor (Pedido feito → Recebido), com desconto em %,
+     frete e custo por venda (embalagem e Uber/motoboy da entrega); mostra o custo real de cada
+     bolsa. Ao receber, o servidor dá entrada no estoque da Olist e do site.
+   · Custos operacionais: contador, plano da Olist, tecidos, linha… (só data, valor e observação).
    · Retiradas: o que sai do lucro para reinvestir ou para guardar (não é custo).
    Usa as funções do admin.js ($, api, money, moneyHtml, esc, setHTML, products, dashSales).
 ===================================================== */
@@ -39,9 +40,11 @@ async function loadCosts() {
 
 function renderCosts() {
     renderProfit();
+    if (typeof renderIpImport === "function") renderIpImport();
     renderRestockList();
     renderOpex();
     renderWithdrawals();
+    if (typeof renderReport === "function") renderReport();
 }
 
 /* ---------- Preço de custo no produto ---------- */
@@ -72,7 +75,7 @@ function updateProductCostHint() {
     if (costsData.error) { hint.textContent = "Os custos não carregaram; atualize a página antes de mudar o preço de custo."; return; }
     if (raw === "" || !price || !(cost >= 0)) { hint.textContent = "O preço de custo não aparece no site. Com ele, o painel calcula o lucro real de cada venda."; return; }
     const m = price - cost;
-    hint.textContent = `Margem: ${money(m)} por peça (${Math.round(m / price * 100)}% do preço${sale ? " promocional" : ""}). Desconto, frete e kit de embalagem entram pela Reposição.`;
+    hint.textContent = `Margem: ${money(m)} por peça (${Math.round(m / price * 100)}% do preço${sale ? " promocional" : ""}). Desconto, frete e custo por venda entram pela Reposição.`;
 }
 async function saveProductCost(pid) {
     const input = $("productCostPrice");
@@ -121,19 +124,19 @@ function renderProfit() {
         return;
     }
     const sales = profitSales();
-    const resolver = ProfitCalc.costResolver({ productCosts: costsData.productCosts, restocks: costsData.restocks });
-    const r = ProfitCalc.profitReport({ sales, operatingCosts: costsData.operating, restocks: costsData.restocks, withdrawals: costsData.withdrawals, resolver, from: range.from, to: range.to });
+    const restocks = restocksForCost();
+    const resolver = ProfitCalc.costResolver({ productCosts: costsData.productCosts, restocks });
+    const r = ProfitCalc.profitReport({ sales, operatingCosts: costsData.operating, restocks, withdrawals: costsData.withdrawals, resolver, from: range.from, to: range.to });
     profitLast = { key: range.key, report: r };
     const estimated = sales.some(s => s.day >= range.from && s.day <= range.to && s.estimated);
     const bar = v => r.revenue > 0 ? `<span class="pl-bar"><i data-w="${Math.min(100, Math.max(0, v / r.revenue * 100)).toFixed(2)}"></i></span>` : "";
     const line = (cls, name, sub, value, sign) => `<li class="profit-line ${cls}"><div class="pl-text"><span class="pl-name">${esc(name)}</span>${sub ? `<small>${esc(sub)}</small>` : ""}</div><b class="pl-value">${sign}${moneyHtml(value)}</b>${cls === "is-total" ? "" : bar(value)}</li>`;
-    const cats = Object.entries(r.opexByCategory).filter(([, v]) => v > 0).map(([k, v]) => `${ProfitCalc.OPERATING_CATEGORIES[k]} ${money(v)}`).join(" · ");
     const lines = [
         line("is-plus", "Faturamento", `site + Olist · ${fmtInt(r.sales)} ${plural(r.sales, "venda", "vendas")}`, r.revenue, ""),
         line("is-minus", "Taxas das maquininhas e do site", estimated ? "o que a InfinitePay desconta (estimado onde não há relatório)" : "o que a InfinitePay desconta de cada venda", r.fees, "− "),
         r.freight > 0 ? line("is-minus", "Frete dos Correios", "cobrado das clientes do site e pago na etiqueta", r.freight, "− ") : "",
-        line("is-minus", "Custo das bolsas vendidas", r.pieces ? `${fmtInt(r.piecesCosted)} de ${fmtInt(r.pieces)} ${plural(r.pieces, "peça", "peças")} com custo · com desconto, frete e kit` : "nenhuma peça vendida", r.cogs, "− "),
-        line("is-minus", "Custos operacionais", cats || "nenhum custo lançado no mês", r.opex, "− "),
+        line("is-minus", "Custo das bolsas vendidas", r.pieces ? `${fmtInt(r.piecesCosted)} de ${fmtInt(r.pieces)} ${plural(r.pieces, "peça", "peças")} com custo · com desconto, frete e custo por venda` : "nenhuma peça vendida", r.cogs, "− "),
+        line("is-minus", "Custos operacionais", r.opexCount ? `${fmtInt(r.opexCount)} ${plural(r.opexCount, "lançamento", "lançamentos")} · contador, plano da Olist, tecidos…` : "nenhum custo lançado no mês", r.opex, "− "),
         line("is-total", "Lucro real", r.margin === null ? "" : `margem de ${costPct(r.margin)} do faturamento`, r.profit, "")
     ].join("");
     const notes = [];
@@ -145,8 +148,8 @@ function renderProfit() {
     if (r.salesNoItems) notes.push(`<p class="profit-note">${fmtInt(r.salesNoItems)} ${plural(r.salesNoItems, "venda está", "vendas estão")} sem as peças (da Olist ainda importando, ou cobrança da InfinitePay sem venda registrada): o custo das bolsas ${plural(r.salesNoItems, "dela", "delas")} não entrou.</p>`);
     if (r.restockBought || r.restockPlanned) {
         const parts = [];
-        if (r.restockBought) parts.push(`Reposição comprada em ${month}: <strong>${esc(money(r.restockBought))}</strong>. Ela não sai do lucro de uma vez: cada bolsa vira custo quando é vendida.`);
-        if (r.restockPlanned) parts.push(`Para comprar (reposição planejada): <strong>${esc(money(r.restockPlanned))}</strong>.`);
+        if (r.restockBought) parts.push(`Reposição recebida, comprada em ${month}: <strong>${esc(money(r.restockBought))}</strong>. Ela não sai do lucro de uma vez: cada bolsa vira custo quando é vendida.`);
+        if (r.restockPlanned) parts.push(`Pedido feito, a receber: <strong>${esc(money(r.restockPlanned))}</strong>.`);
         notes.push(`<p class="profit-note">${parts.join(" ")}</p>`);
     }
     if (r.withdrawn) {
@@ -161,16 +164,76 @@ function renderProfit() {
 }
 
 /* ---------- Reposição ---------- */
+// Pedido feito → Recebido. Ao receber, o servidor dá entrada de cada bolsa no estoque do site
+// e da Olist (bolsa nova: cadastro na Olist, o site traz oculta) e guarda o resultado em stock_log.
+const restockLocks = new WeakMap(); // linha do formulário → bolsa como está no banco (entrada já feita)
+let restockReceiving = null;        // { id, text } enquanto o painel dá entrada no estoque
+
+const restockNumber = v => Number(v).toLocaleString("pt-BR", { maximumFractionDigits: 2 });
 function restockSorted() {
     return costsData.restocks.slice().sort((a, b) =>
         (a.status === b.status ? 0 : a.status === "planned" ? -1 : 1) ||
         (a.purchased_on < b.purchased_on ? 1 : a.purchased_on > b.purchased_on ? -1 : 0) || Number(b.id) - Number(a.id));
 }
+const restockLog = r => new Map((Array.isArray(r && r.stock_log) ? r.stock_log : []).map(e => [Number(e && e.i), e]));
+const restockStarted = r => Array.isArray(r && r.stock_log) && r.stock_log.length > 0;
+// Situação da entrada no estoque: planned (pedido feito), pending (falta dar entrada), error,
+// manual (recebida antes da entrada automática) ou done.
+function restockEntry(r) {
+    const items = Array.isArray(r.items) ? r.items : [], log = restockLog(r);
+    const st = { total: items.length, pending: 0, errors: 0, manual: 0 };
+    items.forEach((_, i) => {
+        const e = log.get(i);
+        if (!e || e.status === "part" || e.status === "doing") st.pending++;
+        else if (e.status === "error") st.errors++;
+        else if (e.status === "manual") st.manual++;
+    });
+    st.state = r.status !== "bought" ? "planned" : st.pending ? "pending" : st.errors ? "error" : st.manual === st.total ? "manual" : "done";
+    return st;
+}
+// Bolsas novas da reposição já cadastradas (Olist → site): o custo delas vale pela bolsa do site com o mesmo SKU.
+function restocksForCost() {
+    const bySku = typeof productsBySku === "function" && Array.isArray(products) && products.length ? productsBySku() : null;
+    if (!bySku) return costsData.restocks;
+    return costsData.restocks.map(r => {
+        if (!(r.items || []).some(i => !i.product_id)) return r;
+        const log = restockLog(r);
+        return { ...r, items: r.items.map((it, i) => {
+            if (it.product_id) return it;
+            const sku = (log.get(i) && log.get(i).sku) || it.sku;
+            const p = sku ? bySku.get(String(sku).toUpperCase()) : null;
+            return p ? { ...it, product_id: p.id } : it;
+        }) };
+    });
+}
 function restockTable(s) {
     const items = s.items.filter(i => i.quantity);
-    const parts = i => [`fornecedor ${money(i.unit_cost)}`, i.discountUnit ? `desconto − ${money(i.discountUnit)}` : "", i.freightUnit ? `frete + ${money(i.freightUnit)}` : "", i.kitUnit ? `kit + ${money(i.kitUnit)}` : ""].filter(Boolean).join(" · ");
-    const rows = `<ul class="cost-rows">${items.map(i => `<li class="cost-row"><span class="cost-row-title">${esc(i.name || "—")} <small>× ${fmtInt(i.quantity)}</small></span><b class="cost-row-value">${esc(money(i.realUnit))}</b><span class="cost-row-sub">${esc(parts(i))}</span></li>`).join("")}</ul>`;
-    return `${rows}<div class="table-wrap cost-wide"><table class="table restock-real"><thead><tr><th>Bolsa</th><th>Qtd.</th><th>Fornecedor</th><th>Desconto</th><th>Frete</th><th>Kit</th><th>Custo real</th></tr></thead><tbody>${items.map(i => `<tr><td>${esc(i.name || "—")}</td><td>${fmtInt(i.quantity)}</td><td>${esc(money(i.unit_cost))}</td><td>${i.discountUnit ? "− " + esc(money(i.discountUnit)) : "—"}</td><td>${i.freightUnit ? "+ " + esc(money(i.freightUnit)) : "—"}</td><td>${i.kitUnit ? "+ " + esc(money(i.kitUnit)) : "—"}</td><td><strong>${esc(money(i.realUnit))}</strong></td></tr>`).join("")}</tbody></table></div>`;
+    const label = i => esc(i.name || "—") + (i.color ? ` <small>${esc(i.color)}</small>` : "");
+    const parts = i => [`fornecedor ${money(i.unit_cost)}`, i.discountUnit ? `desconto − ${money(i.discountUnit)}` : "", i.freightUnit ? `frete + ${money(i.freightUnit)}` : "", i.kitUnit ? `custo por venda + ${money(i.kitUnit)}` : ""].filter(Boolean).join(" · ");
+    const rows = `<ul class="cost-rows">${items.map(i => `<li class="cost-row"><span class="cost-row-title">${label(i)} <small>× ${fmtInt(i.quantity)}</small></span><b class="cost-row-value">${esc(money(i.realUnit))}</b><span class="cost-row-sub">${esc(parts(i))}</span></li>`).join("")}</ul>`;
+    return `${rows}<div class="table-wrap cost-wide"><table class="table restock-real"><thead><tr><th>Bolsa</th><th>Qtd.</th><th>Fornecedor</th><th>Desconto</th><th>Frete</th><th>Custo por venda</th><th>Custo real</th></tr></thead><tbody>${items.map(i => `<tr><td>${label(i)}</td><td>${fmtInt(i.quantity)}</td><td>${esc(money(i.unit_cost))}</td><td>${i.discountUnit ? "− " + esc(money(i.discountUnit)) : "—"}</td><td>${i.freightUnit ? "+ " + esc(money(i.freightUnit)) : "—"}</td><td>${i.kitUnit ? "+ " + esc(money(i.kitUnit)) : "—"}</td><td><strong>${esc(money(i.realUnit))}</strong></td></tr>`).join("")}</tbody></table></div>`;
+}
+// O que aconteceu com cada bolsa na entrada no estoque.
+function restockEntryText(e, item) {
+    if (!e) return { text: "Aguardando a entrada no estoque.", cls: "is-wait" };
+    if (e.status === "manual") return { text: "Recebida antes da entrada automática: o estoque foi lançado à mão.", cls: "" };
+    if (e.status === "part" || e.status === "doing") return { text: e.site === "ok" ? "Entrou no site; falta a Olist." : "Aguardando a entrada no estoque.", cls: "is-wait" };
+    if (e.status === "error") return { text: e.msg || "Não deu certo.", cls: "is-error" };
+    if (e.status === "created") {
+        const bySku = typeof productsBySku === "function" && Array.isArray(products) ? productsBySku() : null;
+        const p = bySku && e.sku ? bySku.get(String(e.sku).toUpperCase()) : null;
+        return { text: p ? `Cadastrada na Olist e no site (SKU ${e.sku})${p.active ? "." : ": está oculta, confira as fotos e ative em Produtos."}` : `Cadastrada na Olist (SKU ${e.sku}). Aparece no site, oculta, em alguns minutos: confira as fotos e ative em Produtos.`, cls: "is-ok" };
+    }
+    if (e.olist === "ok") return { text: "Entrou no estoque do site e da Olist.", cls: "is-ok" };
+    if (e.olist === "not_found") return { text: `Entrou só no site: o SKU ${e.sku} não está na Olist.`, cls: "is-warn" };
+    return { text: e.sku ? "Entrou só no site (a Olist não está conectada aqui)." : "Entrou só no site: essa cor não tem SKU para achar na Olist.", cls: "is-warn" };
+}
+function restockEntryList(r) {
+    const log = restockLog(r);
+    return `<ul class="restock-entry">${(r.items || []).map((it, i) => {
+        const t = restockEntryText(log.get(i), it);
+        return `<li class="${t.cls}"><span class="re-name">${esc(it.name || "—")}${it.color ? ` <small>${esc(it.color)}</small>` : ""} <small>× ${fmtInt(it.quantity)}</small></span><span class="re-text">${esc(t.text)}</span></li>`;
+    }).join("")}</ul>`;
 }
 function renderRestockList() {
     const box = $("restockList"), add = $("restockNew");
@@ -179,22 +242,32 @@ function renderRestockList() {
     if (!costsData.loaded || costsData.error) { setHTML(box, ""); return; }
     const list = restockSorted();
     if (!list.length) {
-        setHTML(box, restockEditing ? "" : '<div class="goal-empty"><p><strong>Nenhuma reposição ainda.</strong> Clique em Nova reposição e coloque as bolsas que vai comprar do fornecedor.</p></div>');
+        setHTML(box, restockEditing ? "" : '<div class="goal-empty"><p><strong>Nenhuma reposição ainda.</strong> Clique em Nova reposição e coloque as bolsas que você pediu ao fornecedor.</p></div>');
         return;
     }
     const shown = restockShowAll ? list : list.slice(0, 6);
     const cards = shown.map(r => {
-        const s = ProfitCalc.restockSummary(r), planned = r.status === "planned";
+        const s = ProfitCalc.restockSummary(r), st = restockEntry(r), planned = st.state === "planned";
+        const busy = restockReceiving && restockReceiving.id === String(r.id);
+        const args = esc(JSON.stringify([String(r.id)]));
         const parts = [`bolsas ${money(s.subtotal)}`];
-        if (s.discount) parts.push(`desconto − ${money(s.discount)}`);
+        if (s.discount) parts.push(`desconto${Number(r.discount_percent) ? ` ${restockNumber(r.discount_percent)}%` : ""} − ${money(s.discount)}`);
         if (s.freight) parts.push(`frete + ${money(s.freight)}`);
-        if (s.kit) parts.push(`kit + ${money(s.kit)}`);
+        if (s.kitUnit) parts.push(`custo por venda ${money(s.kitUnit)} por bolsa`);
+        const chip = planned ? '<span class="chip chip-presale">Pedido feito</span>'
+            : `<span class="chip">Recebida</span>${st.state === "pending" ? '<span class="chip chip-low">Entrada pendente</span>' : st.state === "error" ? '<span class="chip chip-low">Entrada com erro</span>' : ""}`;
+        const actions = busy ? `<p class="restock-progress" role="status">${esc(restockReceiving.text)}</p>`
+            : `<button type="button" class="secondary small-button" data-click="editRestock" data-args="${args}">Editar</button>` +
+              (planned ? `<button type="button" class="small-button" data-click="markRestockBought" data-args="${args}">Marcar como recebida</button>` : "") +
+              (st.state === "pending" ? `<button type="button" class="small-button" data-click="receiveRestock" data-args="${args}">Continuar a entrada</button>` : "") +
+              (st.state === "error" ? `<button type="button" class="small-button" data-click="retryRestock" data-args="${args}">Tentar de novo</button>` : "");
+        const entry = planned ? "" : `<details class="help-more"${st.state === "error" || st.state === "pending" ? " open" : ""}><summary>Entrada no estoque</summary>${restockEntryList(r)}</details>`;
         return `<article class="restock-card${planned ? " is-planned" : ""}">
-<div class="restock-card-head"><div class="restock-card-title"><strong>${esc(costDayBr(r.purchased_on))}${r.supplier ? " · " + esc(r.supplier) : ""}</strong><span class="chip${planned ? " chip-presale" : ""}">${planned ? "Vou comprar" : "Comprada"}</span></div>
+<div class="restock-card-head"><div class="restock-card-title"><strong>${esc(costDayBr(r.purchased_on))}</strong>${chip}</div>
 <div class="restock-card-total"><span>${moneyHtml(s.total)}</span><small>${fmtInt(s.pieces)} ${plural(s.pieces, "peça", "peças")}</small></div></div>
 <p class="restock-card-sub">${esc(parts.join(" · "))}${r.notes ? ` · ${esc(r.notes)}` : ""}</p>
-<details class="help-more"><summary>Custo real de cada bolsa</summary>${restockTable(s)}</details>
-<div class="restock-card-actions"><button type="button" class="secondary small-button" data-click="editRestock" data-args="${esc(JSON.stringify([String(r.id)]))}">Editar</button>${planned ? `<button type="button" class="small-button" data-click="markRestockBought" data-args="${esc(JSON.stringify([String(r.id)]))}">Marcar como comprada</button>` : ""}</div>
+${entry}<details class="help-more"><summary>Custo real de cada bolsa</summary>${restockTable(s)}</details>
+<div class="restock-card-actions">${actions}</div>
 </article>`;
     }).join("");
     const more = list.length > 6 ? `<button type="button" class="link-button restock-more" data-click="toggleRestockAll">${restockShowAll ? "Mostrar menos" : `Ver todas as reposições (${fmtInt(list.length)})`}</button>` : "";
@@ -204,6 +277,10 @@ function renderRestockList() {
 function productsForRestock() {
     return (Array.isArray(products) ? products : []).slice().sort((a, b) => (a.active === b.active ? 0 : a.active ? -1 : 1) || String(a.name).localeCompare(String(b.name), "pt-BR"));
 }
+const variantsOf = p => (p && Array.isArray(p.product_variants) ? p.product_variants : []).filter(v => v && v.id);
+function restockEditingRow() {
+    return restockEditing && restockEditing !== "new" ? costsData.restocks.find(x => String(x.id) === restockEditing) || null : null;
+}
 function setRestockStatus(status) {
     restockStatus = status === "bought" ? "bought" : "planned";
     document.querySelectorAll(".restock-status [data-status]").forEach(b => {
@@ -211,6 +288,14 @@ function setRestockStatus(status) {
         b.classList.toggle("active", on);
         b.setAttribute("aria-pressed", on ? "true" : "false");
     });
+    const help = $("restockStatusHelp"), r = restockEditingRow();
+    if (help) help.textContent = restockStarted(r)
+        ? "Esta reposição já deu entrada no estoque: as bolsas, as cores e as quantidades não mudam. Preços, desconto, frete e custo por venda ainda podem ser corrigidos."
+        : restockStatus === "bought"
+            ? "Ao salvar, o painel dá entrada das bolsas no estoque da Olist e do site. Bolsa nova é cadastrada na Olist e aparece no site oculta, para você conferir as fotos e ativar."
+            : "O pedido ainda não chegou: o estoque não muda. Quando chegar, marque como recebida.";
+    const save = $("restockSave");
+    if (save) save.textContent = restockStatus === "bought" && !(r && r.status === "bought") ? "Salvar e dar entrada no estoque" : "Salvar reposição";
 }
 function restockField(cls, label, input) {
     const l = document.createElement("label");
@@ -220,7 +305,18 @@ function restockField(cls, label, input) {
     l.append(span, input);
     return l;
 }
-function addRestockRow(item = {}) {
+function fillRestockColors(sel, p, current) {
+    sel.replaceChildren();
+    const vs = variantsOf(p);
+    if (!p) { sel.add(new Option("Escolha a bolsa antes", "")); sel.disabled = true; return; }
+    sel.disabled = false;
+    sel.add(new Option(vs.length ? "Escolha a cor…" : "Sem cores cadastradas", ""));
+    vs.forEach(v => sel.add(new Option((v.color || "Única") + (v.active === false ? " (inativa)" : ""), String(v.id))));
+    const active = vs.filter(v => v.active !== false);
+    if (current && vs.some(v => String(v.id) === String(current))) sel.value = String(current);
+    else if (active.length === 1) sel.value = String(active[0].id);
+}
+function addRestockRow(item = {}, locked = false) {
     const list = $("restockItems");
     if (!list) return;
     const row = document.createElement("div");
@@ -229,7 +325,9 @@ function addRestockRow(item = {}) {
     sel.className = "ri-select";
     sel.add(new Option("Escolha a bolsa…", ""));
     productsForRestock().forEach(p => sel.add(new Option(p.name + (p.active ? "" : " (inativa)"), String(p.id))));
-    sel.add(new Option("Outra bolsa (fora do catálogo)", "__other"));
+    sel.add(new Option("Bolsa nova (ainda não está no site)", "__other"));
+    const color = document.createElement("select");
+    color.className = "ri-color-select";
     const name = document.createElement("input");
     name.className = "ri-name-input"; name.maxLength = 80; name.placeholder = "Nome da bolsa";
     const qty = document.createElement("input");
@@ -241,14 +339,38 @@ function addRestockRow(item = {}) {
     total.className = "ri-total";
     const remove = document.createElement("button");
     remove.type = "button"; remove.className = "secondary small-button ri-remove"; remove.textContent = "Tirar"; remove.setAttribute("aria-label", "Tirar esta bolsa da reposição");
-    const nameField = restockField("ri-name", "Nome", name);
-    row.append(restockField("ri-product", "Bolsa", sel), nameField, restockField("ri-qty", "Qtd.", qty), restockField("ri-cost", "Preço de custo (R$)", cost), total, remove);
+    // Bolsa nova: cor, preço de venda e SKU para o cadastro na Olist.
+    const newColor = document.createElement("input");
+    newColor.className = "ri-new-color"; newColor.maxLength = 40; newColor.placeholder = "Opcional"; newColor.value = item.product_id ? "" : item.color || "";
+    const sale = document.createElement("input");
+    sale.className = "ri-sale-input"; sale.inputMode = "decimal"; sale.placeholder = "0,00";
+    if (item.sale_price) sale.value = moneyInput(item.sale_price);
+    const sku = document.createElement("input");
+    sku.className = "ri-sku-input"; sku.maxLength = 60; sku.placeholder = "Criado sozinho"; sku.value = item.sku || ""; sku.autocapitalize = "characters";
+    const extra = document.createElement("div");
+    extra.className = "ri-new";
+    const extraHelp = document.createElement("p");
+    extraHelp.className = "field-help ri-new-help";
+    extraHelp.textContent = "Ao receber, a bolsa é cadastrada na Olist com esse estoque e aparece no site oculta, para você conferir as fotos e ativar em Produtos.";
+    extra.append(restockField("ri-new-field", "Cor", newColor), restockField("ri-new-field", "Preço de venda (R$)", sale), restockField("ri-new-field", "SKU (opcional)", sku), extraHelp);
+    const nameField = restockField("ri-name", "Nome", name), colorField = restockField("ri-color", "Cor", color);
+    row.append(restockField("ri-product", "Bolsa", sel), colorField, nameField, restockField("ri-qty", "Qtd.", qty), restockField("ri-cost", "Preço de custo (R$)", cost), total, remove, extra);
     const known = item.product_id && productsForRestock().some(p => String(p.id) === String(item.product_id));
     if (known) sel.value = String(item.product_id);
     else if (item.name) { sel.value = "__other"; name.value = item.name; }
-    nameField.hidden = sel.value !== "__other";
+    const product = () => sel.value && sel.value !== "__other" ? productsForRestock().find(p => String(p.id) === sel.value) : null;
+    const sync = () => {
+        const other = sel.value === "__other";
+        nameField.hidden = !other;
+        extra.hidden = !other;
+        colorField.hidden = other;
+        row.classList.toggle("is-new", other);
+    };
+    fillRestockColors(color, product(), item.variant_id);
+    sync();
     sel.addEventListener("change", () => {
-        nameField.hidden = sel.value !== "__other";
+        sync();
+        fillRestockColors(color, product(), null);
         if (sel.value === "__other") name.focus();
         else if (sel.value && (!cost.value || cost.dataset.auto === "1")) {
             const c = productCostOf(sel.value);
@@ -258,12 +380,19 @@ function addRestockRow(item = {}) {
         updateRestockPreview();
     });
     cost.addEventListener("input", () => { cost.dataset.auto = ""; updateRestockPreview(); });
-    [qty, name].forEach(el => el.addEventListener("input", updateRestockPreview));
+    [qty, name, sale, sku, newColor].forEach(el => el.addEventListener("input", updateRestockPreview));
+    color.addEventListener("change", updateRestockPreview);
     remove.addEventListener("click", () => {
         row.remove();
         if (!list.querySelector(".restock-item")) addRestockRow();
         updateRestockPreview();
     });
+    if (locked) {
+        restockLocks.set(row, item);
+        row.classList.add("is-locked");
+        [sel, color, name, qty, newColor, sale, sku].forEach(el => { el.disabled = true; });
+        remove.hidden = true;
+    }
     list.append(row);
 }
 // Lê o formulário. strict: para salvar (diz o que falta); sem strict: para a prévia (ignora o incompleto).
@@ -271,23 +400,47 @@ function readRestockForm(strict) {
     const rows = [...document.querySelectorAll("#restockItems .restock-item")];
     const items = [];
     let skipped = 0;
+    const receiving = restockStatus === "bought";
     for (const [i, row] of rows.entries()) {
+        const rawCost = row.querySelector(".ri-cost-input").value.trim();
+        const cost = ProfitCalc.parseMoney(rawCost);
+        const line = row.querySelector(".ri-total");
+        const orig = restockLocks.get(row);
+        if (orig) {
+            if (line) line.textContent = cost !== null ? money(cost * Number(orig.quantity)) : "";
+            if (cost === null) { if (strict) return { error: `${orig.name}: informe o preço de custo.` }; skipped++; continue; }
+            items.push({ ...orig, unit_cost: cost });
+            continue;
+        }
         const sel = row.querySelector(".ri-select").value;
         const p = sel && sel !== "__other" ? productsForRestock().find(x => String(x.id) === sel) : null;
         const name = p ? p.name : sel === "__other" ? row.querySelector(".ri-name-input").value.trim() : "";
-        const rawCost = row.querySelector(".ri-cost-input").value.trim();
-        const cost = ProfitCalc.parseMoney(rawCost), q = Number(row.querySelector(".ri-qty-input").value);
-        const line = row.querySelector(".ri-total");
+        const q = Number(row.querySelector(".ri-qty-input").value);
         if (line) line.textContent = cost !== null && q > 0 ? money(cost * q) : "";
         if (!sel && !rawCost) continue;
         if (!name) { if (strict) return { error: `Linha ${i + 1}: escolha a bolsa ou escreva o nome.` }; skipped++; continue; }
         if (!Number.isInteger(q) || q < 1 || q > 999) { if (strict) return { error: `${name}: quantidade de 1 a 999.` }; skipped++; continue; }
         if (cost === null) { if (strict) return { error: `${name}: informe o preço de custo.` }; skipped++; continue; }
-        items.push({ product_id: p ? p.id : null, name, quantity: q, unit_cost: cost });
+        const item = { product_id: p ? p.id : null, variant_id: null, color: "", name, quantity: q, unit_cost: cost };
+        if (p) {
+            const v = variantsOf(p).find(x => String(x.id) === row.querySelector(".ri-color-select").value);
+            if (v) { item.variant_id = v.id; item.color = v.color || ""; }
+            else if (strict && receiving) return { error: `${name}: escolha a cor, para dar entrada no estoque.` };
+        } else {
+            const rawSale = row.querySelector(".ri-sale-input").value.trim();
+            const salePrice = rawSale ? ProfitCalc.parseMoney(rawSale) : null;
+            if (strict && rawSale && salePrice === null) return { error: `${name}: preço de venda inválido.` };
+            if (strict && receiving && !(salePrice > 0)) return { error: `${name}: informe o preço de venda, para cadastrar a bolsa na Olist e no site.` };
+            item.color = row.querySelector(".ri-new-color").value.trim();
+            item.sale_price = salePrice;
+            item.sku = row.querySelector(".ri-sku-input").value.trim().toUpperCase();
+            if (strict && item.sku && !/^[A-Z0-9][A-Z0-9._\-/]{0,59}$/.test(item.sku)) return { error: `${name}: o SKU usa só letras, números e - _ . /` };
+        }
+        items.push(item);
     }
     if (strict && !items.length) return { error: "Coloque pelo menos uma bolsa na reposição." };
     const subtotal = ProfitCalc.restockSummary({ items }).subtotal;
-    const disc = ProfitCalc.discountFromInput($("restockDiscount").value, subtotal);
+    const disc = ProfitCalc.discountFromPercent($("restockDiscount").value, subtotal);
     if (disc.error && strict) return { error: disc.error };
     const extra = (id, label) => {
         const raw = $(id).value.trim();
@@ -296,16 +449,17 @@ function readRestockForm(strict) {
         if (v === null && strict) throw new Error(`${label} inválido.`);
         return v || 0;
     };
-    let freight, kit;
-    try { freight = extra("restockFreight", "Frete"); kit = extra("restockKit", "Valor do kit de embalagem"); }
+    let freight, saleCost;
+    try { freight = extra("restockFreight", "Frete"); saleCost = extra("restockKit", "Custo por venda"); }
     catch (e) { return { error: e.message }; }
     if (strict && !$("restockDate").value) return { error: "Informe a data da compra." };
     return {
         value: {
-            purchased_on: $("restockDate").value, status: restockStatus, supplier: $("restockSupplier").value.trim(), items,
-            discount: disc.error ? 0 : disc.value, freight, kit_unit_cost: kit, notes: $("restockNotes").value.trim()
+            purchased_on: $("restockDate").value, status: restockStatus, items,
+            discount: disc.error ? 0 : disc.value, discount_percent: disc.error ? 0 : disc.percent,
+            freight, kit_unit_cost: saleCost, notes: $("restockNotes").value.trim()
         },
-        percent: disc.percent,
+        percent: disc.error ? 0 : disc.percent,
         skipped
     };
 }
@@ -317,7 +471,8 @@ function updateRestockPreview() {
     const pending = r.skipped ? `<p class="field-help restock-pending">${fmtInt(r.skipped)} ${plural(r.skipped, "bolsa ainda sem preço de custo ou quantidade: ela não entrou na conta.", "bolsas ainda sem preço de custo ou quantidade: elas não entraram na conta.")}</p>` : "";
     const s = ProfitCalc.restockSummary(v);
     const row = (label, value, sign = "", cls = "") => `<div class="${cls}"><span>${esc(label)}</span><b>${sign}${moneyHtml(value)}</b></div>`;
-    setHTML(box, `<div class="restock-sum">${row(`Bolsas (${fmtInt(s.pieces)} ${plural(s.pieces, "peça", "peças")})`, s.subtotal)}${s.discount ? row(`Desconto${r.percent !== undefined ? ` (${r.percent.toLocaleString("pt-BR")}%)` : ""}`, s.discount, "− ") : ""}${s.freight ? row("Frete", s.freight, "+ ") : ""}${s.kit ? row(`Kit de embalagem (${fmtInt(s.pieces)} × ${money(s.kitUnit)})`, s.kit, "+ ") : ""}${row("Total da compra", s.total, "", "is-total")}</div>${pending}
+    const saleCost = s.kitUnit ? `<p class="field-help">Custo por venda: ${esc(money(s.kitUnit))} por bolsa (embalagem e entrega). Ele não é pago ao fornecedor: entra no custo real de cada bolsa.</p>` : "";
+    setHTML(box, `<div class="restock-sum">${row(`Bolsas (${fmtInt(s.pieces)} ${plural(s.pieces, "peça", "peças")})`, s.subtotal)}${s.discount ? row(`Desconto (${restockNumber(r.percent)}%)`, s.discount, "− ") : ""}${s.freight ? row("Frete", s.freight, "+ ") : ""}${row("Total da compra", s.total, "", "is-total")}</div>${saleCost}${pending}
 <h3 class="restock-subtitle">Custo real de cada bolsa</h3>${restockTable(s)}`);
 }
 function openRestockForm(id, opts = {}) {
@@ -326,13 +481,17 @@ function openRestockForm(id, opts = {}) {
     const r = id ? costsData.restocks.find(x => String(x.id) === String(id)) : null;
     restockEditing = r ? String(r.id) : "new";
     form.hidden = false;
-    $("restockDate").value = opts.today || !r ? costDay(new Date()) : r.purchased_on;
-    $("restockSupplier").value = r ? r.supplier || "" : "";
-    setRestockStatus(opts.status || (r ? r.status : "planned"));
+    $("restockDate").value = !r ? costDay(new Date()) : r.purchased_on;
+    const locked = restockStarted(r);
     $("restockItems").replaceChildren();
-    (r && r.items.length ? r.items : [{}]).forEach(addRestockRow);
+    (r && r.items.length ? r.items : [{}]).forEach(item => addRestockRow(item, locked));
+    $("restockAddItem").hidden = locked;
+    document.querySelectorAll(".restock-status [data-status]").forEach(b => { b.disabled = locked; });
+    setRestockStatus(opts.status || (r ? r.status : "planned"));
     const lastKit = ProfitCalc.costResolver({ restocks: costsData.restocks }).kitUnit;
-    $("restockDiscount").value = r && Number(r.discount) ? moneyInput(r.discount) : "";
+    const sub = r ? ProfitCalc.restockSummary(r).subtotal : 0;
+    const pct = r ? (r.discount_percent !== null && r.discount_percent !== undefined ? Number(r.discount_percent) : sub && Number(r.discount) ? Math.round(Number(r.discount) / sub * 10000) / 100 : 0) : 0;
+    $("restockDiscount").value = pct ? restockNumber(pct) : "";
     $("restockFreight").value = r && Number(r.freight) ? moneyInput(r.freight) : "";
     $("restockKit").value = r ? (Number(r.kit_unit_cost) ? moneyInput(r.kit_unit_cost) : "") : (lastKit ? moneyInput(lastKit) : "");
     $("restockNotes").value = r ? r.notes || "" : "";
@@ -351,6 +510,9 @@ function closeRestockForm() {
     if (form) form.hidden = true;
     renderRestockList();
 }
+function putRestockRow(row) {
+    if (row) costsData.restocks = costsData.restocks.filter(x => String(x.id) !== String(row.id)).concat(row);
+}
 async function saveRestock(e) {
     e.preventDefault();
     const err = $("restockError"), button = $("restockSave");
@@ -362,15 +524,48 @@ async function saveRestock(e) {
     try {
         const editing = restockEditing && restockEditing !== "new" ? restockEditing : null;
         const d = await api(editing ? "/api/admin/restocks/" + encodeURIComponent(editing) : "/api/admin/restocks", { method: editing ? "PUT" : "POST", body: JSON.stringify(r.value) });
-        if (d.row) costsData.restocks = costsData.restocks.filter(x => String(x.id) !== String(d.row.id)).concat(d.row);
+        putRestockRow(d.row);
         closeRestockForm();
         renderCosts();
+        if (d.row && d.row.status === "bought" && restockEntry(d.row).state === "pending") receiveRestock(d.row.id);
     } catch (ex) { err.textContent = ex.message; }
     finally { button.disabled = false; }
 }
+// Dá entrada no estoque: o servidor faz um pouco por vez; o painel chama até terminar.
+async function receiveRestock(id, retry = false) {
+    if (restockReceiving) return;
+    restockReceiving = { id: String(id), text: "Dando entrada no estoque da Olist e do site…" };
+    renderRestockList();
+    let first = true, message = "";
+    try {
+        for (let round = 0; round < 40; round++) {
+            let d;
+            try {
+                d = await api("/api/admin/restocks/" + encodeURIComponent(id) + "/receive", { method: "POST", body: JSON.stringify({ retry: retry && first }) });
+            } catch (ex) {
+                // Outra aba (ou a chamada anterior) ainda está dando entrada: espera e confere de novo.
+                if (ex.status === 409 && /Já estou/.test(ex.message) && round < 39) { await new Promise(r => setTimeout(r, 5000)); continue; }
+                throw ex;
+            }
+            first = false;
+            putRestockRow(d.row);
+            if (d.done || d.stopped) { message = d.message || ""; break; }
+            restockReceiving.text = `Dando entrada no estoque… ${fmtInt(Math.max(0, d.total - d.left))} de ${fmtInt(d.total)} ${plural(d.total, "bolsa", "bolsas")}`;
+            renderRestockList();
+            if (d.wait) await new Promise(r => setTimeout(r, d.wait * 1000));
+        }
+    } catch (ex) { message = ex.message; }
+    restockReceiving = null;
+    renderCosts();
+    if (message) alert(message);
+}
 async function deleteRestock() {
     if (!restockEditing || restockEditing === "new") return;
-    if (!confirm("Apagar esta reposição? O custo das bolsas dela deixa de entrar no lucro.")) return;
+    const r = restockEditingRow();
+    const text = restockStarted(r)
+        ? "Apagar esta reposição? O estoque que já entrou na Olist e no site continua como está; só o custo dela deixa de entrar no lucro."
+        : "Apagar esta reposição? O custo das bolsas dela deixa de entrar no lucro.";
+    if (!confirm(text)) return;
     try {
         await api("/api/admin/restocks/" + encodeURIComponent(restockEditing), { method: "DELETE" });
         costsData.restocks = costsData.restocks.filter(x => String(x.id) !== String(restockEditing));
@@ -380,6 +575,7 @@ async function deleteRestock() {
 }
 
 /* ---------- Custos operacionais ---------- */
+// Só a data, o valor e uma observação opcional (contador, plano da Olist, tecidos, linha…).
 function renderOpex() {
     const box = $("opexList"), form = $("opexForm");
     if (!box) return;
@@ -393,16 +589,12 @@ function renderOpex() {
     const list = costsData.operating.filter(o => o.spent_on >= range.from && o.spent_on <= range.to)
         .sort((a, b) => (a.spent_on < b.spent_on ? 1 : a.spent_on > b.spent_on ? -1 : 0) || Number(b.id) - Number(a.id));
     if (!list.length) { setHTML(box, `<p class="field-help opex-empty">Nenhum custo lançado em ${esc(month)} de ${pm.y}.</p>`); return; }
-    const byCat = {};
-    let total = 0;
-    list.forEach(o => { byCat[o.category] = (byCat[o.category] || 0) + Number(o.amount); total += Number(o.amount); });
-    const chips = Object.keys(ProfitCalc.OPERATING_CATEGORIES).filter(k => byCat[k]).map(k => `<span class="opex-chip"><span>${esc(ProfitCalc.OPERATING_CATEGORIES[k])}</span><b>${esc(money(byCat[k]))}</b></span>`).join("");
-    setHTML(box, `<div class="opex-summary"><div class="opex-total"><span>Total de ${esc(month)}</span><strong>${moneyHtml(total)}</strong></div><div class="opex-chips">${chips}</div></div>
-<ul class="cost-rows">${list.map(o => {
-        const cat = ProfitCalc.OPERATING_CATEGORIES[o.category] || "Outros";
-        return `<li class="cost-row"><span class="cost-row-title">${esc(o.description || cat)}</span><b class="cost-row-value">${esc(money(o.amount))}</b><span class="cost-row-sub">${esc(costDayBr(o.spent_on))}${o.description ? ` · ${esc(cat)}` : ""}</span><button type="button" class="secondary small-button" data-click="deleteOpex" data-args="${esc(JSON.stringify([String(o.id)]))}" aria-label="${esc(`Apagar o custo de ${money(o.amount)} de ${costDayBr(o.spent_on)}`)}">Apagar</button></li>`;
-    }).join("")}</ul>
-<div class="table-wrap cost-wide"><table class="table opex-table"><thead><tr><th>Data</th><th>Tipo</th><th>Descrição</th><th>Valor</th><th></th></tr></thead><tbody>${list.map(o => `<tr><td>${esc(costDayBr(o.spent_on))}</td><td>${esc(ProfitCalc.OPERATING_CATEGORIES[o.category] || "Outros")}</td><td>${esc(o.description || "—")}</td><td>${esc(money(o.amount))}</td><td><button type="button" class="secondary small-button" data-click="deleteOpex" data-args="${esc(JSON.stringify([String(o.id)]))}" aria-label="${esc(`Apagar o custo de ${money(o.amount)} de ${costDayBr(o.spent_on)}`)}">Apagar</button></td></tr>`).join("")}</tbody></table></div>`);
+    const total = list.reduce((t, o) => t + Number(o.amount), 0);
+    const title = o => o.description || ProfitCalc.OPERATING_CATEGORIES[o.category] || "Custo operacional";
+    const del = o => `<button type="button" class="secondary small-button" data-click="deleteOpex" data-args="${esc(JSON.stringify([String(o.id)]))}" aria-label="${esc(`Apagar o custo de ${money(o.amount)} de ${costDayBr(o.spent_on)}`)}">Apagar</button>`;
+    setHTML(box, `<div class="opex-summary"><div class="opex-total"><span>Total de ${esc(month)} · ${fmtInt(list.length)} ${plural(list.length, "lançamento", "lançamentos")}</span><strong>${moneyHtml(total)}</strong></div></div>
+<ul class="cost-rows">${list.map(o => `<li class="cost-row"><span class="cost-row-title">${esc(title(o))}</span><b class="cost-row-value">${esc(money(o.amount))}</b><span class="cost-row-sub">${esc(costDayBr(o.spent_on))}</span>${del(o)}</li>`).join("")}</ul>
+<div class="table-wrap cost-wide"><table class="table opex-table"><thead><tr><th>Data</th><th>Observação</th><th>Valor</th><th></th></tr></thead><tbody>${list.map(o => `<tr><td>${esc(costDayBr(o.spent_on))}</td><td>${esc(o.description || "—")}</td><td>${esc(money(o.amount))}</td><td>${del(o)}</td></tr>`).join("")}</tbody></table></div>`);
 }
 async function saveOpex(e) {
     e.preventDefault();
@@ -413,7 +605,7 @@ async function saveOpex(e) {
     err.textContent = "";
     button.disabled = true;
     try {
-        const d = await api("/api/admin/operating-costs", { method: "POST", body: JSON.stringify({ spent_on: $("opexDate").value, category: $("opexCategory").value, description: $("opexDescription").value.trim(), amount }) });
+        const d = await api("/api/admin/operating-costs", { method: "POST", body: JSON.stringify({ spent_on: $("opexDate").value, description: $("opexDescription").value.trim(), amount }) });
         if (d.row) costsData.operating = costsData.operating.concat(d.row);
         $("opexDescription").value = "";
         $("opexAmount").value = "";
@@ -426,7 +618,7 @@ async function saveOpex(e) {
 }
 async function deleteOpex(id) {
     const o = costsData.operating.find(x => String(x.id) === String(id));
-    if (!o || !confirm(`Apagar o custo de ${money(o.amount)} (${ProfitCalc.OPERATING_CATEGORIES[o.category] || "Outros"}) de ${costDayBr(o.spent_on)}?`)) return;
+    if (!o || !confirm(`Apagar o custo de ${money(o.amount)}${o.description ? ` (${o.description})` : ""} de ${costDayBr(o.spent_on)}?`)) return;
     try {
         await api("/api/admin/operating-costs/" + encodeURIComponent(id), { method: "DELETE" });
         costsData.operating = costsData.operating.filter(x => String(x.id) !== String(id));
@@ -517,7 +709,9 @@ async function deleteWithdrawal(id) {
     if (window.registerClickActions) window.registerClickActions({
         retryCosts: () => { costsData.loaded = false; renderCosts(); loadCosts(); },
         editRestock: id => openRestockForm(id),
-        markRestockBought: id => openRestockForm(id, { status: "bought", today: true, message: "Confira a data, o desconto e o frete que você pagou e salve." }),
+        markRestockBought: id => openRestockForm(id, { status: "bought", message: "Confira as cores, as quantidades que chegaram, o desconto e o frete. Ao salvar, o painel dá entrada no estoque da Olist e do site." }),
+        receiveRestock: id => receiveRestock(id),
+        retryRestock: id => { if (confirm("Tentar de novo as bolsas que deram erro? Se alguma entrada foi interrompida, confira antes o estoque dela na Olist, para não entrar duas vezes.")) receiveRestock(id, true); },
         toggleRestockAll: () => { restockShowAll = !restockShowAll; renderRestockList(); },
         deleteOpex,
         deleteWithdrawal

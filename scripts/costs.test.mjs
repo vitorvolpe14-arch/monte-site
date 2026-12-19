@@ -16,21 +16,38 @@ test("preço de custo da bolsa", () => {
     assert.ok(C.sanitizeProductCost({ cost_price: "abc" }).error);
 });
 
-test("reposição válida", () => {
+const VID = "9f1c2d3e-4b5a-4c6d-8e7f-0a1b2c3d4e5f";
+
+test("reposição válida (pedido feito)", () => {
     const r = C.sanitizeRestock({
         purchased_on: "2026-12-18", status: "planned", supplier: "  Fornecedor   SP ",
-        items: [{ product_id: PID, name: "Bag Escócia", quantity: 2, unit_cost: "180" }, { name: "Bolsa nova", quantity: 1, unit_cost: 150 }],
-        discount: 51, freight: 40, kit_unit_cost: 12.5, notes: "pagar no Pix", extra: "ignorado"
+        items: [{ product_id: PID, variant_id: VID, color: " Preta ", name: "Bag Escócia", quantity: 2, unit_cost: "180" }, { name: "Bolsa nova", quantity: 1, unit_cost: 150 }],
+        discount_percent: "10", freight: 40, kit_unit_cost: 12.5, notes: "pagar no Pix", extra: "ignorado"
     });
     assert.deepEqual(r.value, {
-        purchased_on: "2026-12-18", status: "planned", supplier: "Fornecedor SP",
-        items: [{ product_id: PID, name: "Bag Escócia", quantity: 2, unit_cost: 180 }, { product_id: null, name: "Bolsa nova", quantity: 1, unit_cost: 150 }],
-        discount: 51, freight: 40, kit_unit_cost: 12.5, notes: "pagar no Pix"
+        purchased_on: "2026-12-18", status: "planned", supplier: "",
+        items: [
+            { product_id: PID, variant_id: VID, color: "Preta", name: "Bag Escócia", quantity: 2, unit_cost: 180 },
+            { product_id: null, variant_id: null, color: "", name: "Bolsa nova", quantity: 1, unit_cost: 150, sale_price: null, sku: "" }
+        ],
+        discount: 51, discount_percent: 10, freight: 40, kit_unit_cost: 12.5, notes: "pagar no Pix"
     });
 });
 
+test("reposição recebida pede a cor e, na bolsa nova, o preço de venda", () => {
+    const base = { purchased_on: "2026-12-18", status: "bought" };
+    assert.match(C.sanitizeRestock({ ...base, items: [{ product_id: PID, name: "Bag Escócia", quantity: 1, unit_cost: 180 }] }).error, /cor/);
+    assert.match(C.sanitizeRestock({ ...base, items: [{ name: "Bolsa nova", quantity: 1, unit_cost: 150 }] }).error, /preço de venda/);
+    const ok = C.sanitizeRestock({ ...base, items: [{ name: "Bolsa nova", color: "Caramelo", sale_price: "399,90".replace(",", "."), sku: "BN-01", quantity: 3, unit_cost: 150 }] });
+    assert.equal(ok.value.items[0].sale_price, 399.9);
+    assert.equal(ok.value.items[0].sku, "BN-01");
+    assert.match(C.sanitizeRestock({ ...base, items: [{ name: "Bolsa nova", sale_price: 399, sku: "BN 01", quantity: 1, unit_cost: 150 }] }).error, /SKU/);
+    // pedido feito ainda não precisa de cor nem de preço de venda
+    assert.ok(C.sanitizeRestock({ ...base, status: "planned", items: [{ product_id: PID, name: "Bag Escócia", quantity: 1, unit_cost: 180 }, { name: "Bolsa nova", quantity: 1, unit_cost: 150 }] }).value);
+});
+
 test("reposição inválida diz o que falta", () => {
-    const base = { purchased_on: "2026-12-18", status: "bought", items: [{ name: "A", quantity: 1, unit_cost: 100 }] };
+    const base = { purchased_on: "2026-12-18", status: "planned", items: [{ name: "A", quantity: 1, unit_cost: 100 }] };
     assert.ok(C.sanitizeRestock({ ...base, purchased_on: "2026-02-30" }).error);
     assert.ok(C.sanitizeRestock({ ...base, status: "x" }).error);
     assert.ok(C.sanitizeRestock({ ...base, items: [] }).error);
@@ -39,13 +56,58 @@ test("reposição inválida diz o que falta", () => {
     assert.match(C.sanitizeRestock({ ...base, items: [{ name: "A", quantity: 1.5, unit_cost: 1 }] }).error, /quantidade/);
     assert.match(C.sanitizeRestock({ ...base, items: [{ name: "A", quantity: 1 }] }).error, /preço de custo/);
     assert.match(C.sanitizeRestock({ ...base, items: [{ product_id: "1;drop", name: "A", quantity: 1, unit_cost: 1 }] }).error, /inválida/);
+    assert.match(C.sanitizeRestock({ ...base, discount_percent: "101" }).error, /desconto/i);
     assert.match(C.sanitizeRestock({ ...base, discount: 101 }).error, /desconto/i);
     assert.ok(C.sanitizeRestock({ ...base, freight: -5 }).error);
+});
+
+test("depois da entrada no estoque, as bolsas não mudam", () => {
+    const a = [{ product_id: PID, variant_id: VID, name: "Bag Escócia", quantity: 2, unit_cost: 180 }];
+    assert.ok(C.sameRestockItems(a, [{ ...a[0], unit_cost: 175 }]), "preço pode mudar");
+    assert.ok(!C.sameRestockItems(a, [{ ...a[0], quantity: 3 }]));
+    assert.ok(!C.sameRestockItems(a, [{ ...a[0], variant_id: PID }]));
+    assert.ok(!C.sameRestockItems(a, a.concat(a)));
+    const bag = [{ product_id: null, name: "Bolsa nova", quantity: 1, unit_cost: 90, sku: "NOVA-1", color: "Preta" }];
+    assert.ok(!C.sameRestockItems(bag, [{ ...bag[0], sku: "NOVA-2" }]), "SKU da bolsa nova não muda");
+    assert.ok(!C.sameRestockItems(bag, [{ ...bag[0], color: "Café" }]), "cor da bolsa nova não muda");
+    assert.ok(!C.stockStarted({ stock_log: [] }));
+    assert.ok(C.stockStarted({ stock_log: [{ i: 0, status: "manual" }] }));
+});
+
+test("entrada no estoque: o que falta e o que vai para a Olist", () => {
+    const row = { items: [{}, {}, {}], stock_log: [{ i: 0, status: "ok" }, { i: 1, status: "error" }] };
+    assert.deepEqual(C.receivePending(row), [2]);
+    assert.deepEqual(C.receivePending(row, { retry: true }), [1, 2]);
+    assert.deepEqual(C.receivePending({ items: [{}, {}], stock_log: [{ i: 0, status: "part", site: "ok" }, { i: 1, status: "manual" }] }), [0], "parada no meio continua; manual não");
+    const settled = C.settleInterrupted([{ i: 0, status: "doing", site: "ok", olist: "" }, { i: 1, status: "ok" }]);
+    assert.equal(settled[0].status, "error");
+    assert.equal(settled[0].site, "ok");
+    assert.equal(settled[0].olist, "unknown");
+    assert.match(settled[0].msg, /Confira o estoque/);
+    assert.deepEqual(settled[1], { i: 1, status: "ok" });
+    assert.equal(C.newBagVariantSku("ONIX-1", "Café com leite"), "ONIX-1-CAFECOMLEITE");
+    assert.equal(C.newBagVariantSku("ONIX-1", ""), "ONIX-1");
+    assert.deepEqual(C.olistStockEntryBody({ quantity: 3, unitCost: 187.333, restockId: 12 }),
+        { tipo: "E", quantidade: 3, precoUnitario: 187.33, observacoes: "Reposição recebida no painel da MONTÊ (nº 12)" });
+    assert.equal(C.newBagSku({ name: "Bolsa Ônix Média", color: "Café" }, 12, 0), "BOLSAONIXMEDIA-CAFE-R12");
+    assert.equal(C.newBagSku({ name: "" }, 7, 2), "BOLSA-R7-3");
+    const simple = C.olistNewProductBody({ name: "Bolsa Ônix", sku: "ONIX-1", salePrice: 399.9, unitCost: 160.5, quantity: 4 });
+    assert.deepEqual(simple, { sku: "ONIX-1", descricao: "Bolsa Ônix", tipo: "S", unidade: "UN", precos: { preco: 399.9, precoCusto: 160.5 }, estoque: { controlar: true, inicial: 4 } });
+    const withColor = C.olistNewProductBody({ name: "Bolsa Ônix", sku: "ONIX-1", color: "Café", salePrice: 399.9, unitCost: 160.5, quantity: 4 });
+    assert.equal(withColor.tipo, "V");
+    assert.deepEqual(withColor.grade, ["Cor"]);
+    assert.deepEqual(withColor.variacoes, [{ sku: "ONIX-1-CAFE", precos: { preco: 399.9 }, estoque: { inicial: 4 }, grade: [{ chave: "Cor", valor: "Café" }] }]);
+    assert.equal(withColor.estoque.inicial, 0);
+    assert.equal(C.olistErrorText({ status: 400, data: { mensagem: "Dados inválidos", detalhes: [{ campo: "sku", mensagem: "já existe" }] } }), "Dados inválidos · sku: já existe");
+    assert.equal(C.olistErrorText({ status: 503 }), "Olist respondeu 503");
 });
 
 test("custo operacional", () => {
     assert.deepEqual(C.sanitizeOperatingCost({ spent_on: "2026-12-10", category: "motoboy", description: " Entrega  Aldeota ", amount: "25.5" }),
         { value: { spent_on: "2026-12-10", category: "motoboy", description: "Entrega Aldeota", amount: 25.5 } });
+    // sem tipo: o painel não pede mais
+    assert.deepEqual(C.sanitizeOperatingCost({ spent_on: "2026-12-10", amount: "300" }),
+        { value: { spent_on: "2026-12-10", category: null, description: "", amount: 300 } });
     assert.ok(C.sanitizeOperatingCost({ spent_on: "2026-12-10", category: "festa", amount: 10 }).error);
     assert.ok(C.sanitizeOperatingCost({ spent_on: "2026-12-10", category: "linha", amount: 0 }).error);
     assert.ok(C.sanitizeOperatingCost({ spent_on: "ontem", category: "linha", amount: 5 }).error);
