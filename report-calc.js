@@ -63,19 +63,23 @@
         };
     }
 
-    // Destino do lucro: reinvestimento, guardado e o que ainda não teve destino.
-    function profitDestination(r) {
+    // Destino do dinheiro do mês (profit-calc: cash, sem o custo das bolsas, que são compradas com o
+    // reinvestimento): reinvestimento, guardado, pessoal e o que fica na loja. short = parte das
+    // reposições que o reinvestimento não cobriu (saiu do dinheiro da loja).
+    function profitDestination(r, short = 0) {
         const k = r.withdrawnByKind || {};
-        const profitC = Math.max(0, cents(r.profit));
+        const baseC = Math.max(0, cents(r.cash));
         const reinvestC = cents(k.reinvestimento), savedC = cents(k.guardado), personalC = cents(k.pessoal);
-        const outC = reinvestC + savedC + personalC;
-        const leftC = Math.max(0, profitC - outC);
+        const shortC = Math.max(0, cents(short));
+        const outC = reinvestC + savedC + personalC + shortC;
+        const leftC = Math.max(0, baseC - outC);
         const totalC = outC + leftC;
         const part = (key, label, c) => ({ key, label, value: reais(c), share: totalC ? c / totalC : 0 });
         return {
             total: reais(totalC),
-            over: reais(Math.max(0, outC - profitC)),
-            parts: [part("reinvest", "Reinvestimento", reinvestC), part("saved", "Guardado", savedC), part("personal", "Pessoal", personalC), part("left", "Ainda sem destino", leftC)]
+            over: reais(Math.max(0, outC - baseC)),
+            parts: [part("reinvest", "Reinvestimento", reinvestC), part("saved", "Guardado", savedC), part("personal", "Pessoal", personalC)]
+                .concat(shortC ? [part("short", "Reposição além do reinvestimento", shortC)] : [], [part("left", "Fica na loja", leftC)])
         };
     }
 

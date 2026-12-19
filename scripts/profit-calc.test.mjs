@@ -216,6 +216,40 @@ test("retiradas dividem o lucro sem mudar o lucro real", () => {
     assert.equal(over.leftover, -200);
 });
 
+test("dinheiro do mês: as retiradas saem do que as vendas deixaram, sem o custo das bolsas", () => {
+    const resolver = P.costResolver({ productCosts: { a: 200 } });
+    const r = P.profitReport({
+        sales: [{ day: "2026-12-05", total: 1000, net: 950, freight: 30, hasItems: true, items: [{ product_id: "a", name: "A", qty: 1 }] }],
+        operatingCosts: [{ spent_on: "2026-12-06", amount: 100 }],
+        saleCostRates: { "2026-12": 20 },
+        withdrawals: [{ taken_on: "2026-12-15", kind: "reinvestimento", amount: 500 }, { taken_on: "2026-12-15", kind: "pessoal", amount: 200 }],
+        restocks: [{ status: "planned", purchased_on: "2026-12-18", items: [{ product_id: "a", name: "A", quantity: 2, unit_cost: 200 }], freight: 20 }],
+        resolver, from: "2026-12-01", to: "2026-12-31"
+    });
+    assert.equal(r.profit, 600);   // 1000 − 50 − 30 − 200 − 20 − 100
+    assert.equal(r.cash, 800);     // sem o custo das bolsas: elas são compradas com o reinvestimento
+    assert.equal(r.cashLeft, 100); // 800 − 500 − 200; a reposição (420) não sai daqui
+});
+
+test("reinvestimento paga as reposições: o que sobra passa para o mês seguinte", () => {
+    const withdrawals = [
+        { taken_on: "2026-11-15", kind: "reinvestimento", amount: 1000 },
+        { taken_on: "2026-12-15", kind: "reinvestimento", amount: 7487 },
+        { taken_on: "2026-12-15", kind: "pessoal", amount: 6000 },
+        { taken_on: "2027-01-15", kind: "reinvestimento", amount: 500 }   // depois do mês
+    ];
+    const restocks = [
+        { status: "bought", purchased_on: "2026-11-20", items: [{ name: "A", quantity: 5, unit_cost: 160 }] },                    // 800
+        { status: "planned", purchased_on: "2026-12-18", items: [{ name: "Louvre", quantity: 6, unit_cost: 130 }], freight: 65.9 } // 845,90
+    ];
+    assert.deepEqual(P.reinvestFund({ withdrawals, restocks, from: "2026-11-01", to: "2026-11-30" }), { carried: 0, added: 1000, used: 800, left: 200 });
+    assert.deepEqual(P.reinvestFund({ withdrawals, restocks, from: "2026-12-01", to: "2026-12-31" }), { carried: 200, added: 7487, used: 845.9, left: 6841.1 });
+    // Reposição maior que o reinvestimento: o que faltou saiu do dinheiro da loja e não vira dívida no mês seguinte.
+    const short = P.reinvestFund({ withdrawals: [], restocks, from: "2026-12-01", to: "2026-12-31" });
+    assert.deepEqual(short, { carried: 0, added: 0, used: 845.9, left: -845.9 });
+    assert.deepEqual(P.reinvestFund({ from: "2026-12-01", to: "2026-12-31" }), { carried: 0, added: 0, used: 0, left: 0 });
+});
+
 test("objetivos: o que foi guardado, quanto falta, por mês até a data e ritmo", () => {
     const goals = [
         { id: 1, name: "Máquina", target_amount: 5000, target_date: "2027-05-31" },

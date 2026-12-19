@@ -637,6 +637,11 @@ html[data-theme] .wd-dot{width:10px;height:10px;border-radius:50%}
 html[data-theme] .wd-name{color:var(--ax-ink-2);font-size:13px}
 html[data-theme] .wd-item b{grid-column:2;font-weight:500;font-size:17px;font-variant-numeric:tabular-nums;white-space:nowrap}
 html[data-theme] .wd-split .is-alert{margin:0;color:var(--ax-critical)}
+html[data-theme] .wd-item small{grid-column:2;color:var(--ax-ink-2);font-size:12px;line-height:1.35}
+html[data-theme] .wd-bar .is-short{background:var(--ax-critical)}
+html[data-theme] .restock-fund{margin:4px 0 0;color:var(--ax-ink);font-size:14px;font-weight:500}
+/* Seções sem texto de explicação: a dica vazia não ocupa espaço. */
+html[data-theme] .field-help:empty{display:none}
 html[data-theme] #withdrawError:empty{display:none}
 
 html[data-theme] .admin-product-cost{margin-top:2px;color:var(--ax-ink-2);font-size:12px}

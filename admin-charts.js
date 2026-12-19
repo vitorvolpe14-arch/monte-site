@@ -89,9 +89,7 @@ function renderVisitsChart(series,anon){
     return {value:b.daily,label:shortDate(chartDay(b.first)),muted:hasAnon&&!b.anon,tip};
   });
   const since=anon&&anon.since?shortDate(chartDay({date:anon.since})):"";
-  if(hint)hint.textContent=(hasAnon
-    ?`Todas as visitas de cada dia, contadas de forma anônima (sem cookies) · média de ${fmtInt(Math.round(avg))} por dia.${days.some(d=>!d.anon)?` Em cinza, os dias antes de ${since}: só quem aceitou as estatísticas.`:""}`
-    :`Visitantes únicos em cada dia (só quem aceitou as estatísticas) · média de ${fmtInt(Math.round(avg))} por dia.`)+` ${chartHow()} para ver o dia, com os pedidos e o faturamento.${weekly?" Aqui cada coluna é uma semana (média por dia).":""}`;
+  if(hint)hint.textContent=`Média de ${fmtInt(Math.round(avg))} por dia.`;
   drawColumns(box,items);
   // Tabela: o mesmo conteúdo, sem precisar passar o mouse (do dia mais recente ao mais antigo).
   if(table)setHTML(table,`<table class="table"><thead><tr><th>DIA</th>${hasAnon?"<th>VISITAS</th>":""}<th>${hasAnon?"ACEITARAM AS ESTATÍSTICAS":"VISITANTES"}</th><th>PÁGINAS VISTAS</th><th>PEDIDOS PAGOS</th><th>CONVERSÃO</th><th>FATURAMENTO</th></tr></thead><tbody>${days.slice().reverse().map(d=>`<tr><td>${esc(chartDayLabel(d))}</td>${hasAnon?`<td>${d.anon?fmtInt(d.visits):"—"}</td>`:""}<td>${fmtInt(d.visitors)}</td><td>${fmtInt(d.anon?d.anonPageViews:d.pageViews)}</td><td>${fmtInt(d.purchases)}</td><td>${pct(d.conversion)}</td><td>${money(d.revenue)}</td></tr>`).join("")}</tbody></table>`);
@@ -110,7 +108,7 @@ function renderWeekdayChart(series){
   if(best<0){box._geo=null;box._items=null;setHTML(box,'<p class="rank-empty">Sem visitas registradas no período.</p>');if(hint)hint.textContent="Nenhuma visita registrada no período.";if(table)setHTML(table,"");return}
   const name=x=>WEEKDAY_NAMES[x.weekday][1];
   box.setAttribute("aria-label",`Gráfico de colunas da média de visitantes por dia da semana. Mais movimento: ${name(w[best])}, média de ${fmtInt(Math.round(w[best].avg))}.`);
-  if(hint)hint.textContent=(days.length<14?(hasAnon?`A contagem de todas as visitas começou há ${days.length} ${plural(days.length,"dia","dias")}: a comparação fica melhor com 2 semanas ou mais. `:"Escolha 30 dias ou mais para comparar melhor os dias da semana. "):"")+`Média de ${hasAnon?"visitas":"visitantes"} em cada dia da semana. Mais movimento: ${name(w[best])} (média de ${fmtInt(Math.round(w[best].avg))} por dia), um bom dia para postar novidades e mandar SMS.`;
+  if(hint)hint.textContent=`Mais movimento: ${name(w[best])}.`;
   drawColumns(box,w.map((x,i)=>({value:x.avg,label:WEEKDAY_NAMES[x.weekday][0],muted:i!==best,tip:x.n
     ?[name(x),`média de ${fmtInt(Math.round(x.avg))} ${hasAnon?plural(Math.round(x.avg),"visita","visitas"):plural(Math.round(x.avg),"visitante","visitantes")}`,`${x.n} ${plural(x.n,"dia","dias")} no período · ${fmtInt(x.visitors)} no total`,`conversão de ${pct(x.conversion)}`]
     :[name(x),"sem dias no período","",""]})),{allLabels:true});
@@ -206,15 +204,13 @@ function renderPaceChart(cur,prev,r){
   // Compara com o fim do período anterior (como o cartão de Faturamento): 01/11 a 30/11 contra
   // 01/10 a 31/10 inteiro, não só até 30/10.
   const nowV=a[n-1],k=pn-1,thenV=b[k];
-  const netText=x=>x?`líquido ${x.approx?"≈ ":""}${money(x.net)}`:"";
   const legend=$("dashPaceLegend");
   if(legend)setHTML(legend,`<span class="lg"><i class="lg-line"></i>${esc(r.days===1?"Hoje":"Este período")}</span><span class="lg"><i class="lg-line is-prev"></i>${esc(r.prevLabel)}</span>`);
   const hint=$("dashPaceHint");
   if(hint){const diff=thenV?(nowV-thenV)/thenV*100:0,dir=!thenV?(nowV?"up":"flat"):window.DashCompare.trend(nowV,thenV);
     const pctText=Math.abs(diff).toLocaleString("pt-BR",{maximumFractionDigits:Math.abs(diff)<10?1:0})+"%";
-    const nowNet=an&&an[n-1]?` (${netText(an[n-1])})`:"",thenNet=bn&&bn[k]?`; ${netText(bn[k])}`:"";
-    const prevName=r.prevLabel,vs=!thenV?`; em ${prevName} não houve vendas`:dir==="flat"?`, igual a ${prevName} (${money(thenV)}${thenNet})`:`, ${pctText} ${dir==="up"?"acima de":"abaixo de"} ${prevName} (${money(thenV)}${thenNet})`;
-    hint.textContent=!nowV&&!thenV?"Faturamento somado dia a dia. Nenhuma venda nos dois períodos.":`Faturamento somado dia a dia: ${money(nowV)} até ${shortDate(r.end)}${nowNet}${vs}. ${chartHow()} para ver cada dia.`}
+    const prevName=r.prevLabel;
+    hint.textContent=!nowV&&!thenV?"Nenhuma venda nos dois períodos.":`${money(nowV)} até ${shortDate(r.end)}${!thenV?"":dir==="flat"?`, igual a ${prevName}`:`, ${pctText} ${dir==="up"?"acima de":"abaixo de"} ${prevName}`}.`}
   box.setAttribute("aria-label",`Gráfico de linhas do faturamento acumulado: ${money(nowV)} neste período e ${money(thenV)} em ${r.prevLabel}.`);
   const W=Math.round(box.clientWidth);
   if(!W){box._pending=true;box._geo=null;return}
@@ -268,7 +264,7 @@ function renderGoalChart(p){
   const box=$("dashGoalChart");if(!box)return;
   box._goal=p;
   const hint=$("dashGoalChartHint");
-  if(hint)hint.textContent=`Verde: o que a loja já faturou, somado dia a dia. Cinza tracejado: o ritmo para bater a meta${p.hasProjection?"; verde tracejado: onde o mês fecha se continuar assim":""}. ${chartHow()} para ver cada dia.`;
+  if(hint)hint.textContent="";
   box.setAttribute("aria-label",`Gráfico da meta do mês: ${money(p.actual)} faturados de ${money(p.goal)}; o ritmo da meta pedia ${money(p.expected)} até agora.${p.hasProjection?` Previsão do mês: ${money(p.projection)}.`:""}`);
   const W=Math.round(box.clientWidth);
   if(!W){box._pending=true;box._geo=null;return}
