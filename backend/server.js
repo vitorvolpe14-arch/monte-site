@@ -5824,7 +5824,7 @@ app.get("/api/admin/monthly-goals", requireAdmin, async (req, res) => {
 
 app.put("/api/admin/monthly-goals", requireAdmin, async (req, res) => {
     try {
-        // { goals: {...} }: várias metas de uma vez (Financeiro → Projeção do ano); senão, { month, target }.
+        // { goals: {...} }: várias metas de uma vez (Financeiro → Projeção do semestre); senão, { month, target }.
         const body = req.body || {};
         const result = body.goals ? applyMonthlyGoals(await loadMonthlyGoals(), body) : applyMonthlyGoal(await loadMonthlyGoals(), body);
         if (result.error) return res.status(400).json({ success: false, message: result.error });
@@ -5840,7 +5840,8 @@ app.put("/api/admin/monthly-goals", requireAdmin, async (req, res) => {
     }
 });
 
-// Projeção do ano (painel, Financeiro): metas dos 6 primeiros meses e do ano, e a projeção mês a mês.
+// Projeção do semestre (painel, Financeiro): os 6 meses, cada um com a sua meta; os trimestres e o
+// semestre são a soma dos meses.
 async function loadRevenuePlan() {
     const rows = await supabaseRequest("kv_store_48db9b7e?key=eq." + REVENUE_PLAN_KEY + "&select=value&limit=1", { method: "GET" });
     return normalizeRevenuePlan(rows?.[0]?.value);
@@ -5851,7 +5852,7 @@ app.get("/api/admin/revenue-plan", requireAdmin, async (req, res) => {
         const { plan } = await loadRevenuePlan();
         return res.json({ success: true, plan });
     } catch (error) {
-        console.error("Admin projeção do ano GET:", error);
+        console.error("Admin projeção do semestre GET:", error);
         return res.status(500).json({ success: false, message: "Não foi possível carregar a projeção." });
     }
 });
@@ -5867,7 +5868,7 @@ app.put("/api/admin/revenue-plan", requireAdmin, async (req, res) => {
         });
         return res.json({ success: true, plan: result.value.plan });
     } catch (error) {
-        console.error("Admin projeção do ano PUT:", error);
+        console.error("Admin projeção do semestre PUT:", error);
         return res.status(500).json({ success: false, message: "Não foi possível salvar a projeção." });
     }
 });

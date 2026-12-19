@@ -1,4 +1,4 @@
-// Testes da projeção do ano (revenue-plan.js) e do que o servidor guarda (backend/revenue-plan.js).
+// Testes da projeção do semestre (revenue-plan.js) e do que o servidor guarda (backend/revenue-plan.js).
 // Rodar: node --test scripts/*.test.mjs
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -44,55 +44,74 @@ test("fator de crescimento: os meses somam o total", () => {
     assert.equal(P.growthFactor(0, 6, 3000), null);
 });
 
-test("projeção em duas fases: 6 meses somam a meta do semestre e 12 somam a do ano", () => {
-    const plan = P.buildPlan({ start: "2027-01", half: 90000, year: 210000, base: 12000 });
-    assert.equal(plan.months.length, 12);
+test("divisão automática: os 6 meses somam a meta do semestre, crescendo a partir da base", () => {
+    const plan = P.buildPlan({ start: "2027-01", half: 90000, base: 12000 });
+    assert.equal(plan.months.length, 6);
     assert.equal(plan.months[0].key, "2027-01");
-    assert.equal(plan.months[11].key, "2027-12");
-    assert.equal(sum(plan.months.slice(0, 6)), 90000);
-    assert.equal(sum(plan.months), 210000);
-    assert.equal(plan.growth.length, 2);
-    // Cresce todo mês, a partir do ponto de partida.
-    plan.months.forEach((m, i) => assert.ok(m.target > (i ? plan.months[i - 1].target : 12000), `${m.key} cresce`));
-    // Reais inteiros (o último de cada fase acerta a soma).
-    plan.months.forEach((m, i) => { if (i !== 5 && i !== 11) assert.equal(m.target, Math.round(m.target)); });
+    assert.equal(plan.months[5].key, "2027-06");
+    assert.equal(sum(plan.months), 90000);
     assert.equal(plan.half, 90000);
-    assert.equal(plan.year, 210000);
     assert.equal(plan.base, 12000);
+    // Trimestres: soma dos 3 primeiros e dos 3 últimos meses.
+    assert.equal(plan.quarters.length, 2);
+    assert.equal(plan.quarters[0], sum(plan.months.slice(0, 3)));
+    assert.equal(plan.quarters[1], sum(plan.months.slice(3)));
+    assert.equal(plan.quarters[0] + plan.quarters[1], 90000);
+    // Cresce todo mês, a partir do ponto de partida, na mesma porcentagem.
+    plan.months.forEach((m, i) => assert.ok(m.target > (i ? plan.months[i - 1].target : 12000), `${m.key} cresce`));
+    assert.ok(Math.abs(plan.months[2].target / plan.months[1].target - (1 + plan.growth)) < 0.01);
+    // Reais inteiros (o último mês acerta a soma).
+    plan.months.forEach(m => assert.equal(m.target, Math.round(m.target)));
 });
 
-test("sem a meta dos 6 meses: uma taxa só para os 12 meses", () => {
-    const plan = P.buildPlan({ start: "2027-03", year: 200000, base: 10000 });
-    assert.equal(plan.half, null);
-    assert.equal(plan.growth.length, 1);
-    assert.equal(sum(plan.months), 200000);
-    const r = plan.growth[0] + 1;
-    assert.ok(Math.abs(plan.months[3].target / plan.months[2].target - r) < 0.01);
+test("sem vendas para servir de base: o mesmo valor todo mês", () => {
+    const plan = P.buildPlan({ start: "2027-01", half: 60000, base: 0 });
+    plan.months.forEach(m => assert.equal(m.target, 10000));
+    assert.deepEqual(plan.quarters, [30000, 30000]);
+    assert.ok(Math.abs(plan.growth) < 1e-9);
 });
 
-test("sem vendas para servir de base: a primeira fase fica igual todo mês", () => {
-    const plan = P.buildPlan({ start: "2027-01", half: 60000, year: 180000, base: 0 });
-    plan.months.slice(0, 6).forEach(m => assert.equal(m.target, 10000));
-    assert.ok(Math.abs(plan.growth[0]) < 1e-9);
-    assert.equal(sum(plan.months), 180000);
-    assert.ok(plan.months[6].target > 10000);
+test("divisão automática: metas impossíveis voltam com o motivo", () => {
+    assert.match(P.buildPlan({ start: "2027-01", base: 1000 }).error, /semestre/);
+    assert.match(P.buildPlan({ start: "2027-13", half: 5000 }).error, /mês/);
+    assert.match(P.buildPlan({ start: "2027-01", half: 1, base: 10000 }).error, /muito abaixo/);
 });
 
-test("metas impossíveis voltam com o motivo", () => {
-    assert.match(P.buildPlan({ start: "2027-01", half: 100000, year: 90000, base: 1000 }).error, /maior que a dos 6/);
-    assert.match(P.buildPlan({ start: "2027-01", half: 50000, base: 1000 }).error, /ano/);
-    assert.match(P.buildPlan({ start: "2027-13", year: 5000 }).error, /mês/);
-    assert.match(P.buildPlan({ start: "2027-01", half: 100, year: 200, base: 10000 }).error, /muito abaixo/);
+test("meses escolhidos à mão: os trimestres e o semestre são a soma", () => {
+    const plan = P.planFromMonths({ start: "2026-11", values: [10000, 12000.5, 15000, 9000, 11000, 20000], base: 8000.4 });
+    assert.equal(plan.error, undefined);
+    assert.deepEqual(plan.months.map(m => m.key), ["2026-11", "2026-12", "2027-01", "2027-02", "2027-03", "2027-04"]);
+    assert.equal(plan.months[1].target, 12000.5);
+    assert.deepEqual(plan.quarters, [37000.5, 40000]);
+    assert.equal(plan.half, 77000.5);
+    assert.equal(plan.base, 8000.4);
+    // Pode cair de um mês para outro: vale o que o dono escolheu.
+    assert.ok(plan.months[3].target < plan.months[2].target);
+    // Mês zerado ou em branco: diz qual.
+    const bad = P.planFromMonths({ start: "2027-01", values: [1000, 1000, NaN, 1000, 1000, 1000] });
+    assert.equal(bad.month, 2);
+    assert.match(bad.error, /maior que zero/);
+    assert.equal(P.planFromMonths({ start: "2027-01", values: [1000, 0, 1000, 1000, 1000, 1000] }).month, 1);
+    assert.ok(P.planFromMonths({ start: "2027-01", values: [1000, 1000] }).error);
+    assert.ok(P.planFromMonths({ start: "x", values: [1, 1, 1, 1, 1, 1] }).error);
 });
 
-test("acompanhamento: realizado, diferença, mês em andamento e quanto falta por mês", () => {
-    const plan = P.buildPlan({ start: "2027-01", half: 60000, year: 180000, base: 0 }); // 10.000 por mês no 1º semestre
+test("crescimento médio do primeiro ao último mês", () => {
+    assert.ok(Math.abs(P.averageGrowth([10000, 11000, 12100]) - 0.1) < 1e-9);
+    assert.equal(P.averageGrowth([5000, 5000, 5000]), 0);
+    assert.ok(P.averageGrowth([10000, 9000, 8100]) < 0);
+    assert.equal(P.averageGrowth([0, 100]), 0);
+    assert.equal(P.averageGrowth([100]), 0);
+});
+
+test("acompanhamento: realizado, mês em andamento e quanto falta no semestre e em cada trimestre", () => {
+    const plan = P.planFromMonths({ start: "2027-01", values: [10000, 10000, 10000, 12000, 12000, 12000] });
     const now = new Date(2027, 2, 16, 12); // 16/03, meio do dia: 15,5 dias de 31
     const totals = { "2027-01": 12000, "2027-02": 8000, "2027-03": 5000, "2027-04": 99999 };
     const t = P.track(plan, totals, now);
     assert.equal(t.started, true);
     assert.equal(t.ended, false);
-    assert.deepEqual(t.rows.slice(0, 4).map(r => r.state), ["past", "past", "current", "future"]);
+    assert.deepEqual(t.rows.map(r => r.state), ["past", "past", "current", "future", "future", "future"]);
     assert.equal(t.rows[0].diff, 2000);
     assert.equal(t.rows[1].diff, -2000);
     assert.equal(t.rows[3].actual, 0, "mês que ainda não chegou não tem realizado");
@@ -102,53 +121,78 @@ test("acompanhamento: realizado, diferença, mês em andamento e quanto falta po
     assert.equal(t.current.key, "2027-03");
     assert.equal(t.current.expected, 5000); // 10.000 × 15,5/31
     assert.equal(t.current.forecast, 10000); // 5.000 em 15,5 dias → 10.000 em 31
+    // 1º trimestre: janeiro a março, em andamento.
+    const [q1, q2] = t.quarters;
+    assert.equal(q1.from, "2027-01");
+    assert.equal(q1.to, "2027-03");
+    assert.equal(q1.target, 30000);
+    assert.equal(q1.actual, 25000);
+    assert.equal(q1.expected, 25000);
+    assert.equal(q1.remaining, 5000);
+    assert.equal(q1.monthsLeft, 1);
+    assert.equal(q1.perMonth, 5000);
+    assert.equal(q1.started, true);
+    assert.equal(q1.done, false);
+    // 2º trimestre: abril a junho, ainda não começou.
+    assert.equal(q2.from, "2027-04");
+    assert.equal(q2.target, 36000);
+    assert.equal(q2.actual, 0);
+    assert.equal(q2.started, false);
+    assert.equal(q2.perMonth, 12000);
+    // Semestre.
+    assert.equal(t.half.target, 66000);
     assert.equal(t.half.actual, 25000);
-    assert.equal(t.half.expected, 25000);
     assert.equal(t.half.diff, 0);
-    assert.equal(t.half.remaining, 35000);
+    assert.equal(t.half.remaining, 41000);
     assert.equal(t.half.monthsLeft, 4); // março a junho
-    assert.equal(t.half.perMonth, 8750);
-    assert.equal(t.year.target, 180000);
-    assert.equal(t.year.monthsLeft, 10);
-    assert.equal(t.year.reached, false);
+    assert.equal(t.half.perMonth, 10250);
+    assert.equal(t.half.reached, false);
 });
 
 test("acompanhamento antes de começar e depois de acabar", () => {
-    const plan = P.buildPlan({ start: "2027-01", half: 60000, year: 180000, base: 0 });
+    const plan = P.buildPlan({ start: "2027-01", half: 60000, base: 0 });
     const before = P.track(plan, { "2026-12": 9000 }, new Date(2026, 11, 19));
     assert.equal(before.started, false);
     assert.equal(before.current, null);
-    assert.equal(before.year.actual, 0);
-    assert.equal(before.year.perMonth, 15000);
+    assert.equal(before.half.actual, 0);
+    assert.equal(before.half.perMonth, 10000);
+    assert.equal(before.quarters[0].started, false);
     const totals = Object.fromEntries(plan.months.map(m => [m.key, m.target + 1]));
-    const after = P.track(plan, totals, new Date(2028, 1, 1));
+    const after = P.track(plan, totals, new Date(2027, 7, 1));
     assert.equal(after.ended, true);
-    assert.equal(after.year.done, true);
-    assert.equal(after.year.reached, true);
-    assert.equal(after.year.perMonth, 0);
+    assert.equal(after.half.done, true);
+    assert.equal(after.half.reached, true);
+    assert.equal(after.half.perMonth, 0);
+    assert.ok(after.quarters.every(q => q.done && q.reached));
 });
 
-test("servidor: guarda a projeção que soma as metas e recusa o resto", () => {
-    const plan = P.buildPlan({ start: "2027-01", half: 90000, year: 210000, base: 12000 });
+test("servidor: guarda os 6 meses, calcula os trimestres e o semestre, e recusa o resto", () => {
+    const plan = P.planFromMonths({ start: "2027-01", values: [10000, 11000, 12000, 13000, 14000, 15000.5], base: 9000 });
     const now = new Date("2026-12-19T15:00:00Z");
-    const ok = S.applyRevenuePlan({ plan }, now);
+    // O servidor não confia nas somas que vêm do painel.
+    const ok = S.applyRevenuePlan({ plan: { start: plan.start, base: plan.base, months: plan.months, half: 1, quarters: [1, 1] } }, now);
     assert.equal(ok.error, undefined);
     assert.equal(ok.value.plan.start, "2027-01");
-    assert.equal(ok.value.plan.months.length, 12);
+    assert.equal(ok.value.plan.months.length, 6);
+    assert.equal(ok.value.plan.half, 75000.5);
+    assert.deepEqual(ok.value.plan.quarters, [33000, 42000.5]);
+    assert.equal(ok.value.plan.base, 9000);
     assert.equal(ok.value.plan.updated_at, "2026-12-19T15:00:00.000Z");
     assert.deepEqual(S.normalizeRevenuePlan(ok.value), ok.value);
-    // Sem a meta dos 6 meses também vale.
-    assert.equal(S.applyRevenuePlan({ plan: P.buildPlan({ start: "2027-01", year: 120000, base: 5000 }) }).error, undefined);
     // Apagar.
     assert.deepEqual(S.applyRevenuePlan({ plan: null }), { value: { plan: null } });
-    // Meses que não somam o ano, mês fora de ordem, meses a menos, semestre maior que o ano.
+    // Mês fora de ordem, meses a menos ou a mais, mês zerado, começo que não bate.
     const bad = (patch, months) => S.applyRevenuePlan({ plan: { ...plan, ...patch, months: months || plan.months } }).error;
-    assert.ok(bad({ year: 250000 }));
-    assert.ok(bad({}, plan.months.map((m, i) => (i === 3 ? { ...m, key: "2027-09" } : m))));
-    assert.ok(bad({}, plan.months.slice(0, 11)));
-    assert.ok(bad({ half: 300000 }));
+    assert.match(bad({}, plan.months.map((m, i) => (i === 3 ? { ...m, key: "2027-09" } : m))), /6 seguidos/);
+    assert.ok(bad({}, plan.months.slice(0, 5)));
+    assert.ok(bad({}, [...plan.months, { key: "2027-07", target: 1000 }]));
+    assert.ok(bad({}, plan.months.map((m, i) => (i === 2 ? { ...m, target: 0 } : m))));
     assert.ok(bad({ start: "2027-02" }));
     assert.ok(S.applyRevenuePlan({}).error);
+    // A projeção antiga, de 12 meses, não vale mais.
+    const old = P.buildPlan({ start: "2027-01", half: 60000, base: 0 }).months;
+    const twelve = [...old, ...old.map((m, i) => ({ key: P.shiftKey("2027-07", i), target: m.target }))];
+    assert.deepEqual(S.normalizeRevenuePlan({ plan: { start: "2027-01", half: 60000, year: 120000, months: twelve } }), { plan: null });
     assert.deepEqual(S.normalizeRevenuePlan({ plan: { start: "lixo" } }), { plan: null });
     assert.deepEqual(S.normalizeRevenuePlan(null), { plan: null });
 });
@@ -169,11 +213,13 @@ test("aba Financeiro: projeção, lucro real, custos, retiradas e objetivos fica
     const section = id => { const start = html.indexOf(`<section id="${id}"`); return html.slice(start, html.indexOf("\n    </section>", start)); };
     const finance = section("financeSection"), dashboard = section("dashboardSection");
     assert.match(html, /data-section="finance"/, "botão Financeiro no menu");
-    for (const id of ["planBody", "planChart", "planTable", "profitBody", "restockList", "saleCostForm", "opexForm", "withdrawForm", "goalsList"]) {
+    for (const id of ["planBody", "planMonths", "planChart", "planTable", "profitBody", "restockList", "saleCostForm", "opexForm", "withdrawForm", "goalsList"]) {
         assert.ok(finance.includes(`id="${id}"`), `${id} no Financeiro`);
         assert.ok(!dashboard.includes(`id="${id}"`), `${id} fora da Visão geral`);
     }
     assert.ok(dashboard.includes('id="dashGoal"'), "a Meta do mês continua na Visão geral");
+    assert.ok(finance.includes("Projeção do semestre"), "projeção semestral");
+    assert.ok(!html.includes('id="planYear"'), "sem a meta do ano");
     const scripts = [...html.matchAll(/<script src="([^"?]+)/g)].map(m => m[1]);
     assert.ok(scripts.indexOf("revenue-plan.js") > -1 && scripts.indexOf("revenue-plan.js") < scripts.indexOf("admin-plan.js"), "revenue-plan.js antes do admin-plan.js");
 });

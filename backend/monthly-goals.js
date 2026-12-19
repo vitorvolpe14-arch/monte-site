@@ -50,7 +50,7 @@ function applyMonthlyGoal(stored, body) {
 }
 
 // Pedido do painel { goals: { "2027-01": 16200, … } } → várias metas de uma vez (Financeiro →
-// Projeção do ano → "Usar como meta de cada mês"). Troca só os meses enviados; os outros ficam.
+// Projeção do semestre → "Usar como meta de cada mês"). Troca só os meses enviados; os outros ficam.
 function applyMonthlyGoals(stored, body) {
     const source = body && body.goals;
     if (!source || typeof source !== "object" || Array.isArray(source)) return { error: "Metas inválidas." };

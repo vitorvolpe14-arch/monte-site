@@ -809,18 +809,37 @@ html[data-theme] .report-table td:last-child,html[data-theme] .report-table th:l
   html[data-theme] .rp-seg,html[data-theme] .rp-sw,html[data-theme] .rk-meter i,html[data-theme] .rr-bar i,html[data-theme] .dc-bar{-webkit-print-color-adjust:exact;print-color-adjust:exact}
 }
 
-/* ---------- Financeiro: projeção do ano ----------
-   Mesmo desenho da Meta do mês (barras de progresso e quadros cinza). No gráfico, a coluna cinza
-   é a projeção e a lima, mais fina e por dentro (com um anel da cor do cartão), é o realizado. */
+/* ---------- Financeiro: projeção do semestre ----------
+   Mesmo desenho da Meta do mês (barras de progresso e quadros cinza). O semestre fica em cima e os
+   dois trimestres lado a lado embaixo. No formulário, os 6 meses em dois quadros, um por trimestre.
+   No gráfico, a coluna cinza é a projeção e a lima, mais fina e por dentro (com um anel da cor do
+   cartão), é o realizado. */
 html[data-theme] .plan-panel{margin:0 0 8px}
 html[data-theme] .plan-panel .panel-head{align-items:center}
 html[data-theme] .plan-form{display:grid;gap:12px;margin:4px 0 22px}
-html[data-theme] .plan-fields{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+html[data-theme] .plan-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;max-width:640px}
 html[data-theme] .plan-fields label{display:grid;gap:6px}
 html[data-theme] .plan-preview{margin:0;max-width:760px}
 html[data-theme] .plan-preview:empty,html[data-theme] .plan-form .error:empty{display:none}
-html[data-theme] .plan-targets{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px 32px}
-html[data-theme] .plan-targets.is-single{grid-template-columns:1fr}
+html[data-theme] .plan-months{min-width:0;margin:0;padding:0;border:0}
+html[data-theme] .plan-months legend{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px;margin:0 0 8px;padding:0;color:var(--ax-ink);font-size:14px;font-weight:600}
+html[data-theme] .plan-months legend .field-help{margin:0;font-weight:400}
+html[data-theme] .plan-quarters{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+html[data-theme] .plan-quarter{display:grid;gap:10px;min-width:0;padding:14px 16px;border-radius:20px;background:var(--ax-surface-2)}
+html[data-theme] .plan-quarter-head,html[data-theme] .plan-quarter-total{display:flex;align-items:baseline;justify-content:space-between;gap:12px;font-size:13px}
+html[data-theme] .plan-quarter-title{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 8px;min-width:0}
+html[data-theme] .plan-quarter-title span{color:var(--ax-ink);font-weight:600}
+html[data-theme] .plan-quarter-title small{color:var(--ax-ink-2);font-size:12px}
+html[data-theme] .plan-quarter-head b,html[data-theme] .plan-quarter-total b{color:var(--ax-ink);font-weight:600;font-variant-numeric:tabular-nums}
+html[data-theme] .plan-month-row{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+html[data-theme] .plan-month{display:grid;gap:4px;min-width:0}
+html[data-theme] .plan-month-name{overflow:hidden;color:var(--ax-ink-2);font-size:12px;white-space:nowrap;text-overflow:ellipsis}
+html[data-theme] .plan-month input{min-width:0;background:var(--ax-surface);font-variant-numeric:tabular-nums}
+html[data-theme] .plan-quarter-total{grid-column:1 / -1;padding:2px 16px 0;font-size:14px}
+html[data-theme] .plan-quarter-total span{color:var(--ax-ink);font-weight:600}
+html[data-theme] .plan-targets{display:grid;gap:22px}
+html[data-theme] .plan-quarter-targets{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px 32px;padding-top:18px;border-top:1px solid var(--ax-surface-2)}
+html[data-theme] .plan-target.is-quarter .goal-actual{font-size:clamp(1.5rem,2.4vw,1.875rem)}
 html[data-theme] .plan-target{min-width:0}
 html[data-theme] .plan-target-head{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:4px 12px;margin-bottom:6px}
 html[data-theme] .plan-target-head small{color:var(--ax-ink-2);font-size:12px}
@@ -855,7 +874,8 @@ html[data-theme] .plan-goals{display:flex;flex-wrap:wrap;align-items:center;gap:
 html[data-theme] .plan-goals p{margin:0}
 html[data-theme] .plan-goals button[hidden]{display:none}
 @media (max-width:800px){
-  html[data-theme] .plan-fields,html[data-theme] .plan-targets{grid-template-columns:1fr}
+  html[data-theme] .plan-fields,html[data-theme] .plan-quarters,html[data-theme] .plan-quarter-targets{grid-template-columns:1fr}
+  html[data-theme] .plan-quarter-title{display:grid}
   html[data-theme] .plan-panel .panel-head button{width:auto}
   html[data-theme] .plan-panel .panel-head>div{flex-basis:auto}
 }

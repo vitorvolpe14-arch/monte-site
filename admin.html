@@ -16,7 +16,7 @@
 <meta name="theme-color" content="#0f0f0f">
 <script src="admin-theme.js?v=20261112-escuro"></script>
 <link rel="stylesheet" href="admin.css?v=20261116-push">
-<link rel="stylesheet" href="admin-axis.css?v=20261219-financeiro">
+<link rel="stylesheet" href="admin-axis.css?v=20261219-semestre">
 </head>
 <body>
 <div id="loginView" class="auth-view">
@@ -173,17 +173,20 @@
     </section>
 
     <section id="financeSection" class="section hidden" aria-labelledby="financeTitle">
-      <div class="section-head"><div class="section-head-text"><p class="eyebrow">FINANCEIRO</p><h1 id="financeTitle">Financeiro</h1><p class="section-desc">Projeção do ano, lucro real, custos, retiradas e objetivos.</p></div></div>
+      <div class="section-head"><div class="section-head-text"><p class="eyebrow">FINANCEIRO</p><h1 id="financeTitle">Financeiro</h1><p class="section-desc">Projeção do semestre, lucro real, custos, retiradas e objetivos.</p></div></div>
 
       <section class="panel plan-panel" aria-labelledby="planTitle">
-        <div class="panel-head"><div><h2 id="planTitle">Projeção do ano</h2><p id="planHint" class="field-help"></p></div><button type="button" id="planEdit" hidden>Fazer projeção</button></div>
+        <div class="panel-head"><div><h2 id="planTitle">Projeção do semestre</h2><p id="planHint" class="field-help"></p></div><button type="button" id="planEdit" hidden>Fazer projeção</button></div>
         <form id="planForm" class="plan-form" autocomplete="off" novalidate hidden>
           <div class="plan-fields">
             <label>Começa em<select id="planStart"></select></label>
-            <label>Meta dos 6 primeiros meses (R$)<input id="planHalf" inputmode="decimal" placeholder="Ex.: 90.000,00"></label>
-            <label>Meta do ano, 12 meses (R$)<input id="planYear" inputmode="decimal" placeholder="Ex.: 210.000,00" required></label>
+            <label>Meta do semestre, 6 meses (R$)<input id="planHalf" inputmode="decimal" placeholder="Ex.: 180.000,00" required></label>
           </div>
           <p id="planPreview" class="field-help plan-preview" aria-live="polite"></p>
+          <fieldset class="plan-months">
+            <legend>Mês a mês <span class="field-help">divididos pela meta; troque o valor de qualquer mês</span></legend>
+            <div id="planMonths" class="plan-quarters"></div>
+          </fieldset>
           <p id="planError" class="error" aria-live="polite"></p>
           <div class="goal-form-actions"><button type="submit" id="planSave">Salvar projeção</button><button type="button" id="planCancel" class="secondary">Cancelar</button><button type="button" id="planRemove" class="danger-button" hidden>Apagar projeção</button></div>
         </form>
@@ -653,8 +656,8 @@
 <script src="admin-costs.js?v=20261219-reserva"></script>
 <script src="report-calc.js?v=20261219-nomes"></script>
 <script src="admin-report.js?v=20261219-financeiro"></script>
-<script src="revenue-plan.js?v=20261219-financeiro"></script>
-<script src="admin-plan.js?v=20261219-financeiro"></script>
+<script src="revenue-plan.js?v=20261219-semestre"></script>
+<script src="admin-plan.js?v=20261219-semestre"></script>
 <script src="admin-carousel.js?v=20261104-previa-link"></script>
 <script src="sms-text.js?v=20261110-sms-motivo"></script>
 <script src="admin-sms.js?v=20261110-sms-arquivo"></script>
