@@ -281,6 +281,24 @@ test("marketing (bolsas para influenciadoras): pesa no lucro real, não sai da l
     assert.equal(b.reinvest.amount, 960, "só os R$ 40 do reinvestimento");
 });
 
+test("reserva (bolsa danificada, sacola rasgada, conserto): pesa no lucro real, não sai da loja nem do reinvestimento", () => {
+    const operatingCosts = [
+        { spent_on: "2026-12-06", amount: 100 },                                    // loja
+        { spent_on: "2026-12-16", amount: 40, paid_from: "reinvestimento" },
+        { spent_on: "2026-12-17", amount: 80, paid_from: "reserva", description: "conserto da alça" }
+    ];
+    const r = P.profitReport({ sales: [{ day: "2026-12-05", total: 1000, net: 950, freight: 0, hasItems: false }], operatingCosts, from: "2026-12-01", to: "2026-12-31" });
+    assert.equal(r.opex, 220, "os três entram nos custos fixos");
+    assert.equal(r.opexReserve, 80);
+    assert.equal(r.profit, 730, "e pesam no lucro real");
+    assert.equal(r.cash, 850, "mas só o custo da loja sai do dinheiro do mês");
+    assert.deepEqual(P.reinvestFund({ operatingCosts, from: "2026-12-01", to: "2026-12-31" }), { carried: 0, added: 0, used: 40, left: -40 }, "nem do reinvestimento");
+    const at = "2026-12-19T02:10:00.000Z";
+    const b = P.balances({ balances: { store: { amount: 1000, at }, reinvest: { amount: 1000, at } }, operatingCosts: operatingCosts.map(o => ({ ...o, spent_on: "2026-12-22" })) });
+    assert.equal(b.store.amount, 900, "só os R$ 100 da loja");
+    assert.equal(b.reinvest.amount, 960, "só os R$ 40 do reinvestimento");
+});
+
 test("saldos conferidos: a partir do valor real, soma o líquido das vendas e desconta o que sai", () => {
     const at = "2026-12-20T02:10:00.000Z"; // 19/12 às 23:10 em Fortaleza
     const balances = { store: { amount: 2363.22, at }, reinvest: { amount: 5244.51, at } };

@@ -202,7 +202,7 @@
         });
         const byCat = {};
         Object.keys(OPERATING_CATEGORIES).forEach(k => { byCat[k] = 0; });
-        let opexC = 0, opexCount = 0, opexReinvestC = 0, opexMarketingC = 0;
+        let opexC = 0, opexCount = 0, opexReinvestC = 0, opexMarketingC = 0, opexReserveC = 0;
         operatingCosts.forEach(o => {
             if (!inRange(dayOf(o.spent_on))) return;
             const c = cents(o.amount);
@@ -210,6 +210,7 @@
             opexCount++;
             if (o.paid_from === "reinvestimento") opexReinvestC += c;
             else if (o.paid_from === "marketing") opexMarketingC += c;
+            else if (o.paid_from === "reserva") opexReserveC += c;
             const k = OPERATING_CATEGORIES[o.category] ? o.category : "outros";
             byCat[k] += c;
         });
@@ -223,8 +224,9 @@
         // Dinheiro do mês: o que as vendas deixaram depois das taxas, do frete, do custo por venda e
         // dos custos pagos pela loja. É dele que saem as retiradas. O custo das bolsas e os custos
         // pagos com o reinvestimento não entram: saem do reinvestimento (reinvestFund). O marketing
-        // (bolsas enviadas para influenciadoras) não sai de nenhum dos dois: só pesa no lucro real.
-        const cashC = revenueC - feesC - freightC - saleCostC - (opexC - opexReinvestC - opexMarketingC);
+        // (bolsas enviadas para influenciadoras) e a reserva (bolsa danificada, sacola rasgada, conserto,
+        // pagos com o dinheiro guardado) não saem de nenhum dos dois: só pesam no lucro real.
+        const cashC = revenueC - feesC - freightC - saleCostC - (opexC - opexReinvestC - opexMarketingC - opexReserveC);
         Object.keys(byCat).forEach(k => { byCat[k] = reais(byCat[k]); });
         const byKind = {};
         Object.keys(WITHDRAWAL_KINDS).forEach(k => { byKind[k] = 0; });
@@ -241,7 +243,7 @@
             cogs: reais(cogsC), pieces, piecesCosted, salesNoItems,
             saleCost: reais(saleCostC), saleCostSet, saleCostUnit: saleCostUnits.size === 1 ? reais([...saleCostUnits][0]) : null,
             missing: [...missing.entries()].map(([name, qty]) => ({ name, qty })).sort((a, b) => b.qty - a.qty || a.name.localeCompare(b.name, "pt-BR")),
-            opex: reais(opexC), opexCount, opexByCategory: byCat, opexReinvest: reais(opexReinvestC), opexMarketing: reais(opexMarketingC),
+            opex: reais(opexC), opexCount, opexByCategory: byCat, opexReinvest: reais(opexReinvestC), opexMarketing: reais(opexMarketingC), opexReserve: reais(opexReserveC),
             profit: reais(profitC), margin: revenueC ? profitC / revenueC : null,
             restockBought: reais(boughtC), restockPlanned: reais(plannedC),
             withdrawn: reais(withdrawnC), withdrawnByKind: byKind, leftover: reais(profitC - withdrawnC),
@@ -346,7 +348,7 @@
                 if (rate !== null) outC += cents(rate);
             });
             withdrawals.forEach(w => { if (w && WITHDRAWAL_KINDS[w.kind] && late(w.taken_on, w.created_at)) outC += cents(w.amount); });
-            operatingCosts.forEach(o => { if (o && o.paid_from !== "reinvestimento" && o.paid_from !== "marketing" && late(o.spent_on, o.created_at)) outC += cents(o.amount); });
+            operatingCosts.forEach(o => { if (o && o.paid_from !== "reinvestimento" && o.paid_from !== "marketing" && o.paid_from !== "reserva" && late(o.spent_on, o.created_at)) outC += cents(o.amount); });
             store = { amount: reais(cents(b.store.amount) + salesC - outC), checked: reais(cents(b.store.amount)), at: b.store.at, sales: reais(salesC), out: reais(outC) };
         }
         if (b && b.reinvest) {
