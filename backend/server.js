@@ -5838,16 +5838,18 @@ app.put("/api/admin/monthly-goals", requireAdmin, async (req, res) => {
 });
 
 // Custos da MONTÊ (painel, Visão geral e Produtos): preço de custo de cada bolsa, reposições,
-// custos operacionais e retiradas. Tudo só para o painel; o catálogo público nunca lê essas tabelas.
+// custos operacionais, retiradas e objetivos do dinheiro guardado. Tudo só para o painel; o
+// catálogo público nunca lê essas tabelas.
 app.get("/api/admin/costs", requireAdmin, async (req, res) => {
     try {
-        const [productCosts, restocks, operatingCosts, withdrawals] = await Promise.all([
+        const [productCosts, restocks, operatingCosts, withdrawals, goals] = await Promise.all([
             supabaseRequest("product_costs?select=product_id,cost_price", { method: "GET" }),
             supabaseRequest("restock_purchases?select=*&order=purchased_on.desc,id.desc&limit=1000", { method: "GET" }),
             supabaseRequest("operating_costs?select=*&order=spent_on.desc,id.desc&limit=5000", { method: "GET" }),
-            supabaseRequest("profit_withdrawals?select=*&order=taken_on.desc,id.desc&limit=5000", { method: "GET" })
+            supabaseRequest("profit_withdrawals?select=*&order=taken_on.desc,id.desc&limit=5000", { method: "GET" }),
+            supabaseRequest("savings_goals?select=*&order=id.asc&limit=500", { method: "GET" })
         ]);
-        return res.json({ success: true, product_costs: productCosts || [], restocks: restocks || [], operating_costs: operatingCosts || [], withdrawals: withdrawals || [] });
+        return res.json({ success: true, product_costs: productCosts || [], restocks: restocks || [], operating_costs: operatingCosts || [], withdrawals: withdrawals || [], goals: goals || [] });
     } catch (error) {
         console.error("Admin custos GET:", error);
         return res.status(500).json({ success: false, message: "Não foi possível carregar os custos." });
@@ -5877,12 +5879,14 @@ app.put("/api/admin/product-costs/:id", requireAdmin, async (req, res) => {
 });
 
 // guard(id, value): confere a linha antes de mudar (value) ou apagar (null); devolve
-// { status, message } para recusar.
-function costRowRoutes(base, table, sanitize, label, { guard = null } = {}) {
+// { status, message } para recusar. check(value): confere o valor novo (ao criar e ao mudar).
+function costRowRoutes(base, table, sanitize, label, { guard = null, check = null } = {}) {
     app.post(base, requireAdmin, async (req, res) => {
         try {
             const result = sanitize(req.body);
             if (result.error) return res.status(400).json({ success: false, message: result.error });
+            const refused = check ? await check(result.value) : null;
+            if (refused) return res.status(refused.status || 409).json({ success: false, message: refused.message });
             const rows = await supabaseRequest(table, { method: "POST", body: JSON.stringify(result.value) });
             return res.status(201).json({ success: true, row: rows?.[0] || null });
         } catch (error) {
@@ -5896,7 +5900,7 @@ function costRowRoutes(base, table, sanitize, label, { guard = null } = {}) {
             if (!id) return res.status(400).json({ success: false, message: "Linha inválida." });
             const result = sanitize(req.body);
             if (result.error) return res.status(400).json({ success: false, message: result.error });
-            const block = guard ? await guard(id, result.value) : null;
+            const block = (guard ? await guard(id, result.value) : null) || (check ? await check(result.value) : null);
             if (block) return res.status(block.status || 409).json({ success: false, message: block.message });
             const rows = await supabaseRequest(`${table}?id=eq.${id}`, { method: "PATCH", body: JSON.stringify({ ...result.value, updated_at: new Date().toISOString() }) });
             if (!rows?.length) return res.status(404).json({ success: false, message: "Não encontrei essa linha. Atualize a página." });
@@ -6122,8 +6126,19 @@ app.post("/api/admin/restocks/:id/receive", requireAdmin, async (req, res) => {
     }
 });
 costRowRoutes("/api/admin/operating-costs", "operating_costs", Costs.sanitizeOperatingCost, "o custo operacional");
-// Retiradas: o que sai do lucro para reinvestir e o que fica guardado. Não é custo: não muda o lucro real.
-costRowRoutes("/api/admin/withdrawals", "profit_withdrawals", Costs.sanitizeWithdrawal, "a retirada");
+// Retiradas: o que sai do lucro para reinvestir, o que fica guardado (para um objetivo ou não) e o
+// que o dono tira para uso pessoal. Não é custo: não muda o lucro real.
+// Dinheiro guardado para um objetivo: ele precisa existir e estar em aberto.
+async function withdrawalGoalCheck(value) {
+    if (!value || !value.goal_id) return null;
+    const rows = await supabaseRequest(`savings_goals?id=eq.${value.goal_id}&select=id,done_on`, { method: "GET" });
+    const goal = rows?.[0];
+    if (!goal) return { status: 400, message: "Não encontrei esse objetivo. Atualize a página." };
+    if (goal.done_on) return { status: 409, message: "Esse objetivo já foi concluído. Escolha outro ou reabra ele em Objetivos." };
+    return null;
+}
+costRowRoutes("/api/admin/withdrawals", "profit_withdrawals", Costs.sanitizeWithdrawal, "a retirada", { check: withdrawalGoalCheck });
+costRowRoutes("/api/admin/savings-goals", "savings_goals", Costs.sanitizeSavingsGoal, "o objetivo");
 
 // Avisos da barra do topo (painel, aba Promoções). Sem nenhum, a barra volta ao automático.
 app.put("/api/admin/top-bar", requireAdmin, async (req, res) => {

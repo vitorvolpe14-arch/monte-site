@@ -65,14 +65,15 @@
     function profitDestination(r) {
         const k = r.withdrawnByKind || {};
         const profitC = Math.max(0, cents(r.profit));
-        const reinvestC = cents(k.reinvestimento), savedC = cents(k.guardado);
-        const leftC = Math.max(0, profitC - reinvestC - savedC);
-        const totalC = reinvestC + savedC + leftC;
+        const reinvestC = cents(k.reinvestimento), savedC = cents(k.guardado), personalC = cents(k.pessoal);
+        const outC = reinvestC + savedC + personalC;
+        const leftC = Math.max(0, profitC - outC);
+        const totalC = outC + leftC;
         const part = (key, label, c) => ({ key, label, value: reais(c), share: totalC ? c / totalC : 0 });
         return {
             total: reais(totalC),
-            over: reais(Math.max(0, reinvestC + savedC - profitC)),
-            parts: [part("reinvest", "Reinvestimento", reinvestC), part("saved", "Guardado", savedC), part("left", "Ainda sem destino", leftC)]
+            over: reais(Math.max(0, outC - profitC)),
+            parts: [part("reinvest", "Reinvestimento", reinvestC), part("saved", "Guardado", savedC), part("personal", "Pessoal", personalC), part("left", "Ainda sem destino", leftC)]
         };
     }
 

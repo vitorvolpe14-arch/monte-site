@@ -43,11 +43,14 @@ test("para onde foi o faturamento e destino do lucro", () => {
     assert.equal(loss.loss, 180);
     assert.equal(loss.parts[0].value, 0);
     const dest = R.profitDestination(r);
-    assert.deepEqual(dest.parts.map(p => p.value), [150, 100, 150]);
+    assert.deepEqual(dest.parts.map(p => [p.key, p.value]), [["reinvest", 150], ["saved", 100], ["personal", 0], ["left", 150]]);
     assert.equal(dest.over, 0);
-    const over = R.profitDestination({ profit: 200, withdrawnByKind: { reinvestimento: 150, guardado: 100 } });
-    assert.equal(over.over, 50);
-    assert.equal(over.parts[2].value, 0);
+    // Retirada pessoal também é destino do lucro.
+    const personal = R.profitDestination({ ...r, withdrawnByKind: { reinvestimento: 150, guardado: 100, pessoal: 120 } });
+    assert.deepEqual(personal.parts.map(p => p.value), [150, 100, 120, 30]);
+    const over = R.profitDestination({ profit: 200, withdrawnByKind: { reinvestimento: 150, guardado: 100, pessoal: 50 } });
+    assert.equal(over.over, 100);
+    assert.equal(over.parts[3].value, 0);
 });
 
 test("vendas por dia, mais vendidas, variação e meses", () => {

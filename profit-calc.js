@@ -14,6 +14,8 @@
      faturamento − taxas da maquininha − frete dos Correios repassado
        − custo das bolsas vendidas − custos operacionais
    O que foi gasto em reposição não sai do lucro na hora: vira custo quando a bolsa é vendida.
+   Retiradas (reinvestimento, guardado e pessoal) não são custo; o guardado pode ir para um
+   objetivo (goalsSummary).
    Tudo é contado em centavos para não errar nas somas.
 ===================================================== */
 (function (root, factory) {
@@ -25,7 +27,7 @@
 
     const OPERATING_CATEGORIES = { tecidos: "Tecidos", linha: "Linha", motoboy: "Motoboy", impostos: "Impostos", outros: "Outros" };
     // Retiradas: o destino do lucro. Não são custo, então não mudam o lucro real.
-    const WITHDRAWAL_KINDS = { reinvestimento: "Reinvestimento", guardado: "Guardado" };
+    const WITHDRAWAL_KINDS = { reinvestimento: "Reinvestimento", guardado: "Guardado", pessoal: "Pessoal" };
     const cents = v => Math.round(Number(v || 0) * 100);
     const reais = c => Math.round(c) / 100;
 
@@ -225,5 +227,59 @@
         };
     }
 
-    return { OPERATING_CATEGORIES, WITHDRAWAL_KINDS, parseMoney, discountFromInput, discountFromPercent, restockItems, restockSummary, costResolver, monthRange, dayKey, profitReport };
+    // Objetivos do dinheiro guardado. Cada retirada "guardado" com goal_id soma no objetivo; a que
+    // não tem objetivo (ou cujo objetivo foi apagado) fica "sem objetivo". Objetivo concluído: o
+    // dinheiro dele já foi usado e sai do total guardado.
+    //   por mês até a data = o que falta ÷ meses até o mês da data (o mês atual incluso)
+    //   ritmo = o que já foi guardado ÷ meses desde a primeira retirada para ele (o atual incluso)
+    //   previsão = mês atual + (o que falta ÷ ritmo), arredondado para cima
+    const monthIndex = day => { const m = /^(\d{4})-(\d{2})/.exec(String(day || "")); return m ? Number(m[1]) * 12 + Number(m[2]) - 1 : null; };
+    const monthKeyOf = i => `${Math.floor(i / 12)}-${String((i % 12) + 1).padStart(2, "0")}`;
+    function goalsSummary(goals = [], withdrawals = [], today = "") {
+        const now = monthIndex(today);
+        const byId = new Map();
+        (goals || []).forEach(g => byId.set(String(g.id), { c: 0, first: null }));
+        let looseC = 0;
+        (withdrawals || []).forEach(w => {
+            if (!w || w.kind !== "guardado") return;
+            const c = cents(w.amount);
+            if (!(c > 0)) return;
+            const x = w.goal_id === null || w.goal_id === undefined ? null : byId.get(String(w.goal_id));
+            if (!x) { looseC += c; return; }
+            x.c += c;
+            const d = dayOf(w.taken_on);
+            if (d && (!x.first || d < x.first)) x.first = d;
+        });
+        const list = (goals || []).map(g => {
+            const x = byId.get(String(g.id));
+            const targetC = cents(g.target_amount), savedC = x.c, leftC = Math.max(0, targetC - savedC);
+            const reached = targetC > 0 && savedC >= targetC;
+            const out = {
+                id: g.id, name: String(g.name || ""), target: reais(targetC), saved: reais(savedC), left: reais(leftC),
+                share: targetC ? Math.min(1, savedC / targetC) : 0, reached, done: !!g.done_on, done_on: g.done_on || null,
+                target_date: g.target_date || null, monthsLeft: null, perMonth: null, late: false, pace: null, eta: null
+            };
+            if (reached || out.done || now === null) return out;
+            if (g.target_date) {
+                const n = monthIndex(g.target_date) - now + 1;
+                if (n >= 1) { out.monthsLeft = n; out.perMonth = reais(Math.ceil(leftC / n)); }
+                else out.late = true;
+            }
+            if (savedC > 0 && x.first) {
+                const paceC = savedC / Math.max(1, now - monthIndex(x.first) + 1);
+                out.pace = reais(Math.round(paceC));
+                out.eta = monthKeyOf(now + Math.ceil(leftC / paceC));
+            }
+            return out;
+        });
+        const open = list.filter(g => !g.done), done = list.filter(g => g.done);
+        const inGoalsC = open.reduce((t, g) => t + cents(g.saved), 0);
+        return {
+            goals: list, open, done,
+            saved: reais(inGoalsC + looseC), inGoals: reais(inGoalsC), loose: reais(looseC),
+            used: reais(done.reduce((t, g) => t + cents(g.saved), 0))
+        };
+    }
+
+    return { OPERATING_CATEGORIES, WITHDRAWAL_KINDS, parseMoney, discountFromInput, discountFromPercent, restockItems, restockSummary, costResolver, monthRange, dayKey, profitReport, goalsSummary };
 });

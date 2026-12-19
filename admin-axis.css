@@ -545,17 +545,24 @@ html[data-theme] .restock-progress{margin:0;color:var(--ax-ink-2);font-size:13px
 
 html[data-theme] .opex-form{display:grid;grid-template-columns:150px minmax(0,1fr) 130px auto;gap:10px;align-items:end;margin:6px 0 2px}
 html[data-theme] .withdraw-form{grid-template-columns:150px 140px minmax(0,1fr) 130px auto}
+html[data-theme] .withdraw-form.has-goal{grid-template-columns:150px 140px minmax(0,.8fr) minmax(0,1fr) 130px auto}
 html[data-theme] .opex-form label{display:grid;gap:6px;min-width:0}
 html[data-theme] .opex-form .error:empty,html[data-theme] #opexError:empty{display:none}
 html[data-theme] .opex-form input,html[data-theme] .opex-form select{width:100%;min-width:0}
 /* Com o menu lateral, até 1180px de tela os campos em uma linha só se sobrepunham: duas colunas. */
 @media (max-width:1180px){
-  html[data-theme] .opex-form,html[data-theme] .withdraw-form{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+  html[data-theme] .opex-form,html[data-theme] .withdraw-form,html[data-theme] .withdraw-form.has-goal{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
   html[data-theme] .opex-form .opex-desc{grid-column:1 / -1}
   html[data-theme] .opex-form button{grid-column:1 / -1}
   html[data-theme] .opex-form:not(.withdraw-form) .opex-desc{order:3}
   html[data-theme] .opex-form:not(.withdraw-form) button{order:4}
   html[data-theme] .withdraw-form button{grid-column:auto}
+  html[data-theme] .withdraw-form .withdraw-goal{grid-column:1 / -1}
+}
+/* Com o menu lateral, a tabela de retiradas (5 colunas, "Guardado · objetivo") não cabe: lista em cartões. */
+@media (max-width:1100px){
+  html[data-theme] .withdraw-panel .cost-rows{display:grid;gap:8px}
+  html[data-theme] .withdraw-panel .cost-wide{display:none}
 }
 html[data-theme] .opex-summary{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:12px;margin:14px 0 6px}
 html[data-theme] .opex-total{display:grid;gap:2px}
@@ -565,6 +572,43 @@ html[data-theme] .opex-total .cur{color:var(--ax-ink-2)}
 html[data-theme] .opex-empty{margin:12px 0 0}
 /* Retiradas: o destino do lucro do mês. */
 html[data-theme] .withdraw-panel{margin-top:16px}
+/* Objetivos do dinheiro guardado: um cartão por objetivo, com a barra do quanto já foi juntado. */
+html[data-theme] .goals-panel{margin-top:16px}
+html[data-theme] .goal-edit-form{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr) minmax(0,1fr);gap:10px;align-items:end;margin:6px 0 14px;padding:16px;border-radius:20px;background:var(--ax-surface-2)}
+html[data-theme] .goal-edit-form label{display:grid;gap:6px;min-width:0}
+html[data-theme] .goal-edit-form input{width:100%;min-width:0}
+html[data-theme] .goal-edit-form .error,html[data-theme] .goal-edit-form .goal-form-actions{grid-column:1 / -1}
+html[data-theme] .goal-edit-form .error:empty{display:none}
+html[data-theme] .goals-summary{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:4px 16px;margin:6px 0 14px}
+html[data-theme] .goals-summary .field-help{margin:0}
+html[data-theme] .goals-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:12px}
+html[data-theme] .goal-card{display:grid;align-content:start;gap:8px;padding:18px;border-radius:24px;background:var(--ax-surface-2);min-width:0}
+html[data-theme] .goal-card-head{display:flex;align-items:flex-start;justify-content:space-between;gap:8px}
+html[data-theme] .goal-title{margin:0;font-size:16px;font-weight:600;line-height:1.3;overflow-wrap:anywhere;text-transform:none;letter-spacing:0}
+html[data-theme] .goal-chip{flex:none;padding:3px 10px;border-radius:999px;font-size:12px;font-weight:600;white-space:nowrap}
+html[data-theme] .goal-chip.is-reached{background:var(--ax-lime);color:var(--ax-on-accent)}
+html[data-theme] .goal-chip.is-late{background:var(--ax-surface);color:var(--ax-critical)}
+html[data-theme] .goal-amounts{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 8px}
+html[data-theme] .goal-amounts strong{font:300 28px/1.1 var(--ax-font);font-variant-numeric:tabular-nums}
+html[data-theme] .goal-amounts .cur{color:var(--ax-ink-2)}
+html[data-theme] .goal-amounts span{color:var(--ax-ink-2);font-size:13px}
+html[data-theme] .goal-meter{display:block;height:10px;border-radius:999px;background:var(--ax-surface);overflow:hidden}
+html[data-theme] .goal-meter i{display:block;height:100%;border-radius:999px;background:var(--ax-lime)}
+html[data-theme] .goal-meta{margin:0;color:var(--ax-ink-2);font-size:13px;font-variant-numeric:tabular-nums}
+html[data-theme] .goal-meta b{color:var(--ax-ink);font-weight:600}
+html[data-theme] .goal-plan{margin:0;color:var(--ax-ink-2);font-size:13px;line-height:1.45}
+html[data-theme] .goal-actions{display:flex;flex-wrap:wrap;gap:6px;margin-top:4px}
+html[data-theme] .goals-done{margin-top:14px}
+html[data-theme] .goals-done-list{display:grid;gap:8px;margin:10px 0 0;padding:0;list-style:none}
+html[data-theme] .goals-done-list li{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 14px;border-radius:16px;background:var(--ax-surface-2)}
+html[data-theme] .goals-done-list li div{display:grid;gap:2px;min-width:0}
+html[data-theme] .goals-done-list small{color:var(--ax-ink-2);font-size:13px}
+html[data-theme] .goals-done-list button{flex:none}
+@media (max-width:800px){
+  html[data-theme] .goal-edit-form{grid-template-columns:minmax(0,1fr) minmax(0,1fr);padding:12px}
+  html[data-theme] .goal-edit-form .goal-name-field{grid-column:1 / -1}
+  html[data-theme] .goals-grid{grid-template-columns:1fr}
+}
 html[data-theme] .wd-split{display:grid;gap:12px;margin:14px 0 16px;padding:16px 18px;border-radius:20px;background:var(--ax-surface-2)}
 html[data-theme] .wd-head{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:4px 12px}
 html[data-theme] .wd-head span{color:var(--ax-ink-2);font-size:13px}
@@ -574,8 +618,9 @@ html[data-theme] .wd-bar{display:flex;height:10px;border-radius:999px;background
 html[data-theme] .wd-bar i{display:block;height:100%}
 html[data-theme] .wd-bar .is-reinvest,html[data-theme] .wd-item.is-reinvest .wd-dot{background:var(--ax-lime)}
 html[data-theme] .wd-bar .is-saved,html[data-theme] .wd-item.is-saved .wd-dot{background:var(--ax-series-2)}
+html[data-theme] .wd-bar .is-personal,html[data-theme] .wd-item.is-personal .wd-dot{background:var(--rp-2)}
 html[data-theme] .wd-item.is-left .wd-dot{background:repeating-linear-gradient(135deg,var(--ax-ink-2) 0 2px,transparent 2px 4px)}
-html[data-theme] .wd-items{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:0;padding:0;list-style:none}
+html[data-theme] .wd-items{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin:0;padding:0;list-style:none}
 html[data-theme] .wd-item{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:2px 8px}
 html[data-theme] .wd-dot{width:10px;height:10px;border-radius:50%}
 html[data-theme] .wd-name{color:var(--ax-ink-2);font-size:13px}
