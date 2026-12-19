@@ -9,12 +9,11 @@
        · o desconto vem em % da compra
        · o desconto é dividido pelo valor (bolsa mais cara leva mais desconto, como um "10%")
        · o frete é dividido igual entre as peças
-   Lucro real do mês (pelas bolsas vendidas):
-     faturamento − taxas da maquininha − frete dos Correios repassado
-       − custo das bolsas vendidas − custo por venda − custos operacionais
-     custo por venda = número de vendas × valor por venda (embalagem e Uber/motoboy da entrega),
-       com o valor de cada mês (saleCostRate: vale até mudar)
-   O que foi gasto em reposição não sai do lucro na hora: vira custo quando a bolsa é vendida.
+   Lucro real do mês: o que sai de verdade da conta.
+     faturamento − taxas da maquininha − custos operacionais (motoboy, contador, Olist...)
+   Só para informar (não saem do lucro): custo das bolsas vendidas, frete dos Correios repassado
+     e custo por venda = número de vendas × valor por venda, com o valor de cada mês
+     (saleCostRate: vale até mudar).
    Retiradas (reinvestimento, guardado e pessoal) não são custo; o guardado pode ir para um
    objetivo (goalsSummary).
    Tudo é contado em centavos para não errar nas somas.
@@ -218,11 +217,13 @@
             if (r.status === "bought" && inRange(dayOf(r.purchased_on))) boughtC += t;
             else if (r.status === "planned") plannedC += t;
         });
-        const profitC = revenueC - feesC - freightC - cogsC - saleCostC - opexC;
-        // Dinheiro do mês: o que as vendas deixaram depois das taxas, do frete, do custo por venda e
-        // dos custos pagos pela loja. É dele que saem as retiradas. O custo das bolsas e os custos
-        // pagos com o reinvestimento não entram: saem do reinvestimento (reinvestFund).
-        const cashC = revenueC - feesC - freightC - saleCostC - (opexC - opexReinvestC);
+        // Do faturamento só sai da conta o que sai de verdade: as taxas (o líquido da InfinitePay) e
+        // os custos operacionais (motoboy, contador, Olist...). O custo das bolsas vendidas, o custo
+        // por venda e o frete ficam só para informar.
+        const profitC = revenueC - feesC - opexC;
+        // Dinheiro do mês: o mesmo, menos só os custos pagos pela loja. É dele que saem as retiradas.
+        // Os custos pagos com o reinvestimento saem do reinvestimento (reinvestFund).
+        const cashC = revenueC - feesC - (opexC - opexReinvestC);
         Object.keys(byCat).forEach(k => { byCat[k] = reais(byCat[k]); });
         const byKind = {};
         Object.keys(WITHDRAWAL_KINDS).forEach(k => { byKind[k] = 0; });

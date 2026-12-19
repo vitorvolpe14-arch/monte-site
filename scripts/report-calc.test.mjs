@@ -34,17 +34,14 @@ test("partes da rosca: as maiores, o resto em Outras, na ordem fixa", () => {
 });
 
 test("para onde foi o faturamento e destino do lucro", () => {
-    const r = { revenue: 1000, cogs: 400, fees: 50, freight: 30, saleCost: 20, opex: 120, profit: 380, cash: 780, withdrawnByKind: { reinvestimento: 150, guardado: 100 } };
+    const r = { revenue: 1000, cogs: 400, fees: 50, freight: 30, saleCost: 20, opex: 120, profit: 830, cash: 780, withdrawnByKind: { reinvestimento: 150, guardado: 100 } };
     const split = R.revenueSplit(r);
     assert.equal(split.total, 1000);
     assert.equal(split.loss, 0);
-    // Custo por venda tem parte própria, entre o frete e os custos operacionais.
-    assert.deepEqual(split.parts.map(p => [p.key, p.value]), [["profit", 380], ["cogs", 400], ["fees", 50], ["freight", 30], ["salecost", 20], ["opex", 120]]);
-    // As cores de sempre ficam onde estavam; o custo por venda usa o cinza.
-    assert.deepEqual(split.parts.map(p => p.cls), ["rp-s1", "rp-s2", "rp-s3", "rp-s4", "rp-gray", "rp-s5"]);
-    // Sem custo por venda, a parte fica zerada (a rosca não mostra fatia vazia).
-    assert.equal(R.revenueSplit({ ...r, saleCost: undefined, profit: 400 }).parts.find(p => p.key === "salecost").value, 0);
-    const loss = R.revenueSplit({ ...r, opex: 700, profit: -200 });
+    // Só o que sai da conta: taxas e custos operacionais. Bolsas, frete e custo por venda só informam.
+    assert.deepEqual(split.parts.map(p => [p.key, p.value]), [["profit", 830], ["fees", 50], ["opex", 120]]);
+    assert.deepEqual(split.parts.map(p => p.cls), ["rp-s1", "rp-s3", "rp-s5"]);
+    const loss = R.revenueSplit({ ...r, opex: 1150, profit: -200 });
     assert.equal(loss.loss, 200);
     assert.equal(loss.parts[0].value, 0);
     // Destino do dinheiro do mês (sem o custo das bolsas: elas saem do reinvestimento).
