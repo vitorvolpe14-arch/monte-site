@@ -73,7 +73,7 @@ function showLogin(){$("loginView").classList.remove("hidden");$("appView").clas
 async function login(e){e.preventDefault();$("loginError").textContent="";try{await enterApp(await api("/api/admin/login",{method:"POST",body:JSON.stringify({email:$("loginEmail").value.trim(),password:$("loginPassword").value})}))}catch(e){$("loginError").textContent=e.message}}
 async function logout(){try{await api("/api/admin/logout",{method:"POST"})}catch{}products=[];orders=[];showLogin();$("loginPassword").value=""}
 async function enterApp(s){$("loginView").classList.add("hidden");$("appView").classList.remove("hidden");$("adminEmail").textContent=s.email||"Administrador";if(typeof window.ensureCarouselSharePreview==="function")window.ensureCarouselSharePreview();loadOlistSales().then(()=>{if(olistSalesEnabled)syncOlistSalesNow()});loadInfinitePayReport();loadMonthlyGoals();if(typeof loadCosts==="function")loadCosts();try{await Promise.all([loadProducts(),loadOrders(),loadStockMovements()]);renderDashboard()}catch(e){console.error("Falha ao carregar dados do painel:",e);$("loginError").textContent="Login realizado, mas houve um erro ao carregar os dados. Atualize a página e tente novamente.";renderDashboard()}}
-function showSection(s){document.querySelectorAll(".section").forEach(x=>x.classList.add("hidden"));$(s+"Section").classList.remove("hidden");document.querySelectorAll(".nav-button").forEach(b=>{const on=b.dataset.section===s;b.classList.toggle("active",on);if(on&&window.matchMedia&&window.matchMedia("(max-width:800px)").matches)b.scrollIntoView({block:"nearest",inline:"center"})});window.scrollTo(0,0);$("pageTitle").textContent={dashboard:"Visão geral",products:"Produtos",carousel:"Banners",orders:"Pedidos",coupons:"Cupons",promotions:"Promoções",stock:"Estoque",analytics:"Analytics & Financeiro",sms:"SMS",report:"Relatório"}[s];if(s==="report"&&typeof window.renderReport==="function")window.renderReport();if(s==="analytics")loadAnalytics();if(s==="products")renderProducts();if(s==="carousel"&&typeof window.loadCarousel==="function")window.loadCarousel();if(s==="orders")renderOrders();if(s==="coupons")loadCoupons();if(s==="promotions")loadPromotions();if(s==="sms"&&typeof window.loadSms==="function")window.loadSms();if(s==="stock"){renderStock();loadStockSyncStatus()}}
+function showSection(s){document.querySelectorAll(".section").forEach(x=>x.classList.add("hidden"));$(s+"Section").classList.remove("hidden");document.querySelectorAll(".nav-button").forEach(b=>{const on=b.dataset.section===s;b.classList.toggle("active",on);if(on&&window.matchMedia&&window.matchMedia("(max-width:800px)").matches)b.scrollIntoView({block:"nearest",inline:"center"})});window.scrollTo(0,0);$("pageTitle").textContent={dashboard:"Visão geral",products:"Produtos",carousel:"Banners",orders:"Pedidos",coupons:"Cupons",promotions:"Promoções",stock:"Estoque",analytics:"Analytics",finance:"Financeiro",sms:"SMS",report:"Relatório"}[s];if(s==="report"&&typeof window.renderReport==="function")window.renderReport();if(s==="finance"&&typeof window.renderPlan==="function")window.renderPlan();if(s==="analytics")loadAnalytics();if(s==="products")renderProducts();if(s==="carousel"&&typeof window.loadCarousel==="function")window.loadCarousel();if(s==="orders")renderOrders();if(s==="coupons")loadCoupons();if(s==="promotions")loadPromotions();if(s==="sms"&&typeof window.loadSms==="function")window.loadSms();if(s==="stock"){renderStock();loadStockSyncStatus()}}
 async function loadProducts(){const d=await api("/api/admin/products");products=d.products||[];renderProducts();renderStock();renderDashboard();renderPhotoOptimizerInfo()}
 async function loadStockMovements(){try{const d=await api("/api/admin/stock/movements");renderStockMovements(d.movements||[])}catch(e){setHTML($("stockMovements"), '<p>'+esc(e.message)+'</p>')}}
 async function loadOrders(){const d=await api("/api/admin/orders");orders=d.orders||[];infinitePayFees=d.infinitepay_fees||null;renderOrders();renderDashboard()}
@@ -869,6 +869,7 @@ function renderDashboard(){
   renderDashboardPeriod(sales);
   renderDashboardPipeline();
   if(typeof renderCosts==="function")renderCosts();
+  if(typeof renderPlan==="function")renderPlan();
 }
 // "Vendas de" e a situação da leitura da Olist.
 function renderDashboardSource(){
@@ -1236,7 +1237,7 @@ function renderDashboardNetCalc(r){
 }
 /* =====================================================
    RELATÓRIO DE VENDAS DA INFINITEPAY
-   O dono baixa o relatório em PDF no app da InfinitePay e envia na Visão geral; o painel lê
+   O dono baixa o relatório em PDF no app da InfinitePay e envia no Financeiro (Lucro real); o painel lê
    o PDF aqui mesmo (infinitepay-report.js) e grava as transações. Nos dias que o relatório
    cobre, o líquido é o dele, igual ao da conta, também nas vendas da loja (link de
    pagamento, Pix na conta, InfiniteTap). Cada cobrança é ligada à venda registrada (pedido
@@ -1350,7 +1351,7 @@ function renderDashboardNetReport(r){
   setHTML($("dashNetNotes"),notes.map(t=>`<p class="field-help">${esc(t)}</p>`).join("")+(tables.length?`<details class="help-more"><summary>Taxas usadas na conta</summary>${tables.join("")}</details>`:""));
 }
 // Situação do relatório e o botão para enviar um novo.
-// O botão de envio fica no Lucro real (Visão geral) e na aba Relatório; enquanto o PDF é lido e
+// O botão de envio fica no Lucro real (Financeiro) e na aba Relatório; enquanto o PDF é lido e
 // gravado, as duas mensagens mostram o andamento.
 function renderIpImport(){
   const box=$("ipReportStatus");if(!box||ipImporting)return;

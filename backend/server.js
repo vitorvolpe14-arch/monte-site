@@ -17,7 +17,8 @@ const { giftCardPdf, giftCardPdfFilename } = require("./gift-card-pdf.js");
 const { VariantsError, saveProductVariants } = require("./product-variants.js");
 const { infinitePayNet, currentInfinitePayFees, olistStoreNet, cardBillingByMonth, currentMachineFees } = require("./infinitepay-fees.js");
 const { forwardToAxis } = require("./axis-forward.js");
-const { MONTHLY_GOALS_KEY, normalizeMonthlyGoals, applyMonthlyGoal } = require("./monthly-goals.js");
+const { MONTHLY_GOALS_KEY, normalizeMonthlyGoals, applyMonthlyGoal, applyMonthlyGoals } = require("./monthly-goals.js");
+const { REVENUE_PLAN_KEY, normalizeRevenuePlan, applyRevenuePlan } = require("./revenue-plan.js");
 const Costs = require("./costs.js");
 const { sanitizeReportRow, reportRowKey, reportUntil, sanitizeSummary, mergeCoverage, reportTotals, sanitizeStatementRow, sanitizeStatementSummary, statementMatches, mergeStatement } = require("./infinitepay-report-import.js");
 // Contagem de SMS e leitura de listas de celulares: o mesmo arquivo roda no painel (navegador).
@@ -5823,7 +5824,9 @@ app.get("/api/admin/monthly-goals", requireAdmin, async (req, res) => {
 
 app.put("/api/admin/monthly-goals", requireAdmin, async (req, res) => {
     try {
-        const result = applyMonthlyGoal(await loadMonthlyGoals(), req.body || {});
+        // { goals: {...} }: várias metas de uma vez (Financeiro → Projeção do ano); senão, { month, target }.
+        const body = req.body || {};
+        const result = body.goals ? applyMonthlyGoals(await loadMonthlyGoals(), body) : applyMonthlyGoal(await loadMonthlyGoals(), body);
         if (result.error) return res.status(400).json({ success: false, message: result.error });
         await supabaseRequest("kv_store_48db9b7e?on_conflict=key", {
             method: "POST",
@@ -5837,7 +5840,39 @@ app.put("/api/admin/monthly-goals", requireAdmin, async (req, res) => {
     }
 });
 
-// Custo por venda (painel, Visão geral): embalagem e Uber/motoboy de cada venda, por mês.
+// Projeção do ano (painel, Financeiro): metas dos 6 primeiros meses e do ano, e a projeção mês a mês.
+async function loadRevenuePlan() {
+    const rows = await supabaseRequest("kv_store_48db9b7e?key=eq." + REVENUE_PLAN_KEY + "&select=value&limit=1", { method: "GET" });
+    return normalizeRevenuePlan(rows?.[0]?.value);
+}
+
+app.get("/api/admin/revenue-plan", requireAdmin, async (req, res) => {
+    try {
+        const { plan } = await loadRevenuePlan();
+        return res.json({ success: true, plan });
+    } catch (error) {
+        console.error("Admin projeção do ano GET:", error);
+        return res.status(500).json({ success: false, message: "Não foi possível carregar a projeção." });
+    }
+});
+
+app.put("/api/admin/revenue-plan", requireAdmin, async (req, res) => {
+    try {
+        const result = applyRevenuePlan(req.body || {});
+        if (result.error) return res.status(400).json({ success: false, message: result.error });
+        await supabaseRequest("kv_store_48db9b7e?on_conflict=key", {
+            method: "POST",
+            headers: { "Prefer": "resolution=merge-duplicates,return=minimal" },
+            body: JSON.stringify({ key: REVENUE_PLAN_KEY, value: result.value })
+        });
+        return res.json({ success: true, plan: result.value.plan });
+    } catch (error) {
+        console.error("Admin projeção do ano PUT:", error);
+        return res.status(500).json({ success: false, message: "Não foi possível salvar a projeção." });
+    }
+});
+
+// Custo por venda (painel, Financeiro): embalagem e Uber/motoboy de cada venda, por mês.
 async function loadSaleCost() {
     const rows = await supabaseRequest("kv_store_48db9b7e?key=eq." + Costs.SALE_COST_KEY + "&select=value&limit=1", { method: "GET" });
     return Costs.normalizeSaleCost(rows?.[0]?.value);
@@ -5882,7 +5917,7 @@ app.put("/api/admin/balances", requireAdmin, async (req, res) => {
     }
 });
 
-// Custos da MONTÊ (painel, Visão geral e Produtos): preço de custo de cada bolsa, reposições,
+// Custos da MONTÊ (painel, Financeiro e Produtos): preço de custo de cada bolsa, reposições,
 // custos operacionais, retiradas, objetivos do dinheiro guardado e custo por venda. Tudo só
 // para o painel; o catálogo público nunca lê essas tabelas.
 app.get("/api/admin/costs", requireAdmin, async (req, res) => {
