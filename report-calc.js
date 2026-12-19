@@ -66,18 +66,21 @@
     // Destino do dinheiro do mês (profit-calc: cash, sem o custo das bolsas, que são compradas com o
     // reinvestimento): reinvestimento, guardado, pessoal e o que fica na loja. short = parte das
     // reposições que o reinvestimento não cobriu (saiu do dinheiro da loja).
-    function profitDestination(r, short = 0) {
+    // left = o que sobra de verdade na conta (saldo conferido, já sem as retiradas): quando vem,
+    // vale no lugar da estimativa pelas vendas do mês e não há parte "short".
+    function profitDestination(r, short = 0, left = null) {
         const k = r.withdrawnByKind || {};
+        const known = left !== null && left !== undefined && Number.isFinite(Number(left));
         const baseC = Math.max(0, cents(r.cash));
         const reinvestC = cents(k.reinvestimento), savedC = cents(k.guardado), personalC = cents(k.pessoal);
-        const shortC = Math.max(0, cents(short));
+        const shortC = known ? 0 : Math.max(0, cents(short));
         const outC = reinvestC + savedC + personalC + shortC;
-        const leftC = Math.max(0, baseC - outC);
+        const leftC = known ? Math.max(0, cents(left)) : Math.max(0, baseC - outC);
         const totalC = outC + leftC;
         const part = (key, label, c) => ({ key, label, value: reais(c), share: totalC ? c / totalC : 0 });
         return {
             total: reais(totalC),
-            over: reais(Math.max(0, outC - baseC)),
+            over: known ? reais(Math.max(0, -cents(left))) : reais(Math.max(0, outC - baseC)),
             parts: [part("reinvest", "Reinvestimento", reinvestC), part("saved", "Guardado", savedC), part("personal", "Pessoal", personalC)]
                 .concat(shortC ? [part("short", "Reposição além do reinvestimento", shortC)] : [], [part("left", "Sobra do mês", leftC)])
         };
