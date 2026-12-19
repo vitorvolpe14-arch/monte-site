@@ -237,7 +237,7 @@ function sanitizeSavingsGoal(body) {
     return { value: { name, target_amount: target, target_date: date, done_on: done } };
 }
 
-// Custo por venda (painel, Visão geral → "Custo por venda"): quanto sai a cada venda, como a
+// Custo por venda (painel, Financeiro → "Custo variável"): quanto sai a cada venda, como a
 // embalagem e o Uber ou motoboy da entrega. Fica no kv_store, na chave "sale_cost", como
 // { rates: { "2026-12": 15 } }: o valor vale do mês dele em diante, até mudar. As contas do mês
 // (contador, plano da Olist) ficam em Custos operacionais.

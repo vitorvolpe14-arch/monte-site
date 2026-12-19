@@ -262,7 +262,7 @@ function renderReportGoals(range, name, isCurrent) {
     wds.forEach(w => { if (w.kind === "guardado" && w.goal_id && w.taken_on >= range.from) inMonth.set(String(w.goal_id), (inMonth.get(String(w.goal_id)) || 0) + Number(w.amount || 0)); });
     const hint = $("rpGoalsHint");
     if (hint) hint.textContent = `Guardado ${isCurrent ? "até hoje" : `até o fim de ${name}`}: ${money(sum.saved)}.`;
-    if (!sum.open.length) { setHTML(box, `<p class="field-help report-empty">Nenhum objetivo em aberto ${isCurrent ? "agora" : `em ${esc(name)}`}. Crie em Objetivos, na Visão geral.</p>`); return; }
+    if (!sum.open.length) { setHTML(box, `<p class="field-help report-empty">Nenhum objetivo em aberto ${isCurrent ? "agora" : `em ${esc(name)}`}. Crie em Objetivos, no Financeiro.</p>`); return; }
     setHTML(box, `<ol class="report-rank report-goals">${sum.open.map(g => {
         const month = inMonth.get(String(g.id)) || 0;
         return `<li><div class="rr-head"><span class="rr-name">${esc(g.name)}</span><b class="rr-value">${moneyHtml(g.saved)}</b></div><span class="rr-bar"><i data-w="${(g.share * 100).toFixed(2)}"></i></span><small class="rr-sub">${esc(`${Math.floor(g.share * 100)}% de ${money(g.target)}${g.reached ? " · alcançado" : ` · faltam ${money(g.left)}`} · guardado em ${name}: ${money(month)}`)}</small></li>`;

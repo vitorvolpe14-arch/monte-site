@@ -1,5 +1,5 @@
 /* =====================================================
-   CUSTOS DA MONTÊ NO PAINEL — Visão geral e Produtos.
+   CUSTOS DA MONTÊ NO PAINEL — aba Financeiro e Produtos.
    · Produtos: preço de custo (o que a loja paga ao fornecedor), só no painel.
    · Lucro real do mês: faturamento − taxas − frete repassado − custo das bolsas vendidas
      − custo variável − custos fixos (contas em profit-calc.js).

@@ -808,3 +808,70 @@ html[data-theme] .report-table td:last-child,html[data-theme] .report-table th:l
   html[data-theme] .report-kpis{grid-template-columns:repeat(3,minmax(0,1fr))}
   html[data-theme] .rp-seg,html[data-theme] .rp-sw,html[data-theme] .rk-meter i,html[data-theme] .rr-bar i,html[data-theme] .dc-bar{-webkit-print-color-adjust:exact;print-color-adjust:exact}
 }
+
+/* ---------- Financeiro: projeção do ano ----------
+   Mesmo desenho da Meta do mês (barras de progresso e quadros cinza). No gráfico, a coluna cinza
+   é a projeção e a lima, mais fina e por dentro (com um anel da cor do cartão), é o realizado. */
+html[data-theme] .plan-panel{margin:0 0 8px}
+html[data-theme] .plan-panel .panel-head{align-items:center}
+html[data-theme] .plan-form{display:grid;gap:12px;margin:4px 0 22px}
+html[data-theme] .plan-fields{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+html[data-theme] .plan-fields label{display:grid;gap:6px}
+html[data-theme] .plan-preview{margin:0;max-width:760px}
+html[data-theme] .plan-preview:empty,html[data-theme] .plan-form .error:empty{display:none}
+html[data-theme] .plan-targets{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px 32px}
+html[data-theme] .plan-targets.is-single{grid-template-columns:1fr}
+html[data-theme] .plan-target{min-width:0}
+html[data-theme] .plan-target-head{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:4px 12px;margin-bottom:6px}
+html[data-theme] .plan-target-head small{color:var(--ax-ink-2);font-size:12px}
+html[data-theme] .plan-target .goal-actual{font-size:clamp(1.875rem,3.2vw,2.5rem)}
+html[data-theme] .plan-chart-wrap{margin-top:24px}
+html[data-theme] .plan-chart-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 16px;margin-bottom:6px}
+html[data-theme] .plan-chart-head h3{margin:0;font:600 15px/1.3 var(--ax-font);color:var(--ax-ink);text-transform:none;letter-spacing:0}
+html[data-theme] .lg-box{display:inline-block;width:10px;height:10px;border-radius:3px;background:var(--ax-series-1)}
+html[data-theme] .lg-box.is-plan{background:var(--ax-series-2)}
+html[data-theme] .plan-bar{fill:var(--ax-series-2)}
+html[data-theme] .plan-bar.is-active{fill:var(--ax-ink-2)}
+html[data-theme] .plan-actual{fill:var(--ax-series-1);stroke:var(--ax-surface);stroke-width:2;paint-order:stroke}
+html[data-theme] .plan-actual.is-active{fill:var(--ax-series-1-active)}
+html[data-theme] .plan-split{stroke:var(--ax-axis);stroke-width:1;stroke-dasharray:3 4}
+html[data-theme] .plan-split-label{font:500 11px var(--ax-font);fill:var(--ax-ink-2)}
+html[data-theme] .dc-tick.plan-tick-now{fill:var(--ax-ink);font-weight:600}
+html[data-theme] .plan-chart-hint{margin:6px 0 0}
+html[data-theme] .plan-chart-hint:empty{display:none}
+html[data-theme] .plan-table-wrap{margin-top:18px}
+html[data-theme] .plan-table th,html[data-theme] .plan-table td{white-space:nowrap;font-variant-numeric:tabular-nums}
+html[data-theme] .plan-table th:not(:first-child),html[data-theme] .plan-table td:not(:first-child){text-align:right}
+html[data-theme] .plan-table td small{color:var(--ax-ink-2);font-size:12px}
+html[data-theme] .plan-table .is-future td{color:var(--ax-ink-2)}
+html[data-theme] .plan-table .is-future td:nth-child(2){color:var(--ax-ink)}
+html[data-theme] .plan-table td.is-up{color:var(--ax-good)}
+html[data-theme] .plan-table td.is-down{color:var(--ax-critical)}
+html[data-theme] .plan-table td.is-muted{color:var(--ax-ink-2)}
+html[data-theme] .plan-now{display:inline-flex;margin-left:4px;padding:1px 8px;border-radius:999px;background:var(--ax-lime-soft);color:var(--ax-good);font-size:11px;font-weight:600;vertical-align:1px}
+html[data-theme] .plan-subtotal td{font-weight:600;border-bottom:1px solid var(--ax-axis)}
+html[data-theme] .plan-table tbody tr.plan-subtotal:hover{background:transparent}
+html[data-theme] .plan-goals{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;margin-top:16px}
+html[data-theme] .plan-goals p{margin:0}
+html[data-theme] .plan-goals button[hidden]{display:none}
+@media (max-width:800px){
+  html[data-theme] .plan-fields,html[data-theme] .plan-targets{grid-template-columns:1fr}
+  html[data-theme] .plan-panel .panel-head button{width:auto}
+  html[data-theme] .plan-panel .panel-head>div{flex-basis:auto}
+}
+/* No celular, a tabela vira um cartão por mês: projeção, realizado e diferença (os acumulados
+   ficam nas barras de progresso, em cima). */
+@media (max-width:640px){
+  html[data-theme] .plan-table thead{display:none}
+  html[data-theme] .plan-table,html[data-theme] .plan-table tbody{display:block;width:100%;min-width:0}
+  html[data-theme] .plan-table tr{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));column-gap:12px;row-gap:6px;padding:12px 0;border-bottom:1px solid var(--ax-surface-2)}
+  html[data-theme] .plan-table td{display:grid;align-content:start;gap:2px;min-width:0;padding:0;border:0;font-size:13px;white-space:normal;text-align:left!important}
+  html[data-theme] .plan-table td::before{content:attr(data-label);color:var(--ax-ink-2);font-size:11px;font-weight:500}
+  html[data-theme] .plan-table td:first-child{display:block;grid-column:1 / -1;font-size:14px;font-weight:600}
+  html[data-theme] .plan-table td:first-child::before{content:none}
+  html[data-theme] .plan-table td:nth-child(5),html[data-theme] .plan-table td:nth-child(6){display:none}
+  html[data-theme] .plan-table tbody tr:hover{background:transparent}
+  html[data-theme] .plan-subtotal td{border-bottom:0}
+  html[data-theme] .plan-table tr.plan-subtotal{border-bottom:1px solid var(--ax-axis)}
+}
+html[data-theme] .plan-chart .dc-tip-date{text-transform:none}
