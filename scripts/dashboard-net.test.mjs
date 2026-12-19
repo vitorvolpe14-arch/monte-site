@@ -37,8 +37,8 @@ test("venda da Olist do último dia do relatório, já cobrada nele, não conta 
         window: { InfinitePayReport: {} },
         dashRows: () => [s232, s233],
         ipTxIn: (a, b) => [tx219, tx514].filter(x => x.time >= a && x.time <= b),
-        // Como em admin.js: na Olist, o último dia só está coberto se o relatório foi do fim do dia.
-        ipCovered: (time, precise) => precise ? time <= until : time < t("2026-12-02", "00:00"),
+        // Como em admin.js: na Olist (sem detail_at aqui), o último dia só está coberto se o relatório foi do fim do dia.
+        saleCovered: s => s.source === "site" ? s.time <= until : s.time < t("2026-12-02", "00:00"),
         ipMatches: () => ({ saleTxs: new Map([["l:232", [tx514]]]) }),
         balancePayments: () => ({ list: [], paid: 0 }),
     });
