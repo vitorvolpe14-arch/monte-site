@@ -556,7 +556,7 @@ html[data-theme] .restock-progress{margin:0;color:var(--ax-ink-2);font-size:13px
 
 html[data-theme] .opex-form{display:grid;grid-template-columns:150px minmax(0,1fr) 130px auto;gap:10px;align-items:end;margin:6px 0 2px}
 html[data-theme] .withdraw-form{grid-template-columns:150px 140px minmax(0,1fr) 130px auto}
-html[data-theme] .opex-form.opex-paid{grid-template-columns:150px 170px minmax(0,1fr) 130px auto}
+html[data-theme] .opex-form.opex-paid{grid-template-columns:150px 210px minmax(0,1fr) 130px auto}
 html[data-theme] .withdraw-form.has-goal{grid-template-columns:150px 140px minmax(0,.8fr) minmax(0,1fr) 130px auto}
 html[data-theme] .opex-form label{display:grid;gap:6px;min-width:0}
 html[data-theme] .opex-form .error:empty,html[data-theme] #opexError:empty{display:none}
@@ -569,8 +569,12 @@ html[data-theme] .opex-form input,html[data-theme] .opex-form select{width:100%;
   html[data-theme] .opex-form:not(.withdraw-form) .opex-desc{order:3}
   html[data-theme] .opex-form:not(.withdraw-form) button{order:4}
   html[data-theme] .withdraw-form button{grid-column:auto}
-  html[data-theme] .opex-form.opex-paid .opex-amount{order:4}
-  html[data-theme] .opex-form.opex-paid button{order:5;grid-column:auto}
+  /* Data e Valor lado a lado; "Pago com" numa linha inteira (o texto das opções não cabe em meia linha). */
+  html[data-theme] .opex-form.opex-paid > label:first-child{order:1}
+  html[data-theme] .opex-form.opex-paid .opex-amount{order:2}
+  html[data-theme] .opex-form.opex-paid .opex-paidfrom{order:3;grid-column:1 / -1}
+  html[data-theme] .opex-form.opex-paid .opex-desc{order:4}
+  html[data-theme] .opex-form.opex-paid button{order:5;grid-column:1 / -1}
   html[data-theme] .withdraw-form .withdraw-goal{grid-column:1 / -1}
 }
 /* Com o menu lateral, as tabelas de 5 colunas (retiradas e custos com "Pago com") não cabem: lista em cartões. */

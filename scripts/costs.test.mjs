@@ -110,6 +110,7 @@ test("custo operacional", () => {
         { value: { spent_on: "2026-12-10", category: null, description: "", amount: 300, paid_from: "loja" } });
     // pago com o reinvestimento (o dinheiro já retirado no dia 15)
     assert.equal(C.sanitizeOperatingCost({ spent_on: "2026-12-10", amount: 50, paid_from: "reinvestimento" }).value.paid_from, "reinvestimento");
+    assert.equal(C.sanitizeOperatingCost({ spent_on: "2026-12-10", amount: 450, description: "3 bolsas para influenciadoras", paid_from: "marketing" }).value.paid_from, "marketing");
     assert.ok(C.sanitizeOperatingCost({ spent_on: "2026-12-10", amount: 50, paid_from: "cartao" }).error);
     assert.ok(C.sanitizeOperatingCost({ spent_on: "2026-12-10", category: "festa", amount: 10 }).error);
     assert.ok(C.sanitizeOperatingCost({ spent_on: "2026-12-10", category: "linha", amount: 0 }).error);
