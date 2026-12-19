@@ -808,7 +808,7 @@ function dashSales(source=dashSource){
   base.forEach(s=>{
     const list=M.saleTxs.get(saleKey(s));
     if(list&&list.length)out.push({...s,time:Math.min(...list.map(t=>t.time)),total:list.reduce((n,t)=>n+Math.round(t.valor*100),0)/100,txs:list});
-    else if(!ipCovered(s.time,s.source==="site"))out.push(s);
+    else if(!saleCovered(s))out.push(s);
   });
   const used=new Set();M.saleTxs.forEach(l=>l.forEach(t=>used.add(t)));
   ipReport.transactions.forEach(t=>{
@@ -1159,7 +1159,7 @@ function netTotals(range){
   // Venda já ligada a uma cobrança do relatório entra pela cobrança (txs), nunca também pelo calculado:
   // a venda da Olist do último dia do relatório fica fora da cobertura (só tem o dia), mas pode já estar nele.
   const M=ipReport.coverage.length&&window.InfinitePayReport?ipMatches():null,charged=s=>M&&M.saleTxs.has(saleKey(s));
-  const txs=ipTxIn(range.start,range.end,dashSource),calc=pay.filter(s=>!charged(s)&&!ipCovered(s.time,s.source==="site")),bal=balancePayments(range.start,range.end);
+  const txs=ipTxIn(range.start,range.end,dashSource),calc=pay.filter(s=>!charged(s)&&!saleCovered(s)),bal=balancePayments(range.start,range.end);
   return{rows,pay,txs,calc,bal,sold:sumTotal(rows),sale:sumPay(pay,"sale"),interest:sumPay(pay,"interest"),
     charged:(sum(txs,t=>t.valor)+sum(calc,s=>s.pay.paid))/100,fee:(sum(txs,t=>t.taxa)+sum(calc,s=>s.pay.fee))/100,net:(sum(txs,t=>t.liquido)+sum(calc,s=>s.pay.net)-cents(bal.paid))/100};
 }
@@ -1257,10 +1257,13 @@ async function loadInfinitePayReport(){
 }
 function ymdBr(v){const m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(String(v||""));return m?`${m[3]}/${m[2]}/${m[1]}`:String(v||"")}
 // O relatório cobre este momento? Nos pedidos do site vale a hora; nas vendas da Olist, o dia.
-// Nas vendas da Olist, o último dia do relatório só conta como coberto se ele foi gerado no fim do
-// dia: a venda lançada depois da hora do relatório ainda não está nele.
-function ipCovered(t,precise){const d=ymd(t);return ipReport.coverage.some(c=>{if(d<c.from||d>c.to)return false;if(d<c.to||!c.until)return true;const u=Date.parse(c.until);if(!Number.isFinite(u))return true;
-  if(precise)return t<=u;const e=fromYmd(d);return u>=new Date(e.getFullYear(),e.getMonth(),e.getDate(),23,59).getTime()})}
+// Nas vendas da Olist, o último dia do relatório conta como coberto se ele foi gerado no fim do
+// dia ou se o painel já conhecia a venda antes dele (knownAt: quando leu a venda na Olist). Só a
+// venda lançada depois da hora do relatório ainda não está nele.
+function ipCovered(t,precise,knownAt){const d=ymd(t);return ipReport.coverage.some(c=>{if(d<c.from||d>c.to)return false;if(d<c.to||!c.until)return true;const u=Date.parse(c.until);if(!Number.isFinite(u))return true;
+  if(precise)return t<=u;if(knownAt&&knownAt<=u)return true;const e=fromYmd(d);return u>=new Date(e.getFullYear(),e.getMonth(),e.getDate(),23,59).getTime()})}
+// A venda está num período do relatório? Na Olist, detail_at é quando o painel leu a venda: ela já existia.
+function saleCovered(s){const site=s.source==="site",k=!site&&s.olist&&s.olist.detail_at?Date.parse(s.olist.detail_at):0;return ipCovered(s.time,site,Number.isFinite(k)?k:0)}
 function ipCoversRange(r){return ipReport.coverage.some(c=>c.from<=r.to&&c.to>=r.from)}
 function ipTxIn(start,end,src){return ipReport.transactions.filter(t=>t.time>=start&&t.time<=end&&(src==="all"||(src==="site")===t.site))}
 // "até 04/11/2026 às 19:57" (a hora em que o relatório foi gerado, quando é no último dia).
@@ -1272,12 +1275,13 @@ function ipFormLabel(t){
   return [IP_TYPES[t.tipo]||t.tipo||"InfinitePay",meio].filter(Boolean).join(" · ");
 }
 // Liga as cobranças às vendas registradas (refeito quando pedidos, Olist ou relatório mudam).
+// A forma de pagamento desempata vendas de mesmo valor no dia (Pix numa, cartão na outra).
 function ipMatches(){
   const c=ipMatchCache;
   if(c&&c.orders===orders&&c.olist===olistSales&&c.tx===ipReport.transactions)return c;
   const ok=new Set(olistSaleSituations.map(Number));
-  const sales=orders.filter(o=>o.infinitepay&&Number(o.infinitepay.paid)>0&&(o.paid_at||o.created_at)).map(o=>({site:true,time:saleTime(o),amount:Number(o.infinitepay.paid),order:o}))
-    .concat(olistSales.filter(s=>ok.has(Number(s.situacao))&&s.data).map(s=>({site:false,day:String(s.data).slice(0,10),amount:Number(s.total||0),olist:s})));
+  const sales=orders.filter(o=>o.infinitepay&&Number(o.infinitepay.paid)>0&&(o.paid_at||o.created_at)).map(o=>({site:true,time:saleTime(o),amount:Number(o.infinitepay.paid),method:o.payment_method||null,order:o}))
+    .concat(olistSales.filter(s=>ok.has(Number(s.situacao))&&s.data).map(s=>({site:false,day:String(s.data).slice(0,10),amount:Number(s.total||0),method:s.pagamento||(s.pagamento_info&&s.pagamento_info.forma)||null,olist:s})));
   const m=window.InfinitePayReport.matchTransactions(ipReport.transactions,sales);
   const byTx=new Map(),orderIds=new Set(),olistIds=new Set(),saleTxs=new Map();
   ipReport.transactions.forEach((t,i)=>{if(m.txSale[i]>=0)byTx.set(t,{sale:sales[m.txSale[i]],kind:m.txKind[i]})});
@@ -1300,7 +1304,7 @@ function renderDashboardNetReport(r){
   const rows=T.rows;
   const calc=T.calc.slice().sort((a,b)=>b.time-a.time);
   // Vendas registradas nos dias do relatório que não aparecem nele.
-  const missing=rows.filter(s=>ipCovered(s.time,s.source==="site")&&!(s.source==="site"?M.orderIds.has(s.order.id):M.olistIds.has(s.olist.id))).sort((a,b)=>b.time-a.time);
+  const missing=rows.filter(s=>saleCovered(s)&&!(s.source==="site"?M.orderIds.has(s.order.id):M.olistIds.has(s.olist.id))).sort((a,b)=>b.time-a.time);
   const cents=v=>Math.round(Number(v||0)*100),sum=(list,f)=>list.reduce((n,x)=>n+cents(f(x)),0)/100;
   const charged=T.charged,fee=T.fee,net=T.net;
   const estFee=sum(calc.filter(s=>s.pay.estimated),s=>s.pay.fee),approx=estFee?"≈ ":"";

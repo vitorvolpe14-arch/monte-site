@@ -158,6 +158,35 @@ test("cruzamento: pagamento do site com valor igual mas longe da hora não vale 
     assert.deepEqual(m.txSale, [-1]);
 });
 
+test("cruzamento: duas vendas da Olist de mesmo valor no dia, a cobrança vai para a de mesma forma de pagamento", () => {
+    // 18/12: a 258 foi no cartão em 3x e a 260 no Pix, as duas de R$ 479,55. No relatório, desse valor,
+    // só a cobrança no crédito das 15:49: ela é da 258, e a 260 fica sem cobrança.
+    const transactions = [{ data: "2026-12-18", hora: "15:49", meio: "Crédito", tipo: "Link de Pagamento", valor: 479.55 }];
+    const sales = [
+        { site: false, day: "2026-12-18", amount: 479.55, method: "INFINITY PIX", ref: "260" },
+        { site: false, day: "2026-12-18", amount: 479.55, method: "INFINITY CREDITO-DEBITO", ref: "258" }
+    ];
+    const m = R.matchTransactions(transactions, sales);
+    assert.deepEqual(m.txSale, [1]);
+    assert.deepEqual(m.saleTx, [[], [0]]);
+    // Forma diferente ainda vale quando não há outra venda: a cliente pode ter mudado na hora.
+    assert.deepEqual(R.matchTransactions(transactions, [sales[0]]).txSale, [0]);
+    // Sem a forma de pagamento, como antes.
+    assert.deepEqual(R.matchTransactions(transactions, [{ site: false, day: "2026-12-18", amount: 479.55 }]).txSale, [0]);
+});
+
+test("forma de pagamento: Pix, cartão ou desconhecida", () => {
+    assert.equal(R.payKind("Pix"), "pix");
+    assert.equal(R.payKind("INFINITY PIX"), "pix");
+    assert.equal(R.payKind("Crédito"), "card");
+    assert.equal(R.payKind("Débito"), "card");
+    assert.equal(R.payKind("INFINITY CREDITO-DEBITO"), "card");
+    assert.equal(R.payKind("credit_card"), "card");
+    assert.equal(R.payKind("Dinheiro"), null);
+    assert.equal(R.payKind(""), null);
+    assert.equal(R.payKind(null), null);
+});
+
 test("servidor: confere cada linha antes de gravar", () => {
     const row = { data: "2026-10-28", hora: "13:01", meio: "Crédito", tipo: "Link de Pagamento", identificador: "302673", parcelas: 3, status: "Aprovada", valor: 504, liquido: 468.67, taxa: 35.33, taxa_percentual: 7.01, plano: "1 Dia Útil", n: 0 };
     assert.deepEqual(I.sanitizeReportRow(row), row);

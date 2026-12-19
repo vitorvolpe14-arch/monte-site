@@ -704,6 +704,16 @@
     const txTime = tx => Date.parse(`${tx.data}T${tx.hora || "12:00"}:00-03:00`);
     const dayNumber = ymd => Math.round(Date.parse(ymd + "T12:00:00Z") / DAY);
     const cents = v => Math.round(Number(v) * 100);
+    // Forma de pagamento: "pix", "card" (crédito ou débito) ou null (dinheiro, não informado...).
+    // Vale para o meio da cobrança ("Pix", "Crédito"), o da Olist ("INFINITY CREDITO-DEBITO") e o do site ("credit_card").
+    function payKind(v) {
+        const t = String(v || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+        if (!t) return null;
+        if (t.includes("pix")) return "pix";
+        if (/cred|deb|cart|card/.test(t)) return "card";
+        return null;
+    }
+    const differentKind = (a, b) => { const x = payKind(a), y = payKind(b); return x && y && x !== y ? 1 : 0; };
 
     // Liga cada transação aprovada do relatório a uma venda registrada.
     // transactions: linhas do relatório (data, hora, tipo, valor).
@@ -714,6 +724,8 @@
     //   loja: mesmo valor no mesmo dia; mesmo valor em até 3 dias; até 5 centavos de diferença
     //         em até 3 dias; e por fim uma venda da Olist paga em duas cobranças (mesmo dia ou
     //         dia seguinte) que somam o valor dela.
+    //   Em cada regra, a venda com a mesma forma de pagamento da cobrança (Pix ou cartão, em
+    //   sales[j].method) vem antes: duas vendas de mesmo valor no dia não trocam de cobrança.
     // Devolve txSale[i] (índice da venda ou -1), txKind[i] ("exato", "centavos", "dividido") e
     // saleTx[j] (lista de transações da venda j).
     function matchTransactions(transactions, sales) {
@@ -729,22 +741,23 @@
             for (let d = site ? 0 : -5; d <= (site ? 0 : 5); d++) {
                 for (const j of m.get(c + d) || []) {
                     const s = sales[j];
+                    const other = differentKind(tx.meio, s.method);
                     if (site) {
                         const dt = Math.abs(s.time - t);
-                        if (dt <= 20 * 60 * 1000) pairs.push([0, dt, i, j]);
-                        else if (dt <= 2 * DAY) pairs.push([1, dt, i, j]);
+                        if (dt <= 20 * 60 * 1000) pairs.push([0, other, dt, i, j]);
+                        else if (dt <= 2 * DAY) pairs.push([1, other, dt, i, j]);
                     } else {
                         const days = Math.abs(dayNumber(s.day) - day);
                         if (days > 3) continue;
-                        if (d === 0) pairs.push([days === 0 ? 0 : 1, days, i, j]);
-                        else pairs.push([2, days * 10 + Math.abs(d), i, j]);
+                        if (d === 0) pairs.push([days === 0 ? 0 : 1, other, days, i, j]);
+                        else pairs.push([2, other, days * 10 + Math.abs(d), i, j]);
                     }
                 }
             }
         });
-        pairs.sort((a, b) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2] || a[3] - b[3]);
+        pairs.sort((a, b) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2] || a[3] - b[3] || a[4] - b[4]);
         const txSale = transactions.map(() => -1), txKind = transactions.map(() => null), saleTx = sales.map(() => []);
-        for (const [tier, , i, j] of pairs) {
+        for (const [tier, , , i, j] of pairs) {
             if (txSale[i] >= 0 || saleTx[j].length) continue;
             txSale[i] = j;
             txKind[i] = tier === 2 ? "centavos" : "exato";
@@ -771,7 +784,7 @@
         return { txSale, txKind, saleTx };
     }
 
-    const api = { extractText, parseReport, checkReport, readInfinitePayReport, numberRows, matchTransactions, isSiteTx, txTime, pdfDate, parseCMap,
+    const api = { extractText, parseReport, checkReport, readInfinitePayReport, numberRows, matchTransactions, payKind, isSiteTx, txTime, pdfDate, parseCMap,
         parseStatement, checkStatement, statementKind, readInfinitePayPdf };
     if (typeof module === "object" && module.exports) module.exports = api;
     else root.InfinitePayReport = api;
