@@ -43,13 +43,16 @@
         return { total: reais(totalC), parts };
     }
 
-    // Para onde foi o faturamento do mês (profit-calc.profitReport): o que sai da conta (taxas e
-    // custos operacionais) e o lucro. Com prejuízo, o lucro sai da rosca e vira `loss`. `cls` é a
-    // cor da parte na rosca.
+    // Para onde foi o faturamento do mês (profit-calc.profitReport): custo das bolsas, taxas,
+    // frete, custo por venda, custos operacionais e o lucro. Com prejuízo, o lucro sai da
+    // rosca e vira `loss`. `cls` é a cor da parte na rosca (o custo por venda usa o cinza).
     function revenueSplit(r) {
         const rows = [
             { key: "profit", label: "Lucro real", cls: "rp-s1", value: Math.max(0, Number(r.profit) || 0) },
+            { key: "cogs", label: "Custo das bolsas vendidas", cls: "rp-s2", value: Number(r.cogs) || 0 },
             { key: "fees", label: "Taxas das maquininhas e do site", cls: "rp-s3", value: Number(r.fees) || 0 },
+            { key: "freight", label: "Frete dos Correios", cls: "rp-s4", value: Number(r.freight) || 0 },
+            { key: "salecost", label: "Custo por venda", cls: "rp-gray", value: Number(r.saleCost) || 0 },
             { key: "opex", label: "Custos operacionais", cls: "rp-s5", value: Number(r.opex) || 0 }
         ];
         const totalC = rows.reduce((t, x) => t + cents(x.value), 0);
