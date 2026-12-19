@@ -867,7 +867,8 @@ html[data-theme] .plan-split-label{font:500 11px var(--ax-font);fill:var(--ax-in
 html[data-theme] .dc-tick.plan-tick-now{fill:var(--ax-ink);font-weight:600}
 html[data-theme] .plan-chart-hint{margin:6px 0 0}
 html[data-theme] .plan-chart-hint:empty{display:none}
-html[data-theme] .plan-table-wrap{margin-top:18px}
+html[data-theme] .plan-table-row{margin-top:16px}
+html[data-theme] .plan-table-wrap{margin-top:12px}
 html[data-theme] .plan-table th,html[data-theme] .plan-table td{white-space:nowrap;font-variant-numeric:tabular-nums}
 html[data-theme] .plan-table th:not(:first-child),html[data-theme] .plan-table td:not(:first-child){text-align:right}
 html[data-theme] .plan-table td small{color:var(--ax-ink-2);font-size:12px}

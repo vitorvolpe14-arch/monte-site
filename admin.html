@@ -16,7 +16,7 @@
 <meta name="theme-color" content="#0f0f0f">
 <script src="admin-theme.js?v=20261112-escuro"></script>
 <link rel="stylesheet" href="admin.css?v=20261116-push">
-<link rel="stylesheet" href="admin-axis.css?v=20261219-semestres">
+<link rel="stylesheet" href="admin-axis.css?v=20261219-tabela">
 </head>
 <body>
 <div id="loginView" class="auth-view">
@@ -206,6 +206,7 @@
           <div id="planChart" class="dash-chart plan-chart" tabindex="0" aria-describedby="planChartHint"></div>
           <p id="planChartHint" class="field-help plan-chart-hint"></p>
         </div>
+        <div id="planTableRow" class="plan-table-row" hidden><button type="button" id="planTableToggle" class="secondary small-button" aria-expanded="false" aria-controls="planTable">Ver tabela mês a mês</button></div>
         <div id="planTable" class="table-wrap plan-table-wrap" hidden></div>
         <div id="planGoalsRow" class="plan-goals" hidden><button type="button" id="planToGoals" class="secondary small-button">Usar como meta de cada mês</button><p id="planGoalsStatus" class="field-help" aria-live="polite"></p></div>
       </section>
@@ -667,7 +668,7 @@
 <script src="report-calc.js?v=20261219-nomes"></script>
 <script src="admin-report.js?v=20261219-financeiro"></script>
 <script src="revenue-plan.js?v=20261219-semestres"></script>
-<script src="admin-plan.js?v=20261219-semestres"></script>
+<script src="admin-plan.js?v=20261219-tabela"></script>
 <script src="admin-carousel.js?v=20261104-previa-link"></script>
 <script src="sms-text.js?v=20261110-sms-motivo"></script>
 <script src="admin-sms.js?v=20261110-sms-arquivo"></script>

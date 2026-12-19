@@ -9,7 +9,8 @@
      do semestre (a soma).
    · Acompanhamento: o realizado de cada mês é o faturamento da Visão geral (site + Olist +
      InfinitePay, dashSales("all")). Barras de progresso do semestre e de cada trimestre, quanto
-     falta por mês, gráfico de colunas (cinza = projeção, lima = realizado) e a tabela mês a mês.
+     falta por mês, gráfico de colunas (cinza = projeção, lima = realizado) e a tabela mês a mês,
+     escondida até o dono tocar em "Ver tabela mês a mês".
    · "Usar como meta de cada mês": copia a projeção para a Meta do mês da Visão geral, do mês de
      hoje em diante.
    Usa as funções do admin.js ($, api, money, moneyHtml, esc, setHTML, dashSales, parseMoneyInput,
@@ -19,6 +20,7 @@
 // planAll: as projeções de cada semestre ({ "2027-1": plano }); planSel: o semestre escolhido;
 // planData: a projeção dele (ou null).
 let planAll = {}, planSel = null;
+let planTableOpen = false;
 let planData = null, planLoaded = false, planLoading = false, planError = "", planEditing = false, planGoalsBusy = false, planGoalsMessage = "";
 
 const PLAN_QUARTER_NAMES = ["Primeiro trimestre", "Segundo trimestre"];
@@ -86,8 +88,8 @@ function renderPlan() {
     if (!body || !window.RevenuePlan) return;
     if (!planLoaded && !planLoading && planVisible()) loadPlan();
     const edit = $("planEdit"), form = $("planForm"), hint = $("planHint");
-    const chartWrap = $("planChartWrap"), table = $("planTable"), goalsRow = $("planGoalsRow");
-    const hideExtras = () => { if (chartWrap) chartWrap.hidden = true; if (table) table.hidden = true; if (goalsRow) goalsRow.hidden = true; };
+    const chartWrap = $("planChartWrap"), table = $("planTable"), tableRow = $("planTableRow"), goalsRow = $("planGoalsRow");
+    const hideExtras = () => { [chartWrap, table, tableRow, goalsRow].forEach(el => { if (el) el.hidden = true; }); };
     if (form) form.hidden = !planEditing;
     renderPlanPicker();
     if (edit) {
@@ -160,7 +162,14 @@ function renderPlan() {
             ? `De ${money(plan.months[0].target)} em ${planMonthName(first)} a ${money(plan.months[plan.months.length - 1].target)} em ${planMonthName(last)}.`
             : best ? `Melhor mês até agora: ${planMonthName(best.key)}, ${money(best.actual)}.` : "Ainda sem vendas na projeção.";
     }
-    if (table) { table.hidden = false; renderPlanTable(t); }
+    // Tabela mês a mês: só quando o dono pede (botão "Ver tabela mês a mês").
+    if (tableRow) tableRow.hidden = false;
+    const toggle = $("planTableToggle");
+    if (toggle) {
+        toggle.textContent = planTableOpen ? "Esconder tabela" : "Ver tabela mês a mês";
+        toggle.setAttribute("aria-expanded", planTableOpen ? "true" : "false");
+    }
+    if (table) { table.hidden = !planTableOpen; if (planTableOpen) renderPlanTable(t); }
     renderPlanGoals(t);
 }
 
@@ -495,6 +504,7 @@ function savePlan(e) {
     on("planMonths", "input", e => { if (e.target && e.target.dataset && e.target.dataset.m !== undefined) onPlanMonthInput(); });
     on("planRemove", "click", () => { if (window.confirm(`Apagar a projeção do ${planSemName(planSel)}? As metas do mês já salvas continuam.`)) putPlan(null); });
     on("planToGoals", "click", usePlanAsGoals);
+    on("planTableToggle", "click", () => { planTableOpen = !planTableOpen; renderPlan(); });
     const chart = $("planChart");
     if (chart && typeof bindChart === "function") bindChart(chart, { show: i => showPlanTip(chart, i), count: () => (chart._plan ? chart._plan.rows.length : 0), start: () => { const t = chart._plan; const c = t ? t.rows.findIndex(r => r.state === "current") : -1; return c >= 0 ? c : 0; }, rerender: renderPlanChart });
     if (window.registerClickActions) window.registerClickActions({ retryPlan: () => { planLoaded = false; planError = ""; renderPlan(); loadPlan(); } });
