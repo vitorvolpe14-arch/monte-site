@@ -5840,8 +5840,8 @@ app.put("/api/admin/monthly-goals", requireAdmin, async (req, res) => {
     }
 });
 
-// Projeção do semestre (painel, Financeiro): os 6 meses, cada um com a sua meta; os trimestres e o
-// semestre são a soma dos meses.
+// Projeção do semestre (painel, Financeiro): uma por semestre (primeiro ou segundo de cada ano), com
+// os 6 meses, cada um com a sua meta; os trimestres e o semestre são a soma dos meses.
 async function loadRevenuePlan() {
     const rows = await supabaseRequest("kv_store_48db9b7e?key=eq." + REVENUE_PLAN_KEY + "&select=value&limit=1", { method: "GET" });
     return normalizeRevenuePlan(rows?.[0]?.value);
@@ -5849,8 +5849,8 @@ async function loadRevenuePlan() {
 
 app.get("/api/admin/revenue-plan", requireAdmin, async (req, res) => {
     try {
-        const { plan } = await loadRevenuePlan();
-        return res.json({ success: true, plan });
+        const { plans } = await loadRevenuePlan();
+        return res.json({ success: true, plans });
     } catch (error) {
         console.error("Admin projeção do semestre GET:", error);
         return res.status(500).json({ success: false, message: "Não foi possível carregar a projeção." });
@@ -5859,14 +5859,15 @@ app.get("/api/admin/revenue-plan", requireAdmin, async (req, res) => {
 
 app.put("/api/admin/revenue-plan", requireAdmin, async (req, res) => {
     try {
-        const result = applyRevenuePlan(req.body || {});
+        // { semester: "2027-1", plan }: troca (ou apaga, com plan null) só a projeção daquele semestre.
+        const result = applyRevenuePlan(await loadRevenuePlan(), req.body || {});
         if (result.error) return res.status(400).json({ success: false, message: result.error });
         await supabaseRequest("kv_store_48db9b7e?on_conflict=key", {
             method: "POST",
             headers: { "Prefer": "resolution=merge-duplicates,return=minimal" },
             body: JSON.stringify({ key: REVENUE_PLAN_KEY, value: result.value })
         });
-        return res.json({ success: true, plan: result.value.plan });
+        return res.json({ success: true, plans: result.value.plans });
     } catch (error) {
         console.error("Admin projeção do semestre PUT:", error);
         return res.status(500).json({ success: false, message: "Não foi possível salvar a projeção." });

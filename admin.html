@@ -16,7 +16,7 @@
 <meta name="theme-color" content="#0f0f0f">
 <script src="admin-theme.js?v=20261112-escuro"></script>
 <link rel="stylesheet" href="admin.css?v=20261116-push">
-<link rel="stylesheet" href="admin-axis.css?v=20261219-semestre">
+<link rel="stylesheet" href="admin-axis.css?v=20261219-semestres">
 </head>
 <body>
 <div id="loginView" class="auth-view">
@@ -173,14 +173,24 @@
     </section>
 
     <section id="financeSection" class="section hidden" aria-labelledby="financeTitle">
-      <div class="section-head"><div class="section-head-text"><p class="eyebrow">FINANCEIRO</p><h1 id="financeTitle">Financeiro</h1><p class="section-desc">Projeção do semestre, lucro real, custos, retiradas e objetivos.</p></div></div>
+      <div class="section-head"><div class="section-head-text"><p class="eyebrow">FINANCEIRO</p><h1 id="financeTitle">Financeiro</h1><p class="section-desc">Projeção de cada semestre, lucro real, custos, retiradas e objetivos.</p></div></div>
 
       <section class="panel plan-panel" aria-labelledby="planTitle">
         <div class="panel-head"><div><h2 id="planTitle">Projeção do semestre</h2><p id="planHint" class="field-help"></p></div><button type="button" id="planEdit" hidden>Fazer projeção</button></div>
+        <div class="plan-picker">
+          <div class="dash-periods plan-semesters" role="group" aria-label="Semestre da projeção">
+            <button type="button" class="dash-period" data-half="1" aria-pressed="false">Primeiro semestre <small>jan a jun</small></button>
+            <button type="button" class="dash-period" data-half="2" aria-pressed="false">Segundo semestre <small>jul a dez</small></button>
+          </div>
+          <div class="dash-periods profit-month plan-year" role="group" aria-label="Ano da projeção">
+            <button type="button" id="planYearPrev" class="dash-period" aria-label="Ano anterior">‹</button>
+            <span id="planYearLabel" class="profit-month-label plan-year-label" aria-live="polite"></span>
+            <button type="button" id="planYearNext" class="dash-period" aria-label="Próximo ano">›</button>
+          </div>
+        </div>
         <form id="planForm" class="plan-form" autocomplete="off" novalidate hidden>
           <div class="plan-fields">
-            <label>Começa em<select id="planStart"></select></label>
-            <label>Meta do semestre, 6 meses (R$)<input id="planHalf" inputmode="decimal" placeholder="Ex.: 180.000,00" required></label>
+            <label><span id="planHalfLabel">Meta do semestre (R$)</span><input id="planHalf" inputmode="decimal" placeholder="Ex.: 180.000,00" required></label>
           </div>
           <p id="planPreview" class="field-help plan-preview" aria-live="polite"></p>
           <fieldset class="plan-months">
@@ -656,8 +666,8 @@
 <script src="admin-costs.js?v=20261219-reserva"></script>
 <script src="report-calc.js?v=20261219-nomes"></script>
 <script src="admin-report.js?v=20261219-financeiro"></script>
-<script src="revenue-plan.js?v=20261219-semestre"></script>
-<script src="admin-plan.js?v=20261219-semestre"></script>
+<script src="revenue-plan.js?v=20261219-semestres"></script>
+<script src="admin-plan.js?v=20261219-semestres"></script>
 <script src="admin-carousel.js?v=20261104-previa-link"></script>
 <script src="sms-text.js?v=20261110-sms-motivo"></script>
 <script src="admin-sms.js?v=20261110-sms-arquivo"></script>

@@ -19,6 +19,21 @@ test("meses: chave, deslocamento e virada de ano", () => {
     assert.equal(P.keyOf(new Date(2026, 11, 19)), "2026-12");
 });
 
+test("semestres: primeiro (jan a jun) e segundo (jul a dez)", () => {
+    assert.equal(P.semesterOf("2027-01"), "2027-1");
+    assert.equal(P.semesterOf("2027-06"), "2027-1");
+    assert.equal(P.semesterOf("2027-07"), "2027-2");
+    assert.equal(P.semesterOf("2027-12"), "2027-2");
+    assert.equal(P.semesterStart("2027-1"), "2027-01");
+    assert.equal(P.semesterStart("2027-2"), "2027-07");
+    assert.equal(P.semesterStart("2027-3"), null);
+    assert.equal(P.shiftSemester("2026-2", 1), "2027-1");
+    assert.equal(P.shiftSemester("2027-1", -1), "2026-2");
+    assert.equal(P.shiftSemester("2027-1", 3), "2028-2");
+    assert.deepEqual(P.parseSemester("2027-2"), { y: 2027, h: 2 });
+    assert.equal(P.parseSemester("2027-07"), null);
+});
+
 test("faturamento de cada mês a partir das vendas", () => {
     const t = new Date(2026, 10, 3).getTime();
     const totals = P.monthlyTotals([{ time: t, total: 100.1 }, { time: t, total: 0.2 }, { time: new Date(2026, 11, 1).getTime(), total: 50 }, { time: NaN, total: 9 }]);
@@ -166,35 +181,55 @@ test("acompanhamento antes de começar e depois de acabar", () => {
     assert.ok(after.quarters.every(q => q.done && q.reached));
 });
 
-test("servidor: guarda os 6 meses, calcula os trimestres e o semestre, e recusa o resto", () => {
+test("servidor: uma projeção por semestre, com os trimestres e o semestre calculados", () => {
     const plan = P.planFromMonths({ start: "2027-01", values: [10000, 11000, 12000, 13000, 14000, 15000.5], base: 9000 });
     const now = new Date("2026-12-19T15:00:00Z");
     // O servidor não confia nas somas que vêm do painel.
-    const ok = S.applyRevenuePlan({ plan: { start: plan.start, base: plan.base, months: plan.months, half: 1, quarters: [1, 1] } }, now);
+    const ok = S.applyRevenuePlan(null, { semester: "2027-1", plan: { start: plan.start, base: plan.base, months: plan.months, half: 1, quarters: [1, 1] } }, now);
     assert.equal(ok.error, undefined);
-    assert.equal(ok.value.plan.start, "2027-01");
-    assert.equal(ok.value.plan.months.length, 6);
-    assert.equal(ok.value.plan.half, 75000.5);
-    assert.deepEqual(ok.value.plan.quarters, [33000, 42000.5]);
-    assert.equal(ok.value.plan.base, 9000);
-    assert.equal(ok.value.plan.updated_at, "2026-12-19T15:00:00.000Z");
+    const first = ok.value.plans["2027-1"];
+    assert.equal(first.semester, "2027-1");
+    assert.equal(first.start, "2027-01");
+    assert.equal(first.months.length, 6);
+    assert.equal(first.half, 75000.5);
+    assert.deepEqual(first.quarters, [33000, 42000.5]);
+    assert.equal(first.base, 9000);
+    assert.equal(first.updated_at, "2026-12-19T15:00:00.000Z");
     assert.deepEqual(S.normalizeRevenuePlan(ok.value), ok.value);
-    // Apagar.
-    assert.deepEqual(S.applyRevenuePlan({ plan: null }), { value: { plan: null } });
-    // Mês fora de ordem, meses a menos ou a mais, mês zerado, começo que não bate.
-    const bad = (patch, months) => S.applyRevenuePlan({ plan: { ...plan, ...patch, months: months || plan.months } }).error;
-    assert.match(bad({}, plan.months.map((m, i) => (i === 3 ? { ...m, key: "2027-09" } : m))), /6 seguidos/);
-    assert.ok(bad({}, plan.months.slice(0, 5)));
-    assert.ok(bad({}, [...plan.months, { key: "2027-07", target: 1000 }]));
-    assert.ok(bad({}, plan.months.map((m, i) => (i === 2 ? { ...m, target: 0 } : m))));
-    assert.ok(bad({ start: "2027-02" }));
-    assert.ok(S.applyRevenuePlan({}).error);
-    // A projeção antiga, de 12 meses, não vale mais.
+    // O segundo semestre fica ao lado do primeiro.
+    const second = P.buildPlan({ start: "2027-07", half: 120000, base: 0 });
+    const both = S.applyRevenuePlan(ok.value, { semester: "2027-2", plan: second }, now);
+    assert.deepEqual(Object.keys(both.value.plans), ["2027-1", "2027-2"]);
+    assert.equal(both.value.plans["2027-2"].half, 120000);
+    assert.equal(both.value.plans["2027-1"].half, 75000.5);
+    // Apagar um semestre não mexe no outro.
+    const removed = S.applyRevenuePlan(both.value, { semester: "2027-1", plan: null });
+    assert.deepEqual(Object.keys(removed.value.plans), ["2027-2"]);
+    // Os meses têm de ser os do semestre escolhido.
+    assert.match(S.applyRevenuePlan(null, { semester: "2027-2", plan }).error, /semestre escolhido/);
+    assert.match(S.applyRevenuePlan(null, { semester: "2027-3", plan }).error, /semestre/);
+    assert.match(S.applyRevenuePlan(null, { plan }).error, /semestre/);
+    const bad = months => S.applyRevenuePlan(null, { semester: "2027-1", plan: { ...plan, months } }).error;
+    assert.ok(bad(plan.months.map((m, i) => (i === 3 ? { ...m, key: "2027-09" } : m))));
+    assert.ok(bad(plan.months.slice(0, 5)));
+    assert.ok(bad([...plan.months, { key: "2027-07", target: 1000 }]));
+    assert.ok(bad(plan.months.map((m, i) => (i === 2 ? { ...m, target: 0 } : m))));
+    assert.ok(S.applyRevenuePlan(null, {}).error);
+    assert.deepEqual(S.normalizeRevenuePlan(null), { plans: {} });
+    assert.deepEqual(S.normalizeRevenuePlan({ plans: { "2027-1": { start: "lixo" }, lixo: first } }), { plans: {} });
+});
+
+test("servidor: a projeção da versão anterior vira a do semestre, se começa em janeiro ou julho", () => {
+    const jan = P.planFromMonths({ start: "2027-01", values: [1, 2, 3, 4, 5, 6] });
+    assert.deepEqual(Object.keys(S.normalizeRevenuePlan({ plan: jan }).plans), ["2027-1"]);
+    const jul = P.planFromMonths({ start: "2026-07", values: [1, 2, 3, 4, 5, 6] });
+    assert.equal(S.normalizeRevenuePlan({ plan: jul }).plans["2026-2"].half, 21);
+    const mar = P.planFromMonths({ start: "2027-03", values: [1, 2, 3, 4, 5, 6] });
+    assert.deepEqual(S.normalizeRevenuePlan({ plan: mar }), { plans: {} });
+    // E a de 12 meses não vale.
     const old = P.buildPlan({ start: "2027-01", half: 60000, base: 0 }).months;
     const twelve = [...old, ...old.map((m, i) => ({ key: P.shiftKey("2027-07", i), target: m.target }))];
-    assert.deepEqual(S.normalizeRevenuePlan({ plan: { start: "2027-01", half: 60000, year: 120000, months: twelve } }), { plan: null });
-    assert.deepEqual(S.normalizeRevenuePlan({ plan: { start: "lixo" } }), { plan: null });
-    assert.deepEqual(S.normalizeRevenuePlan(null), { plan: null });
+    assert.deepEqual(S.normalizeRevenuePlan({ plan: { start: "2027-01", half: 60000, year: 120000, months: twelve } }), { plans: {} });
 });
 
 test("metas do mês: várias de uma vez trocam só os meses enviados", () => {
@@ -219,6 +254,8 @@ test("aba Financeiro: projeção, lucro real, custos, retiradas e objetivos fica
     }
     assert.ok(dashboard.includes('id="dashGoal"'), "a Meta do mês continua na Visão geral");
     assert.ok(finance.includes("Projeção do semestre"), "projeção semestral");
+    assert.ok(finance.includes('data-half="1"') && finance.includes('data-half="2"'), "escolha do primeiro e do segundo semestre");
+    assert.ok(!html.includes('id="planStart"'), "o semestre substitui o mês de começo");
     assert.ok(!html.includes('id="planYear"'), "sem a meta do ano");
     const scripts = [...html.matchAll(/<script src="([^"?]+)/g)].map(m => m[1]);
     assert.ok(scripts.indexOf("revenue-plan.js") > -1 && scripts.indexOf("revenue-plan.js") < scripts.indexOf("admin-plan.js"), "revenue-plan.js antes do admin-plan.js");

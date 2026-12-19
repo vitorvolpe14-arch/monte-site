@@ -1,8 +1,9 @@
 /* =====================================================
    PROJEÇÃO DO SEMESTRE NO PAINEL — aba Financeiro.
-   · O dono diz quanto quer faturar em 6 meses, a partir de um mês; o painel divide o semestre
-     em dois trimestres e em meses (contas em revenue-plan.js) e o dono pode trocar o valor de
-     qualquer mês: os trimestres e o semestre são a soma dos meses. Fica no servidor
+   · O dono escolhe o semestre (primeiro: janeiro a junho; segundo: julho a dezembro) e o ano, e
+     diz quanto quer faturar nele; o painel divide o semestre em dois trimestres e em meses
+     (contas em revenue-plan.js) e o dono pode trocar o valor de qualquer mês: os trimestres e o
+     semestre são a soma dos meses. Cada semestre tem a sua projeção, guardada no servidor
      (/api/admin/revenue-plan) como foi salva: não muda sozinha quando o mês vira.
    · No formulário, mudar a meta do semestre divide de novo os meses; mudar um mês atualiza a meta
      do semestre (a soma).
@@ -15,6 +16,9 @@
    niceStep, axisMoney, monthlyGoals, renderDashboardGoal, goalSales) e do admin-charts.js
    (bindChart).
 ===================================================== */
+// planAll: as projeções de cada semestre ({ "2027-1": plano }); planSel: o semestre escolhido;
+// planData: a projeção dele (ou null).
+let planAll = {}, planSel = null;
 let planData = null, planLoaded = false, planLoading = false, planError = "", planEditing = false, planGoalsBusy = false, planGoalsMessage = "";
 
 const PLAN_QUARTER_NAMES = ["Primeiro trimestre", "Segundo trimestre"];
@@ -34,12 +38,37 @@ function planGrowth(g) {
     return `${g > 0 ? "+" : "−"}${t}% ao mês`;
 }
 const planNowKey = () => RevenuePlan.keyOf(new Date());
+// "2027-1" → "primeiro semestre de 2027".
+function planSemName(sel) {
+    const p = RevenuePlan.parseSemester(sel);
+    return p ? `${p.h === 1 ? "primeiro" : "segundo"} semestre de ${p.y}` : "semestre";
+}
+const planSync = () => { planData = (planSel && planAll[planSel]) || null; };
+// Semestre que abre: o de hoje, se tem projeção; senão o próximo, se tem; senão o de hoje (ou o
+// próximo, no último mês do semestre, quando já é hora de planejar o seguinte).
+function planDefaultSemester() {
+    const nowKey = planNowKey(), cur = RevenuePlan.semesterOf(nowKey), next = RevenuePlan.shiftSemester(cur, 1);
+    if (planAll[cur]) return cur;
+    if (planAll[next]) return next;
+    return nowKey === RevenuePlan.shiftKey(RevenuePlan.semesterStart(cur), RevenuePlan.PLAN_MONTHS - 1) ? next : cur;
+}
+// Anos que dá para escolher: do ano passado a daqui a 2 anos, mais os que já têm projeção.
+function planYearBounds() {
+    const y = new Date().getFullYear(), years = Object.keys(planAll).map(k => Number(k.slice(0, 4)));
+    return { min: Math.min(y - 1, ...years), max: Math.max(y + 2, ...years) };
+}
 const planTotals = () => RevenuePlan.monthlyTotals(typeof dashSales === "function" ? dashSales("all") : []);
 const planInput = v => Number(v || 0).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 async function loadPlan() {
     planLoading = true;
-    try { const d = await api("/api/admin/revenue-plan"); planData = d.plan || null; planError = ""; }
+    try {
+        const d = await api("/api/admin/revenue-plan");
+        planAll = d.plans && typeof d.plans === "object" ? d.plans : {};
+        if (!planSel) planSel = planDefaultSemester();
+        planSync();
+        planError = "";
+    }
     catch (e) { planError = e.message; }
     planLoading = false;
     planLoaded = true;
@@ -60,6 +89,7 @@ function renderPlan() {
     const chartWrap = $("planChartWrap"), table = $("planTable"), goalsRow = $("planGoalsRow");
     const hideExtras = () => { if (chartWrap) chartWrap.hidden = true; if (table) table.hidden = true; if (goalsRow) goalsRow.hidden = true; };
     if (form) form.hidden = !planEditing;
+    renderPlanPicker();
     if (edit) {
         edit.hidden = planEditing || !planLoaded || !!planError;
         edit.textContent = planData ? "Alterar projeção" : "Fazer projeção";
@@ -69,8 +99,9 @@ function renderPlan() {
     if (planError) { hideExtras(); if (hint) hint.textContent = ""; setHTML(body, `<p class="error">Não foi possível carregar a projeção: ${esc(planError)}</p><button type="button" class="secondary small-button" data-click="retryPlan">Tentar de novo</button>`); return; }
     if (!planData) {
         hideExtras();
-        if (hint) hint.textContent = "";
-        setHTML(body, planEditing ? "" : '<div class="goal-empty"><p><strong>Sem projeção.</strong> Diga quanto quer faturar no semestre e veja quanto precisa vender em cada trimestre e em cada mês.</p></div>');
+        const start = RevenuePlan.semesterStart(planSel);
+        if (hint) hint.textContent = start ? planCap(planRange(start, RevenuePlan.shiftKey(start, RevenuePlan.PLAN_MONTHS - 1))) : "";
+        setHTML(body, planEditing ? "" : `<div class="goal-empty"><p><strong>Sem projeção para o ${esc(planSemName(planSel))}.</strong> Diga quanto quer faturar nele e veja quanto precisa vender em cada trimestre e em cada mês.</p></div>`);
         return;
     }
 
@@ -223,6 +254,41 @@ function showPlanTip(box, i) {
     tip.style.top = Math.max(0, g.padT - 6) + "px";
 }
 
+/* ---------- Escolha do semestre: primeiro ou segundo, e o ano ---------- */
+function renderPlanPicker() {
+    const picker = document.querySelector(".plan-picker");
+    if (!picker) return;
+    picker.hidden = !planLoaded || !!planError || !planSel;
+    if (picker.hidden) return;
+    const p = RevenuePlan.parseSemester(planSel), bounds = planYearBounds();
+    picker.querySelectorAll("[data-half]").forEach(b => {
+        const key = `${p.y}-${b.dataset.half}`, on = key === planSel, has = !!planAll[key];
+        b.classList.toggle("active", on);
+        b.classList.toggle("has-plan", has);
+        b.setAttribute("aria-pressed", on ? "true" : "false");
+        b.title = has ? `Com projeção: ${money(planAll[key].half)}` : "Sem projeção";
+    });
+    const label = $("planYearLabel"), prev = $("planYearPrev"), next = $("planYearNext");
+    if (label) label.textContent = String(p.y);
+    if (prev) prev.disabled = p.y <= bounds.min;
+    if (next) next.disabled = p.y >= bounds.max;
+}
+function selectPlanSemester(sel) {
+    if (!RevenuePlan.parseSemester(sel) || sel === planSel) return;
+    planSel = sel;
+    planSync();
+    planGoalsMessage = "";
+    // Com o formulário aberto, ele passa a ser do semestre escolhido.
+    if (planEditing) openPlanForm(true);
+    else renderPlan();
+}
+function stepPlanYear(n) {
+    const p = RevenuePlan.parseSemester(planSel), bounds = planYearBounds();
+    if (!p) return;
+    const y = Math.min(bounds.max, Math.max(bounds.min, p.y + n));
+    selectPlanSemester(`${y}-${p.h}`);
+}
+
 /* ---------- Usar como meta de cada mês (Visão geral → Meta do mês) ---------- */
 function planGoalsPending() {
     if (!planData) return [];
@@ -260,15 +326,6 @@ async function usePlanAsGoals() {
 }
 
 /* ---------- Formulário: meta do semestre e os 6 meses ---------- */
-function fillPlanStart(selected) {
-    const sel = $("planStart");
-    if (!sel) return;
-    const nowKey = planNowKey(), keys = [];
-    for (let i = -2; i <= 12; i++) keys.push(RevenuePlan.shiftKey(nowKey, i));
-    if (selected && !keys.includes(selected)) keys.push(selected);
-    keys.sort();
-    sel.replaceChildren(...keys.map(k => { const o = document.createElement("option"); o.value = k; o.textContent = planCap(planMonthLong(k)); o.selected = k === selected; return o; }));
-}
 // Os campos dos meses, em dois grupos (um por trimestre), com a soma de cada um.
 function buildPlanMonthFields() {
     const box = $("planMonths");
@@ -307,9 +364,9 @@ function buildPlanMonthFields() {
 }
 const planMonthInputs = () => [...document.querySelectorAll("#planMonths input[data-m]")].sort((a, b) => Number(a.dataset.m) - Number(b.dataset.m));
 function planMonthValues() { return planMonthInputs().map(i => (i.value.trim() ? parseMoneyInput(i.value) : NaN)); }
-// Nomes dos meses conforme o "Começa em" e as somas de cada trimestre e do semestre.
+// Nomes dos meses do semestre escolhido e as somas de cada trimestre e do semestre.
 function updatePlanMonthLabels() {
-    const start = $("planStart") && $("planStart").value;
+    const start = RevenuePlan.semesterStart(planSel);
     if (!start) return;
     const Q = RevenuePlan.QUARTER;
     document.querySelectorAll("#planMonths [data-name]").forEach(s => {
@@ -325,13 +382,13 @@ function updatePlanMonthLabels() {
     if (half) half.textContent = sum(v);
 }
 function readPlanForm() {
-    const start = $("planStart").value;
+    const start = RevenuePlan.semesterStart(planSel);
     const halfText = $("planHalf").value.trim();
     const half = halfText ? parseMoneyInput(halfText) : NaN;
     const base = RevenuePlan.baseFrom(planTotals(), start, planNowKey());
     return { start, halfText, half, base };
 }
-// Meta do semestre mudou (ou o "Começa em", sem os meses preenchidos): divide de novo os 6 meses.
+// Meta do semestre mudou (ou o semestre, numa projeção nova): divide de novo os 6 meses.
 // Meta que não dá para dividir (muito abaixo do que a loja já fatura): os meses ficam em branco.
 let planSplitError = "";
 function distributePlan() {
@@ -353,7 +410,7 @@ function onPlanMonthInput() {
 }
 function updatePlanPreview() {
     const box = $("planPreview");
-    if (!box || !$("planStart")) return;
+    if (!box || !$("planHalf") || !planSel) return;
     updatePlanMonthLabels();
     const f = readPlanForm(), v = planMonthValues();
     const baseText = f.base.value
@@ -365,21 +422,24 @@ function updatePlanPreview() {
     if (f.base.value && total < f.base.value * RevenuePlan.PLAN_MONTHS) text += " A meta do semestre é menor do que a loja já fatura hoje.";
     box.textContent = text;
 }
-function openPlanForm() {
+// keepHalf: trocou de semestre com o formulário aberto; num semestre sem projeção, a meta digitada
+// fica e os meses são divididos de novo.
+function openPlanForm(keepHalf) {
+    const typed = keepHalf === true && planEditing ? $("planHalf").value : "";
     planEditing = true;
-    const now = planNowKey();
     buildPlanMonthFields();
-    fillPlanStart(planData ? planData.start : RevenuePlan.shiftKey(now, 1));
-    $("planHalf").value = planData ? planInput(planData.half) : "";
+    const label = $("planHalfLabel");
+    if (label) label.textContent = `Meta do ${planSemName(planSel)} (R$)`;
+    $("planHalf").value = planData ? planInput(planData.half) : typed;
     planSplitError = "";
     // Projeção salva: os meses como estão (com as trocas feitas à mão). Nova: em branco até a meta.
     planMonthInputs().forEach((input, i) => { input.value = planData && planData.months[i] ? planInput(planData.months[i].target) : ""; });
     const remove = $("planRemove"), err = $("planError");
     if (remove) remove.hidden = !planData;
     if (err) err.textContent = "";
-    updatePlanPreview();
+    if (!planData && typed) distributePlan(); else updatePlanPreview();
     renderPlan();
-    $("planHalf").focus();
+    if (keepHalf !== true) $("planHalf").focus();
 }
 function closePlanForm() {
     planEditing = false;
@@ -392,8 +452,9 @@ async function putPlan(plan) {
     if (err) err.textContent = "";
     [save, remove].forEach(b => { if (b) b.disabled = true; });
     try {
-        const d = await api("/api/admin/revenue-plan", { method: "PUT", body: JSON.stringify({ plan }) });
-        planData = d.plan || null;
+        const d = await api("/api/admin/revenue-plan", { method: "PUT", body: JSON.stringify({ semester: planSel, plan }) });
+        planAll = d.plans && typeof d.plans === "object" ? d.plans : {};
+        planSync();
         planGoalsMessage = "";
         closePlanForm();
     } catch (e) {
@@ -421,13 +482,18 @@ function savePlan(e) {
 
 (function () {
     const on = (id, ev, fn) => { const el = $(id); if (el) el.addEventListener(ev, fn); };
-    on("planEdit", "click", openPlanForm);
+    on("planEdit", "click", () => openPlanForm());
     on("planCancel", "click", closePlanForm);
     on("planForm", "submit", savePlan);
     on("planHalf", "input", distributePlan);
-    on("planStart", "change", () => { if (!planMonthValues().every(x => x > 0)) distributePlan(); else updatePlanPreview(); });
+    document.querySelectorAll(".plan-semesters [data-half]").forEach(b => b.addEventListener("click", () => {
+        const p = RevenuePlan.parseSemester(planSel);
+        if (p) selectPlanSemester(`${p.y}-${b.dataset.half}`);
+    }));
+    on("planYearPrev", "click", () => stepPlanYear(-1));
+    on("planYearNext", "click", () => stepPlanYear(1));
     on("planMonths", "input", e => { if (e.target && e.target.dataset && e.target.dataset.m !== undefined) onPlanMonthInput(); });
-    on("planRemove", "click", () => { if (window.confirm("Apagar a projeção do semestre? As metas do mês já salvas continuam.")) putPlan(null); });
+    on("planRemove", "click", () => { if (window.confirm(`Apagar a projeção do ${planSemName(planSel)}? As metas do mês já salvas continuam.`)) putPlan(null); });
     on("planToGoals", "click", usePlanAsGoals);
     const chart = $("planChart");
     if (chart && typeof bindChart === "function") bindChart(chart, { show: i => showPlanTip(chart, i), count: () => (chart._plan ? chart._plan.rows.length : 0), start: () => { const t = chart._plan; const c = t ? t.rows.findIndex(r => r.state === "current") : -1; return c >= 0 ? c : 0; }, rerender: renderPlanChart });

@@ -1,7 +1,8 @@
 /* =====================================================
    PROJEÇÃO DO SEMESTRE DA MONTÊ — contas puras (sem tela).
    Usado pela aba Financeiro do painel (admin-plan.js) e pelos testes.
-   · O dono diz quanto quer faturar em 6 meses, a partir de um mês. O painel divide o semestre em
+   · O dono escolhe o semestre (primeiro: janeiro a junho; segundo: julho a dezembro) e diz quanto
+     quer faturar nele. Cada semestre tem a sua projeção. O painel divide o semestre em
      dois trimestres e em meses, crescendo aos poucos (a mesma porcentagem todo mês) a partir do
      que a loja já fatura: a média dos últimos 3 meses fechados com vendas.
    · Cada mês pode ser trocado à mão: os trimestres e o semestre são sempre a soma dos meses.
@@ -35,6 +36,27 @@
         return monthKey(d.getFullYear(), d.getMonth());
     }
     const keyOf = date => monthKey(date.getFullYear(), date.getMonth());
+
+    // Semestres: "2027-1" (janeiro a junho) e "2027-2" (julho a dezembro).
+    const SEMESTER_RE = /^(\d{4})-([12])$/;
+    function parseSemester(key) {
+        const x = SEMESTER_RE.exec(String(key || ""));
+        return x ? { y: Number(x[1]), h: Number(x[2]) } : null;
+    }
+    // Semestre de um mês ("2027-08" → "2027-2").
+    function semesterOf(key) {
+        const p = parseKey(key);
+        return p ? `${p.y}-${p.m < 6 ? 1 : 2}` : null;
+    }
+    // Primeiro mês do semestre ("2027-2" → "2027-07").
+    function semesterStart(key) {
+        const p = parseSemester(key);
+        return p ? monthKey(p.y, p.h === 1 ? 0 : 6) : null;
+    }
+    function shiftSemester(key, n) {
+        const start = semesterStart(key);
+        return start ? semesterOf(shiftKey(start, n * PLAN_MONTHS)) : null;
+    }
 
     // Faturamento de cada mês: sales [{ time, total }] → { "2026-11": 1234.5 }.
     function monthlyTotals(sales) {
@@ -187,5 +209,5 @@
         };
     }
 
-    return { DAY_MS, PLAN_MONTHS, QUARTER, monthKey, parseKey, shiftKey, keyOf, monthlyTotals, baseFrom, growthFactor, averageGrowth, planFromMonths, buildPlan, track };
+    return { DAY_MS, PLAN_MONTHS, QUARTER, monthKey, parseKey, shiftKey, keyOf, parseSemester, semesterOf, semesterStart, shiftSemester, monthlyTotals, baseFrom, growthFactor, averageGrowth, planFromMonths, buildPlan, track };
 });
