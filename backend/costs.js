@@ -7,6 +7,7 @@
    Funções puras: devolvem { value } pronto para o banco ou { error } para a tela.
 ===================================================== */
 const { OPERATING_CATEGORIES, WITHDRAWAL_KINDS, restockSummary, discountFromPercent } = require("../profit-calc.js");
+const { isGoalMonth } = require("./monthly-goals.js");
 
 const MAX_MONEY = 1000000;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -48,7 +49,8 @@ const SKU = /^[A-Za-z0-9][A-Za-z0-9._\-/]{0,59}$/;
 // Reposição. status: "planned" = Pedido feito; "bought" = Recebido (dá entrada no estoque).
 // Cada bolsa: do catálogo (product_id + variant_id da cor) ou nova (nome, preço de venda,
 // cor e SKU opcionais), com a quantidade e o preço do fornecedor. Desconto em % sobre as
-// bolsas; frete da compra; kit_unit_cost = custo por venda (embalagem e entrega) por bolsa.
+// bolsas; frete da compra. kit_unit_cost é uma coluna antiga que não entra mais na conta: o
+// custo por venda (embalagem e entrega) agora é separado (sale_cost, logo abaixo).
 function sanitizeRestock(body) {
     const b = body || {};
     if (!isDay(b.purchased_on)) return { error: "Informe a data da compra." };
@@ -107,7 +109,7 @@ function sanitizeRestock(body) {
 }
 
 // Depois da entrada no estoque, as bolsas e as quantidades ficam como estão (o estoque da Olist
-// e do site já mudou); preço, desconto, frete, custo por venda e observação ainda mudam.
+// e do site já mudou); preço, desconto, frete e observação ainda mudam.
 const itemKey = i => [i && i.product_id || "", i && i.variant_id || "", text(i && i.name, 80), Number(i && i.quantity) || 0, text(i && i.sku, 60), text(i && i.color, 40)].join("|");
 function sameRestockItems(a, b) {
     const x = Array.isArray(a) ? a : [], y = Array.isArray(b) ? b : [];
@@ -229,6 +231,37 @@ function sanitizeSavingsGoal(body) {
     return { value: { name, target_amount: target, target_date: date, done_on: done } };
 }
 
+// Custo por venda (painel, Visão geral → "Custo por venda"): quanto sai a cada venda, como a
+// embalagem e o Uber ou motoboy da entrega. Fica no kv_store, na chave "sale_cost", como
+// { rates: { "2026-12": 15 } }: o valor vale do mês dele em diante, até mudar. As contas do mês
+// (contador, plano da Olist) ficam em Custos operacionais.
+const SALE_COST_KEY = "sale_cost";
+const MAX_SALE_COST = 1000;
+function normalizeSaleCost(stored) {
+    const rates = {};
+    const source = stored && typeof stored === "object" && stored.rates && typeof stored.rates === "object" ? stored.rates : {};
+    Object.keys(source).sort().forEach(month => {
+        const value = moneyValue(source[month], MAX_SALE_COST);
+        if (isGoalMonth(month) && value !== null) rates[month] = value;
+    });
+    return { rates };
+}
+
+// Pedido do painel { month, amount } → novos valores, ou { error }. amount vazio tira o valor
+// do mês (volta a valer o do mês anterior); zero diz que, desse mês em diante, não há custo.
+function applySaleCost(stored, body) {
+    const month = body && body.month;
+    if (!isGoalMonth(month)) return { error: "Mês inválido." };
+    const raw = body.amount;
+    const remove = raw === null || raw === undefined || raw === "";
+    const value = remove ? null : moneyValue(raw, MAX_SALE_COST);
+    if (!remove && value === null) return { error: "Informe o custo por venda em reais, até R$ 1.000." };
+    const rates = { ...normalizeSaleCost(stored).rates };
+    if (remove) delete rates[month];
+    else rates[month] = value;
+    return { value: normalizeSaleCost({ rates }) };
+}
+
 // Id numérico das linhas (reposição, custo operacional e retirada).
 function rowId(v) {
     const s = String(v || "");
@@ -238,5 +271,6 @@ function rowId(v) {
 module.exports = {
     isUuid, isDay, moneyValue, sanitizeProductCost, sanitizeRestock, sanitizeOperatingCost, sanitizeWithdrawal, sanitizeSavingsGoal, rowId,
     sameRestockItems, stockStarted, receivePending, settleInterrupted, newBagSku, newBagVariantSku,
-    olistStockEntryBody, olistNewProductBody, olistErrorText
+    olistStockEntryBody, olistNewProductBody, olistErrorText,
+    SALE_COST_KEY, normalizeSaleCost, applySaleCost
 };

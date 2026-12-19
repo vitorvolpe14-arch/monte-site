@@ -34,20 +34,25 @@ test("partes da rosca: as maiores, o resto em Outras, na ordem fixa", () => {
 });
 
 test("para onde foi o faturamento e destino do lucro", () => {
-    const r = { revenue: 1000, cogs: 400, fees: 50, freight: 30, opex: 120, profit: 400, withdrawnByKind: { reinvestimento: 150, guardado: 100 } };
+    const r = { revenue: 1000, cogs: 400, fees: 50, freight: 30, saleCost: 20, opex: 120, profit: 380, withdrawnByKind: { reinvestimento: 150, guardado: 100 } };
     const split = R.revenueSplit(r);
     assert.equal(split.total, 1000);
     assert.equal(split.loss, 0);
-    assert.deepEqual(split.parts.map(p => [p.key, p.value, p.slot]), [["profit", 400, 1], ["cogs", 400, 2], ["fees", 50, 3], ["freight", 30, 4], ["opex", 120, 5]]);
-    const loss = R.revenueSplit({ ...r, opex: 700, profit: -180 });
-    assert.equal(loss.loss, 180);
+    // Custo por venda tem parte própria, entre o frete e os custos operacionais.
+    assert.deepEqual(split.parts.map(p => [p.key, p.value]), [["profit", 380], ["cogs", 400], ["fees", 50], ["freight", 30], ["salecost", 20], ["opex", 120]]);
+    // As cores de sempre ficam onde estavam; o custo por venda usa o cinza.
+    assert.deepEqual(split.parts.map(p => p.cls), ["rp-s1", "rp-s2", "rp-s3", "rp-s4", "rp-gray", "rp-s5"]);
+    // Sem custo por venda, a parte fica zerada (a rosca não mostra fatia vazia).
+    assert.equal(R.revenueSplit({ ...r, saleCost: undefined, profit: 400 }).parts.find(p => p.key === "salecost").value, 0);
+    const loss = R.revenueSplit({ ...r, opex: 700, profit: -200 });
+    assert.equal(loss.loss, 200);
     assert.equal(loss.parts[0].value, 0);
     const dest = R.profitDestination(r);
-    assert.deepEqual(dest.parts.map(p => [p.key, p.value]), [["reinvest", 150], ["saved", 100], ["personal", 0], ["left", 150]]);
+    assert.deepEqual(dest.parts.map(p => [p.key, p.value]), [["reinvest", 150], ["saved", 100], ["personal", 0], ["left", 130]]);
     assert.equal(dest.over, 0);
     // Retirada pessoal também é destino do lucro.
     const personal = R.profitDestination({ ...r, withdrawnByKind: { reinvestimento: 150, guardado: 100, pessoal: 120 } });
-    assert.deepEqual(personal.parts.map(p => p.value), [150, 100, 120, 30]);
+    assert.deepEqual(personal.parts.map(p => p.value), [150, 100, 120, 10]);
     const over = R.profitDestination({ profit: 200, withdrawnByKind: { reinvestimento: 150, guardado: 100, pessoal: 50 } });
     assert.equal(over.over, 100);
     assert.equal(over.parts[3].value, 0);
