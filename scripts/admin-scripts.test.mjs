@@ -74,3 +74,19 @@ test("objetivos: campos da tela existem e são usados", () => {
     // O campo de objetivo começa escondido: só aparece no "Guardado" com objetivo aberto.
     assert.match(html, /<label class="withdraw-goal" id="withdrawGoalField" hidden>/);
 });
+
+test("custo por venda: quadro próprio, fora da Reposição", () => {
+    const costs = read("admin-costs.js");
+    for (const id of ["saleCostForm", "saleCostAmount", "saleCostSave", "saleCostError", "saleCostStatus"]) {
+        assert.match(html, new RegExp(`id="${id}"`), `admin.html sem #${id}`);
+        assert.ok(costs.includes(`"${id}"`), `admin-costs.js não usa #${id}`);
+    }
+    // Saiu da Reposição: não entra mais no custo de cada bolsa.
+    assert.doesNotMatch(html, /restockKit/);
+    assert.doesNotMatch(costs, /restockKit|kitUnit|kit_unit_cost/);
+    // O quadro fica antes dos Custos operacionais.
+    assert.ok(html.indexOf('id="saleCostTitle"') < html.indexOf('id="opexTitle"'));
+    // Lucro real e Relatório recebem os valores do custo por venda.
+    assert.ok(costs.includes("saleCostRates: costsData.saleCost"));
+    assert.ok(read("admin-report.js").includes("saleCostRates: costsData.saleCost"));
+});

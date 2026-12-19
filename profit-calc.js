@@ -6,13 +6,14 @@
      subtotal = soma de quantidade × preço de custo de cada bolsa
      total    = subtotal − desconto + frete (o que se paga ao fornecedor e à transportadora)
      custo real de cada bolsa = preço de custo − parte do desconto + parte do frete
-       + custo por venda (embalagem e Uber/motoboy da entrega, por bolsa)
        · o desconto vem em % da compra
        · o desconto é dividido pelo valor (bolsa mais cara leva mais desconto, como um "10%")
        · o frete é dividido igual entre as peças
    Lucro real do mês (pelas bolsas vendidas):
      faturamento − taxas da maquininha − frete dos Correios repassado
-       − custo das bolsas vendidas − custos operacionais
+       − custo das bolsas vendidas − custo por venda − custos operacionais
+     custo por venda = número de vendas × valor por venda (embalagem e Uber/motoboy da entrega),
+       com o valor de cada mês (saleCostRate: vale até mudar)
    O que foi gasto em reposição não sai do lucro na hora: vira custo quando a bolsa é vendida.
    Retiradas (reinvestimento, guardado e pessoal) não são custo; o guardado pode ir para um
    objetivo (goalsSummary).
@@ -77,24 +78,23 @@
 
     // Contas de uma reposição: totais e o custo real de cada bolsa.
     // Reposição: "Total da compra" é o que se paga ao fornecedor (bolsas − desconto + frete).
-    // kit_unit_cost é o CUSTO POR VENDA (embalagem e Uber/motoboy da entrega), por bolsa: não é
-    // pago ao fornecedor, então não entra no total; entra no custo real de cada bolsa (realUnit).
+    // O custo por venda (embalagem e entrega) é separado (saleCostRate): o kit_unit_cost de
+    // reposições antigas não entra mais aqui.
     function restockSummary(r) {
         const items = restockItems(r);
         const pieces = items.reduce((n, i) => n + i.quantity, 0);
         const subC = items.reduce((n, i) => n + i.quantity * cents(i.unit_cost), 0);
         const discC = Math.min(Math.max(0, cents(r && r.discount)), subC);
-        const freightC = Math.max(0, cents(r && r.freight)), kitC = Math.max(0, cents(r && r.kit_unit_cost));
+        const freightC = Math.max(0, cents(r && r.freight));
         const freightUnitC = pieces ? freightC / pieces : 0;
         const lines = items.map(i => {
             const unitC = cents(i.unit_cost);
             const discUnitC = subC ? discC * unitC / subC : 0;
-            const realC = Math.round(unitC - discUnitC + freightUnitC + kitC);
-            return { ...i, discountUnit: reais(discUnitC), freightUnit: reais(freightUnitC), kitUnit: reais(kitC), realUnit: reais(realC), lineTotal: reais(realC * i.quantity) };
+            const realC = Math.round(unitC - discUnitC + freightUnitC);
+            return { ...i, discountUnit: reais(discUnitC), freightUnit: reais(freightUnitC), realUnit: reais(realC), lineTotal: reais(realC * i.quantity) };
         });
         return {
             pieces, subtotal: reais(subC), discount: reais(discC), freight: reais(freightC),
-            kitUnit: reais(kitC), kit: reais(kitC * pieces),
             total: reais(subC - discC + freightC),
             items: lines
         };
@@ -105,7 +105,7 @@
     // Custo de uma bolsa vendida num dia:
     //  1) a reposição comprada mais recente até o dia da venda (a mais antiga, se a venda veio antes
     //     da primeira reposição);
-    //  2) sem reposição recebida: o preço de custo do produto + o custo por venda da última reposição;
+    //  2) sem reposição recebida: o preço de custo do produto;
     //  3) sem nada: null (a bolsa fica na lista "sem preço de custo").
     function costResolver({ productCosts = {}, restocks = [] } = {}) {
         const bought = restocks.filter(r => r && r.status === "bought")
@@ -126,8 +126,6 @@
                 byProduct.set(pid, list);
             });
         });
-        const withKit = bought.filter(b => cents(b.s.kitUnit) > 0);
-        const kitC = withKit.length ? cents(withKit[withKit.length - 1].s.kitUnit) : 0;
         const resolve = (productId, day) => {
             if (!productId) return null;
             const list = byProduct.get(String(productId));
@@ -139,10 +137,21 @@
             }
             const c = productCosts[String(productId)];
             if (c === null || c === undefined || c === "" || !Number.isFinite(Number(c))) return null;
-            return { cost: reais(cents(c) + kitC), source: "produto", kit: reais(kitC) };
+            return { cost: reais(cents(c)), source: "produto" };
         };
-        resolve.kitUnit = reais(kitC);
         return resolve;
+    }
+
+    // Custo por venda (embalagem e Uber/motoboy da entrega) no dia de uma venda. rates: { "2026-12": 15 },
+    // o valor salvo em cada mês. Vale até mudar: o mês sem valor usa o último antes dele; antes do
+    // primeiro valor, o primeiro. Sem nenhum valor: null (o painel avisa que falta definir).
+    function saleCostRate(rates, day) {
+        const keys = rates && typeof rates === "object" ? Object.keys(rates).filter(k => /^\d{4}-\d{2}$/.test(k) && Number.isFinite(Number(rates[k]))).sort() : [];
+        if (!keys.length) return null;
+        const month = dayOf(day).slice(0, 7);
+        let pick = keys[0];
+        for (const k of keys) if (k <= month) pick = k;
+        return reais(cents(rates[pick]));
     }
 
     // Dias de um mês (local): { key: "2026-12", from: "2026-12-01", to: "2026-12-31" }.
@@ -161,10 +170,12 @@
     //          items: [{ product_id, name, qty }] }]
     // withdrawals: [{ taken_on, kind, amount }] — o que saiu do lucro (reinvestir ou guardar).
     //   leftover = lucro real − retiradas: o que ainda não teve destino (negativo: retirou mais que o lucro).
-    function profitReport({ sales = [], operatingCosts = [], restocks = [], withdrawals = [], resolver, from, to } = {}) {
+    function profitReport({ sales = [], operatingCosts = [], restocks = [], withdrawals = [], resolver, saleCostRates = null, from, to } = {}) {
         const resolve = resolver || costResolver({ restocks });
         const inRange = d => d >= from && d <= to;
         let revenueC = 0, feesC = 0, freightC = 0, cogsC = 0, pieces = 0, piecesCosted = 0, salesNoItems = 0, count = 0, feesUnknown = 0;
+        let saleCostC = 0, saleCostSet = false;
+        const saleCostUnits = new Set();
         const missing = new Map();
         sales.forEach(s => {
             const day = dayOf(s.day);
@@ -175,6 +186,8 @@
             if (s.net === null || s.net === undefined) feesUnknown++;
             else feesC += Math.max(0, totalC - cents(s.net));
             freightC += Math.max(0, cents(s.freight));
+            const rate = saleCostRate(saleCostRates, day);
+            if (rate !== null) { saleCostC += cents(rate); saleCostSet = true; saleCostUnits.add(cents(rate)); }
             const items = Array.isArray(s.items) ? s.items : [];
             if (!s.hasItems || !items.length) { salesNoItems++; return; }
             items.forEach(i => {
@@ -204,7 +217,7 @@
             if (r.status === "bought" && inRange(dayOf(r.purchased_on))) boughtC += t;
             else if (r.status === "planned") plannedC += t;
         });
-        const profitC = revenueC - feesC - freightC - cogsC - opexC;
+        const profitC = revenueC - feesC - freightC - cogsC - saleCostC - opexC;
         Object.keys(byCat).forEach(k => { byCat[k] = reais(byCat[k]); });
         const byKind = {};
         Object.keys(WITHDRAWAL_KINDS).forEach(k => { byKind[k] = 0; });
@@ -219,6 +232,7 @@
         return {
             sales: count, revenue: reais(revenueC), fees: reais(feesC), feesUnknown, freight: reais(freightC),
             cogs: reais(cogsC), pieces, piecesCosted, salesNoItems,
+            saleCost: reais(saleCostC), saleCostSet, saleCostUnit: saleCostUnits.size === 1 ? reais([...saleCostUnits][0]) : null,
             missing: [...missing.entries()].map(([name, qty]) => ({ name, qty })).sort((a, b) => b.qty - a.qty || a.name.localeCompare(b.name, "pt-BR")),
             opex: reais(opexC), opexCount, opexByCategory: byCat,
             profit: reais(profitC), margin: revenueC ? profitC / revenueC : null,
@@ -281,5 +295,5 @@
         };
     }
 
-    return { OPERATING_CATEGORIES, WITHDRAWAL_KINDS, parseMoney, discountFromInput, discountFromPercent, restockItems, restockSummary, costResolver, monthRange, dayKey, profitReport, goalsSummary };
+    return { OPERATING_CATEGORIES, WITHDRAWAL_KINDS, parseMoney, discountFromInput, discountFromPercent, restockItems, restockSummary, costResolver, saleCostRate, monthRange, dayKey, profitReport, goalsSummary };
 });

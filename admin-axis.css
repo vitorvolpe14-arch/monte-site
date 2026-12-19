@@ -482,6 +482,17 @@ html[data-theme] .profit-note.is-alert strong{color:var(--ax-critical)}
 html[data-theme] .profit-note .link-button{margin-left:4px;color:var(--ax-ink);font-weight:600;text-decoration:underline;text-underline-offset:3px}
 
 html[data-theme] .restock-panel,html[data-theme] .opex-panel{margin-top:16px}
+/* Custo por venda: um campo e o Salvar; embaixo, vendas do mês × valor. */
+html[data-theme] .sale-cost-panel{margin-top:16px}
+html[data-theme] .sale-cost-form{display:grid;grid-template-columns:minmax(0,220px) auto;gap:10px;align-items:end;justify-content:start;margin:6px 0 2px}
+html[data-theme] .sale-cost-form label{display:grid;gap:6px;min-width:0}
+html[data-theme] .sale-cost-form input{width:100%;min-width:0}
+html[data-theme] #saleCostError:empty{display:none}
+html[data-theme] .sale-cost-status .field-help{margin:8px 0 0}
+html[data-theme] .sale-cost-status .opex-summary{margin-top:12px}
+@media (max-width:520px){
+  html[data-theme] .sale-cost-form{grid-template-columns:minmax(0,1fr) auto}
+}
 html[data-theme] .restock-form{display:grid;gap:14px;margin:8px 0 18px;padding-top:16px;border-top:1px solid var(--ax-surface-2)}
 html[data-theme] .restock-fields{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;align-items:end}
 html[data-theme] .restock-status-field{display:grid;gap:7px}

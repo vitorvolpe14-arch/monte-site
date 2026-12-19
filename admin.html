@@ -16,7 +16,7 @@
 <meta name="theme-color" content="#0f0f0f">
 <script src="admin-theme.js?v=20261112-escuro"></script>
 <link rel="stylesheet" href="admin.css?v=20261116-push">
-<link rel="stylesheet" href="admin-axis.css?v=20261219-objetivos">
+<link rel="stylesheet" href="admin-axis.css?v=20261219-custo-venda">
 </head>
 <body>
 <div id="loginView" class="auth-view">
@@ -187,7 +187,7 @@
       </section>
 
       <section class="panel restock-panel" aria-labelledby="restockTitle">
-        <div class="panel-head"><div><h2 id="restockTitle">Reposição</h2><p class="field-help">As bolsas que você pediu ao fornecedor. Quando chegarem, marque como recebida: o painel dá entrada delas no estoque da Olist e do site. Ele soma o preço de custo, o desconto, o frete e o custo por venda e mostra o custo real de cada bolsa, que entra no lucro quando ela é vendida.</p></div><button type="button" id="restockNew">Nova reposição</button></div>
+        <div class="panel-head"><div><h2 id="restockTitle">Reposição</h2><p class="field-help">As bolsas que você pediu ao fornecedor. Quando chegarem, marque como recebida: o painel dá entrada delas no estoque da Olist e do site. Ele soma o preço de custo, o desconto e o frete e mostra o custo real de cada bolsa, que entra no lucro quando ela é vendida.</p></div><button type="button" id="restockNew">Nova reposição</button></div>
         <form id="restockForm" class="restock-form" autocomplete="off" novalidate hidden>
           <div class="restock-fields">
             <label>Data da compra<input type="date" id="restockDate" required></label>
@@ -205,7 +205,6 @@
           <div class="restock-fields restock-extras">
             <label>Desconto da compra (%)<input id="restockDiscount" inputmode="decimal" placeholder="0"></label>
             <label>Frete pago (R$)<input id="restockFreight" inputmode="decimal" placeholder="0,00"></label>
-            <label>Custo por venda (R$)<input id="restockKit" inputmode="decimal" placeholder="0,00" aria-describedby="restockKitHelp"><small id="restockKitHelp" class="field-help">Por bolsa vendida: embalagem e Uber/motoboy da entrega. Contador e plano da Olist vão em Custos operacionais.</small></label>
           </div>
           <label class="restock-notes">Observação<input id="restockNotes" maxlength="300" placeholder="Opcional"></label>
           <div id="restockPreview" class="restock-preview" aria-live="polite"></div>
@@ -215,8 +214,18 @@
         <div id="restockList" class="restock-list" aria-live="polite"></div>
       </section>
 
+      <section class="panel sale-cost-panel" aria-labelledby="saleCostTitle">
+        <div class="panel-head"><div><h2 id="saleCostTitle">Custo por venda</h2><p class="field-help">O que sai a cada venda: embalagem e Uber/motoboy da entrega. Coloque quanto isso dá, em média, por venda: o painel multiplica pelas vendas do mês e tira do lucro real. O valor vale do mês que você salvar em diante, até você mudar. Contador e plano da Olist vão em Custos operacionais.</p></div></div>
+        <form id="saleCostForm" class="sale-cost-form" autocomplete="off" novalidate>
+          <label>Valor por venda (R$)<input id="saleCostAmount" inputmode="decimal" placeholder="0,00" aria-describedby="saleCostStatus"></label>
+          <button type="submit" id="saleCostSave">Salvar</button>
+        </form>
+        <p id="saleCostError" class="error" aria-live="polite"></p>
+        <div id="saleCostStatus" class="sale-cost-status" aria-live="polite"></div>
+      </section>
+
       <section class="panel opex-panel" aria-labelledby="opexTitle">
-        <div class="panel-head"><div><h2 id="opexTitle">Custos operacionais</h2><p id="opexHint" class="field-help">Contador, plano da Olist, tecidos, linha e o que mais a loja pagar. Lance só o valor; a observação é opcional. Embalagem e Uber/motoboy da entrega não entram aqui: vão no custo por venda da Reposição. Cada valor sai do lucro do mês da data.</p></div></div>
+        <div class="panel-head"><div><h2 id="opexTitle">Custos operacionais</h2><p id="opexHint" class="field-help">As contas do mês: contador, plano da Olist, tecidos, linha e o que mais a loja pagar. Lance só o valor; a observação é opcional. Embalagem e Uber/motoboy da entrega não entram aqui: vão no Custo por venda. Cada valor sai do lucro do mês da data.</p></div></div>
         <form id="opexForm" class="opex-form" autocomplete="off" novalidate>
           <label>Data<input type="date" id="opexDate" required></label>
           <label class="opex-desc">Observação (opcional)<input id="opexDescription" maxlength="120" placeholder="Ex.: contador de dezembro"></label>
@@ -602,12 +611,12 @@
 <script src="dash-compare.js?v=20261105-evolucao"></script>
 <script src="chart-data.js?v=20261112-contagem-anonima"></script>
 <script src="goal-pace.js?v=20261218-meta"></script>
-<script src="profit-calc.js?v=20261219-objetivos"></script>
+<script src="profit-calc.js?v=20261219-custo-venda"></script>
 <script src="admin.js?v=20261219-relatorio-ip"></script>
 <script src="admin-charts.js?v=20261218-meta-axis"></script>
-<script src="admin-costs.js?v=20261219-objetivos"></script>
-<script src="report-calc.js?v=20261219-objetivos"></script>
-<script src="admin-report.js?v=20261219-objetivos"></script>
+<script src="admin-costs.js?v=20261219-custo-venda"></script>
+<script src="report-calc.js?v=20261219-custo-venda"></script>
+<script src="admin-report.js?v=20261219-custo-venda"></script>
 <script src="admin-carousel.js?v=20261104-previa-link"></script>
 <script src="sms-text.js?v=20261110-sms-motivo"></script>
 <script src="admin-sms.js?v=20261110-sms-arquivo"></script>

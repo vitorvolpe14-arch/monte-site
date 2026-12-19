@@ -142,7 +142,7 @@ function renderReport() {
     const psales = profitSales();
     const restocks = restocksForCost();
     const resolver = ProfitCalc.costResolver({ productCosts: costsData.productCosts, restocks });
-    const profitOf = (from, to) => ProfitCalc.profitReport({ sales: psales, operatingCosts: costsData.operating, restocks, withdrawals: costsData.withdrawals, resolver, from, to });
+    const profitOf = (from, to) => ProfitCalc.profitReport({ sales: psales, operatingCosts: costsData.operating, restocks, withdrawals: costsData.withdrawals, resolver, saleCostRates: costsData.saleCost, from, to });
     const r = profitOf(range.from, range.to), p = profitOf(prevRange.from, prevTo);
 
     const notes = [];
@@ -158,7 +158,10 @@ function renderReport() {
 
     // Para onde foi o faturamento
     const split = ReportCalc.revenueSplit(r);
-    const splitParts = split.parts.map(x => ({ ...x, cls: "rp-s" + x.slot, sub: x.key === "cogs" && r.pieces ? `${fmtInt(r.pieces)} ${plural(r.pieces, "peça", "peças")}` : x.key === "opex" && r.opexCount ? `${fmtInt(r.opexCount)} ${plural(r.opexCount, "lançamento", "lançamentos")}` : "" }));
+    const splitSub = x => x.key === "cogs" && r.pieces ? `${fmtInt(r.pieces)} ${plural(r.pieces, "peça", "peças")}`
+        : x.key === "salecost" ? (r.saleCostSet ? `${fmtInt(r.sales)} ${plural(r.sales, "venda", "vendas")}${r.saleCostUnit !== null ? ` × ${money(r.saleCostUnit)}` : ""}` : r.sales ? "não definido" : "")
+        : x.key === "opex" && r.opexCount ? `${fmtInt(r.opexCount)} ${plural(r.opexCount, "lançamento", "lançamentos")}` : "";
+    const splitParts = split.parts.map(x => ({ ...x, sub: splitSub(x) }));
     rpDonut("rpSplit", {
         parts: splitParts, center: rpShort(r.revenue), centerSub: "faturamento",
         label: `Para onde foi o faturamento de ${name}: ` + splitParts.filter(x => x.value > 0).map(x => `${x.label} ${money(x.value)}`).join(", "),
@@ -167,7 +170,7 @@ function renderReport() {
     const splitHint = $("rpSplitHint");
     if (splitHint) splitHint.textContent = split.loss
         ? `Os custos passaram do faturamento: prejuízo de ${money(split.loss)} no mês.`
-        : "Cada real vendido no mês: o que pagou as bolsas, as taxas, o frete e os custos, e o que sobrou de lucro.";
+        : "Cada real vendido no mês: o que pagou as bolsas, as taxas, o frete, a embalagem e a entrega de cada venda e as contas do mês, e o que sobrou de lucro.";
 
     // Faturamento por dia
     const days = ReportCalc.daily(inMonth, range.from, isCurrent ? ProfitCalc.dayKey(now) : range.to);

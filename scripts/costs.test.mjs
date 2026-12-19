@@ -147,3 +147,18 @@ test("id das linhas", () => {
     assert.equal(C.rowId("0"), null);
     assert.equal(C.rowId("1 or 1=1"), null);
 });
+
+test("custo por venda: guardado por mês, vale até mudar", () => {
+    assert.equal(C.SALE_COST_KEY, "sale_cost");
+    assert.deepEqual(C.normalizeSaleCost(null), { rates: {} });
+    assert.deepEqual(C.normalizeSaleCost({ rates: { "2026-12": "15.5", "2027-01": 0, "2026-13": 9, "x": 4, "2026-11": -1, "2026-10": 5000 } }), { rates: { "2026-12": 15.5, "2027-01": 0 } });
+    assert.deepEqual(C.applySaleCost(null, { month: "2026-12", amount: "15,90" }), { value: { rates: { "2026-12": 15.9 } } });
+    assert.deepEqual(C.applySaleCost({ rates: { "2026-11": 12 } }, { month: "2026-12", amount: 15 }).value, { rates: { "2026-11": 12, "2026-12": 15 } });
+    // Vazio tira o valor do mês; zero fica guardado (desse mês em diante não há custo).
+    assert.deepEqual(C.applySaleCost({ rates: { "2026-11": 12, "2026-12": 15 } }, { month: "2026-12", amount: "" }).value, { rates: { "2026-11": 12 } });
+    assert.deepEqual(C.applySaleCost(null, { month: "2026-12", amount: 0 }).value, { rates: { "2026-12": 0 } });
+    assert.ok(C.applySaleCost(null, { month: "2026-12", amount: "abc" }).error);
+    assert.ok(C.applySaleCost(null, { month: "2026-12", amount: 1500 }).error);
+    assert.ok(C.applySaleCost(null, { month: "2026-12", amount: -3 }).error);
+    assert.ok(C.applySaleCost(null, { month: "dez", amount: 10 }).error);
+});
