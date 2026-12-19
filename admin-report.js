@@ -335,7 +335,7 @@ function renderReportLists(range, name) {
     const restockTotal = sum(restocks, x => ProfitCalc.restockSummary(x).total);
     setHTML(box, [
         block("Reposições (reinvestimento)", restockTotal, ["Data", "Situação", "Peças", "Total"], restockRows, `Nenhuma reposição em ${name}.`),
-        block("Custos operacionais", sum(opex, x => x.amount), ["Data", "Observação", "Valor"], opex.map(x => `<tr><td>${esc(costDayBr(x.spent_on))}</td><td>${esc(x.description || ProfitCalc.OPERATING_CATEGORIES[x.category] || "—")}</td><td>${esc(money(x.amount))}</td></tr>`), `Nenhum custo lançado em ${name}.`),
+        block("Custos fixos", sum(opex, x => x.amount), ["Data", "Observação", "Valor"], opex.map(x => `<tr><td>${esc(costDayBr(x.spent_on))}</td><td>${esc(x.description || ProfitCalc.OPERATING_CATEGORIES[x.category] || "—")}</td><td>${esc(money(x.amount))}</td></tr>`), `Nenhum custo lançado em ${name}.`),
         block("Retiradas", sum(wds, x => x.amount), ["Data", "Destino", "Valor"], wds.map(x => `<tr><td>${esc(costDayBr(x.taken_on))}</td><td>${esc(withdrawalLabel(x) + (x.description ? " · " + x.description : ""))}</td><td>${esc(money(x.amount))}</td></tr>`), `Nenhuma retirada em ${name}.`)
     ].join(""));
 }

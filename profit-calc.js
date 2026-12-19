@@ -11,8 +11,8 @@
        · o frete é dividido igual entre as peças
    Lucro real do mês (pelas bolsas vendidas):
      faturamento − taxas da maquininha − frete dos Correios repassado
-       − custo das bolsas vendidas − custo por venda − custos operacionais
-     custo por venda = número de vendas × valor por venda (embalagem e Uber/motoboy da entrega),
+       − custo das bolsas vendidas − custo variável − custos fixos (operacionais)
+     custo variável (por venda) = número de vendas × valor por venda (embalagem e Uber/motoboy da entrega),
        com o valor de cada mês (saleCostRate: vale até mudar)
    O que foi gasto em reposição não sai do lucro na hora: vira custo quando a bolsa é vendida.
    Retiradas (reinvestimento, guardado e pessoal) não são custo; o guardado pode ir para um

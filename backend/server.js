@@ -5855,7 +5855,7 @@ app.put("/api/admin/sale-cost", requireAdmin, async (req, res) => {
         return res.json({ success: true, rates: result.value.rates });
     } catch (error) {
         console.error("Admin custo por venda PUT:", error);
-        return res.status(500).json({ success: false, message: "Não foi possível salvar o custo por venda." });
+        return res.status(500).json({ success: false, message: "Não foi possível salvar o custo variável." });
     }
 });
 
@@ -6172,7 +6172,7 @@ app.post("/api/admin/restocks/:id/receive", requireAdmin, async (req, res) => {
         return res.status(500).json({ success: false, message: "Não foi possível dar entrada no estoque agora. Tente de novo em instantes." });
     }
 });
-costRowRoutes("/api/admin/operating-costs", "operating_costs", Costs.sanitizeOperatingCost, "o custo operacional");
+costRowRoutes("/api/admin/operating-costs", "operating_costs", Costs.sanitizeOperatingCost, "o custo fixo");
 // Retiradas: o que sai do lucro para reinvestir, o que fica guardado (para um objetivo ou não) e o
 // que o dono tira para uso pessoal. Não é custo: não muda o lucro real.
 // Dinheiro guardado para um objetivo: ele precisa existir e estar em aberto.

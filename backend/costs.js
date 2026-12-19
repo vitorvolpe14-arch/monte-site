@@ -99,7 +99,7 @@ function sanitizeRestock(body) {
     }
     const freight = moneyValue(b.freight ?? 0), saleCost = moneyValue(b.kit_unit_cost ?? 0, 100000);
     if (freight === null) return { error: "Frete inválido." };
-    if (saleCost === null) return { error: "Custo por venda inválido." };
+    if (saleCost === null) return { error: "Custo variável inválido." };
     return {
         value: {
             purchased_on: b.purchased_on, status, supplier: "", items,
@@ -261,7 +261,7 @@ function applySaleCost(stored, body) {
     const raw = body.amount;
     const remove = raw === null || raw === undefined || raw === "";
     const value = remove ? null : moneyValue(raw, MAX_SALE_COST);
-    if (!remove && value === null) return { error: "Informe o custo por venda em reais, até R$ 1.000." };
+    if (!remove && value === null) return { error: "Informe o custo variável por venda em reais, até R$ 1.000." };
     const rates = { ...normalizeSaleCost(stored).rates };
     if (remove) delete rates[month];
     else rates[month] = value;
