@@ -27,7 +27,8 @@ const { MobizonError, createMobizonClient, messageStatus, failureLabel, validWeb
 const { anonymousHits, anonymousSeries, storeDay } = require("./anonymous-visits.js");
 const { CART_CONTACT_RETENTION_MS, CART_REMINDER_OPTOUT_PREFIX, brazilMobileDigits, formatBrazilMobile, reminderEmail, cartReminderEmailHash, cartReminderOptOutKey, cartSnapshotPlan, abandonedCartEmail } = require("./cart-reminder.js");
 // Notificações do painel no celular (venda nova, pagamento pendente, segurança).
-const { PUSH_TOPICS, isAllowedPushEndpoint, cleanSubscription, cleanTopics, generateVapidKeys, sendWebPush, salePushMessage, pendingPushMessage, securityPushMessage } = require("./web-push.js");
+const { PUSH_TOPICS, isAllowedPushEndpoint, cleanSubscription, cleanTopics, generateVapidKeys, sendWebPush, salePushMessage, pendingPushMessage, securityPushMessage, reportPushMessage } = require("./web-push.js");
+const MonthlyReport = require("./monthly-report.js");
 // Os totais por dia da contagem anônima ficam 25 meses (comparar com o mesmo mês do ano anterior).
 const ANON_RETENTION_MS = 761 * 24 * 60 * 60 * 1000;
 
@@ -5875,7 +5876,9 @@ app.put("/api/admin/product-costs/:id", requireAdmin, async (req, res) => {
     }
 });
 
-function costRowRoutes(base, table, sanitize, label) {
+// guard(id, value): confere a linha antes de mudar (value) ou apagar (null); devolve
+// { status, message } para recusar.
+function costRowRoutes(base, table, sanitize, label, { guard = null } = {}) {
     app.post(base, requireAdmin, async (req, res) => {
         try {
             const result = sanitize(req.body);
@@ -5893,6 +5896,8 @@ function costRowRoutes(base, table, sanitize, label) {
             if (!id) return res.status(400).json({ success: false, message: "Linha inválida." });
             const result = sanitize(req.body);
             if (result.error) return res.status(400).json({ success: false, message: result.error });
+            const block = guard ? await guard(id, result.value) : null;
+            if (block) return res.status(block.status || 409).json({ success: false, message: block.message });
             const rows = await supabaseRequest(`${table}?id=eq.${id}`, { method: "PATCH", body: JSON.stringify({ ...result.value, updated_at: new Date().toISOString() }) });
             if (!rows?.length) return res.status(404).json({ success: false, message: "Não encontrei essa linha. Atualize a página." });
             return res.json({ success: true, row: rows[0] });
@@ -5905,6 +5910,8 @@ function costRowRoutes(base, table, sanitize, label) {
         try {
             const id = Costs.rowId(req.params.id);
             if (!id) return res.status(400).json({ success: false, message: "Linha inválida." });
+            const block = guard ? await guard(id, null) : null;
+            if (block && block.status !== 404) return res.status(block.status || 409).json({ success: false, message: block.message });
             await supabaseRequest(`${table}?id=eq.${id}`, { method: "DELETE", headers: { "Prefer": "return=minimal" } });
             return res.json({ success: true });
         } catch (error) {
@@ -5913,7 +5920,207 @@ function costRowRoutes(base, table, sanitize, label) {
         }
     });
 }
-costRowRoutes("/api/admin/restocks", "restock_purchases", Costs.sanitizeRestock, "a reposição");
+// Reposição que já começou a dar entrada no estoque: as bolsas e as quantidades ficam como
+// estão (a Olist e o site já mudaram). Durante a entrada, nada muda nem é apagado.
+async function restockGuard(id, value) {
+    const rows = await supabaseRequest(`restock_purchases?id=eq.${id}&select=status,items,stock_log,stock_lease_until`, { method: "GET" });
+    const row = rows?.[0];
+    if (!row) return { status: 404, message: "Não encontrei essa reposição. Atualize a página." };
+    if (Date.parse(row.stock_lease_until || "") > Date.now()) return { status: 409, message: "Estou dando entrada dessa reposição no estoque. Espere terminar." };
+    if (!value || !Costs.stockStarted(row)) return null;
+    if (value.status !== "bought") return { status: 409, message: "Essa reposição já deu entrada no estoque: ela continua como recebida." };
+    if (!Costs.sameRestockItems(row.items, value.items)) return { status: 409, message: "Essa reposição já deu entrada no estoque: as bolsas e as quantidades não mudam. Para corrigir o estoque, use Produtos." };
+    return null;
+}
+costRowRoutes("/api/admin/restocks", "restock_purchases", Costs.sanitizeRestock, "a reposição", { guard: restockGuard });
+
+// Reposição recebida: dá entrada de cada bolsa no estoque do site e da Olist.
+// Bolsa do catálogo: site primeiro (histórico "Reposição nº X recebida"), depois a Olist
+// (POST /estoque, entrada). Se a conferência de estoque rodar no meio, o site fica com menos
+// por um minuto, nunca com mais. Bolsa nova: cadastro na Olist já com o estoque recebido; a
+// rodada de produtos novos traz a bolsa para o site, oculta até a loja ativar.
+// Cada bolsa grava o resultado em stock_log logo em seguida, para nenhuma entrada ser feita
+// duas vezes. Pouco por vez (limite de chamadas do Worker): o painel chama até terminar.
+const RESTOCK_LEASE_MS = 60 * 1000;
+const RESTOCK_RECEIVE_MS = 20 * 1000;
+const RESTOCK_ITEM_CALLS = 10;
+app.post("/api/admin/restocks/:id/receive", requireAdmin, async (req, res) => {
+    const id = Costs.rowId(req.params.id);
+    if (!id) return res.status(400).json({ success: false, message: "Reposição inválida." });
+    const retry = req.body?.retry === true;
+    const started = Date.now();
+    // A sessão do painel já usou chamadas; a gravação final fica reservada.
+    const budget = createCallBudget(WORKER_CALL_LIMIT - 6);
+    const table = "restock_purchases?id=eq." + id;
+    const lease = () => new Date(Date.now() + RESTOCK_LEASE_MS).toISOString();
+    let row = null, log = [], claimed = false;
+    const save = async (patch, counted = true) => {
+        if (counted) spend(budget);
+        const rows = await supabaseRequest(table, { method: "PATCH", body: JSON.stringify({ ...patch, updated_at: new Date().toISOString() }) });
+        if (rows?.[0]) row = rows[0];
+    };
+    const setEntry = entry => {
+        log = log.filter(e => Number(e?.i) !== entry.i).concat(entry).sort((a, b) => a.i - b.i);
+    };
+    try {
+        budget.use(3); // leitura, trava e gravação final
+        row = (await supabaseRequest(table + "&select=*", { method: "GET" }))?.[0];
+        if (!row) return res.status(404).json({ success: false, message: "Não encontrei essa reposição. Atualize a página." });
+        if (row.status !== "bought") return res.status(409).json({ success: false, message: "Marque a reposição como recebida antes de dar entrada no estoque." });
+        const claim = await supabaseRequest(
+            table + "&status=eq.bought&or=(stock_lease_until.is.null,stock_lease_until.lt." + encodeURIComponent(new Date().toISOString()) + ")",
+            { method: "PATCH", body: JSON.stringify({ stock_lease_until: lease() }) }
+        );
+        if (!claim?.[0]) return res.status(409).json({ success: false, busy: true, wait: 5, message: "Já estou dando entrada dessa reposição. Aguarde um pouco." });
+        claimed = true;
+        row = claim[0];
+        log = Costs.settleInterrupted(row.stock_log);
+        const items = Array.isArray(row.items) ? row.items : [];
+        const pending = Costs.receivePending({ items, stock_log: log }, { retry });
+
+        const variantIds = [...new Set(pending.map(i => items[i]?.variant_id).filter(Costs.isUuid))];
+        const variants = new Map();
+        if (variantIds.length) {
+            spend(budget);
+            const found = await supabaseRequest("product_variants?id=in.(" + variantIds.join(",") + ")&select=id,product_id,color,sku,stock,olist_product_id", { method: "GET" });
+            (Array.isArray(found) ? found : []).forEach(v => variants.set(String(v.id), v));
+        }
+        const usesOlist = OLIST_SYNC_ENABLED && pending.some(i => !items[i]?.product_id || safeString(variants.get(String(items[i]?.variant_id))?.sku));
+        let stopped = null;
+        if (usesOlist) {
+            try {
+                await ensureOlistAccess(budget);
+            } catch (error) {
+                if (!/OLIST_AUTH/.test(String(error.message))) throw error;
+                stopped = { reason: "auth", message: "A conexão com a Olist expirou. Clique em RECONECTAR OLIST e depois em Continuar a entrada." };
+            }
+        }
+        const pace = createOlistPacer(350);
+
+        for (const i of stopped ? [] : pending) {
+            if (Date.now() - started > RESTOCK_RECEIVE_MS || !budget.has(RESTOCK_ITEM_CALLS)) break;
+            const it = items[i] || {};
+            const prev = log.find(e => Number(e?.i) === i) || null;
+            const at = new Date().toISOString();
+            const quantity = Math.max(1, Math.floor(Number(it.quantity) || 0));
+
+            if (it.product_id) {
+                const variant = variants.get(String(it.variant_id));
+                if (!variant || String(variant.product_id) !== String(it.product_id)) {
+                    setEntry({ i, status: "error", msg: "Essa cor não está mais no site. Confira a bolsa em Produtos.", at });
+                    await save({ stock_log: log, stock_lease_until: lease() });
+                    continue;
+                }
+                const entry = { i, status: "doing", site: prev?.site === "ok" ? "ok" : "", olist: prev?.olist === "ok" ? "ok" : "", sku: safeString(variant.sku), at };
+                setEntry(entry);
+                await save({ stock_log: log, stock_lease_until: lease() });
+                try {
+                    if (entry.site !== "ok") {
+                        spend(budget);
+                        await supabaseRequest("rpc/adjust_product_variant_stock", {
+                            method: "POST",
+                            body: JSON.stringify({ p_variant_id: variant.id, p_delta: quantity, p_movement_type: "restock", p_reason: "Reposição nº " + id + " recebida", p_created_by: "admin" })
+                        });
+                        entry.site = "ok";
+                        publicCache.delete("catalog");
+                    }
+                    if (entry.olist !== "ok") {
+                        if (!OLIST_SYNC_ENABLED || !entry.sku) {
+                            entry.olist = "skip";
+                        } else {
+                            const body = JSON.stringify(Costs.olistStockEntryBody({ quantity, unitCost: it.unit_cost, restockId: id }));
+                            let olistId = await olistItemIdForVariant(variant, { budget });
+                            if (olistId) {
+                                try {
+                                    await pace(); spend(budget);
+                                    await olistRequest("/estoque/" + encodeURIComponent(olistId), { method: "POST", body });
+                                } catch (error) {
+                                    // O id guardado ficou velho (peça apagada ou SKU trocado): procura de novo.
+                                    if (error?.status !== 404) throw error;
+                                    olistId = await olistItemIdForVariant(variant, { refresh: true, budget });
+                                    if (olistId) { await pace(); spend(budget); await olistRequest("/estoque/" + encodeURIComponent(olistId), { method: "POST", body }); }
+                                }
+                            }
+                            entry.olist = olistId ? "ok" : "not_found";
+                        }
+                    }
+                    entry.status = "ok";
+                } catch (error) {
+                    if (error?.status === 429 || error?.budget || /OLIST_AUTH/.test(String(error.message))) {
+                        // Para aqui e continua depois: o que já foi feito fica marcado.
+                        entry.status = "part";
+                        stopped = /OLIST_AUTH/.test(String(error.message))
+                            ? { reason: "auth", message: "A conexão com a Olist expirou. Clique em RECONECTAR OLIST e depois em Continuar a entrada." }
+                            : { reason: "wait", wait: error?.status === 429 ? 10 : 0 };
+                    } else {
+                        entry.status = "error";
+                        entry.msg = entry.site === "ok"
+                            ? "Entrou no site, mas a Olist recusou: " + Costs.olistErrorText(error)
+                            : "Não foi possível dar entrada no site agora.";
+                        console.error("Reposição " + id + " — entrada:", error.message);
+                    }
+                }
+                setEntry(entry);
+                await save({ stock_log: log, stock_lease_until: lease() });
+                if (stopped) break;
+                continue;
+            }
+
+            // Bolsa nova: cadastro na Olist (com o estoque recebido).
+            const sku = safeString(it.sku) || Costs.newBagSku(it, id, i);
+            const entry = { i, status: "doing", sku: it.color ? Costs.newBagVariantSku(sku, it.color) : sku, at };
+            if (!OLIST_SYNC_ENABLED) {
+                setEntry({ ...entry, status: "error", msg: "A Olist está desligada neste servidor: cadastre a bolsa em Produtos." });
+                await save({ stock_log: log, stock_lease_until: lease() });
+                continue;
+            }
+            if (!(Number(it.sale_price) > 0)) {
+                setEntry({ ...entry, status: "error", msg: "Falta o preço de venda: edite a reposição e tente de novo." });
+                await save({ stock_log: log, stock_lease_until: lease() });
+                continue;
+            }
+            setEntry(entry);
+            await save({ stock_log: log, stock_lease_until: lease() });
+            try {
+                await pace(); spend(budget);
+                const created = await olistRequest("/produtos", {
+                    method: "POST",
+                    body: JSON.stringify(Costs.olistNewProductBody({ name: it.name, sku, color: it.color, salePrice: it.sale_price, unitCost: it.unit_cost, quantity }))
+                });
+                Object.assign(entry, { status: "created", olist: "ok", olist_id: Number(created?.id) || null });
+            } catch (error) {
+                if (error?.status === 429 || error?.budget || /OLIST_AUTH/.test(String(error.message))) {
+                    log = log.filter(e => Number(e?.i) !== i); // nada foi feito: volta para a fila
+                    if (prev) setEntry(prev);
+                    stopped = /OLIST_AUTH/.test(String(error.message))
+                        ? { reason: "auth", message: "A conexão com a Olist expirou. Clique em RECONECTAR OLIST e depois em Continuar a entrada." }
+                        : { reason: "wait", wait: error?.status === 429 ? 10 : 0 };
+                    await save({ stock_log: log, stock_lease_until: lease() });
+                    break;
+                }
+                Object.assign(entry, { status: "error", msg: "A Olist recusou o cadastro: " + Costs.olistErrorText(error) });
+                console.error("Reposição " + id + " — bolsa nova:", error.message);
+            }
+            setEntry(entry);
+            await save({ stock_log: log, stock_lease_until: lease() });
+        }
+
+        const left = Costs.receivePending({ items, stock_log: log });
+        const done = !left.length;
+        await save({ stock_log: log, stock_lease_until: null, ...(done && !row.received_at ? { received_at: new Date().toISOString() } : {}) }, false);
+        claimed = false;
+        return res.json({
+            success: true, row, done, left: left.length, total: items.length,
+            stopped: stopped?.reason === "auth", wait: stopped?.wait || 0, message: stopped?.message || ""
+        });
+    } catch (error) {
+        console.error("Reposição " + id + " — receber:", error);
+        if (claimed) {
+            try { await save({ stock_log: log, stock_lease_until: null }, false); } catch (e) { console.error("Reposição " + id + " — soltar a trava:", e.message); }
+        }
+        return res.status(500).json({ success: false, message: "Não foi possível dar entrada no estoque agora. Tente de novo em instantes." });
+    }
+});
 costRowRoutes("/api/admin/operating-costs", "operating_costs", Costs.sanitizeOperatingCost, "o custo operacional");
 // Retiradas: o que sai do lucro para reinvestir e o que fica guardado. Não é custo: não muda o lucro real.
 costRowRoutes("/api/admin/withdrawals", "profit_withdrawals", Costs.sanitizeWithdrawal, "a retirada");
@@ -9922,6 +10129,37 @@ async function purgeExpiredAnalytics() {
     await supabaseRequest("kv_store_48db9b7e?key=like." + encodeURIComponent("customer_code:") + "*", minimal).catch(() => {});
 }
 
+// Último dia do mês: notificação no celular e e-mail com o link da aba Relatório
+// (backend/monthly-report.js). Quem grava a chave do mês primeiro manda; uma vez por mês.
+async function sendMonthlyReport(now = new Date()) {
+    const month = MonthlyReport.reportMonthDue(now);
+    if (!month) return { due: false };
+    const claimed = await supabaseRequest("kv_store_48db9b7e?on_conflict=key", {
+        method: "POST",
+        headers: { "Prefer": "resolution=ignore-duplicates,return=representation" },
+        body: JSON.stringify({ key: "monthly-report-sent:" + month, value: { at: new Date().toISOString() } })
+    });
+    if (!Array.isArray(claimed) || !claimed.length) return { due: true, month, already: true };
+    const push = await sendAdminPush("report", reportPushMessage(month), createCallBudget(15));
+    let emailed = false;
+    const recipients = ORDER_NOTIFICATION_EMAILS.split(",").map(v => v.trim().toLowerCase()).filter(Boolean);
+    if (RESEND_API_KEY && RESEND_FROM_EMAIL && recipients.length) {
+        const mail = MonthlyReport.reportEmail(month, PUBLIC_SITE_URL);
+        const response = await fetch("https://api.resend.com/emails", {
+            method: "POST",
+            headers: { "Authorization": "Bearer " + RESEND_API_KEY, "Content-Type": "application/json", "Accept": "application/json" },
+            body: JSON.stringify({ from: RESEND_FROM_NAME + " <" + RESEND_FROM_EMAIL + ">", to: recipients, subject: mail.subject, text: mail.text, html: mail.html, tags: [{ name: "type", value: "monthly_report" }] })
+        });
+        emailed = response.ok;
+        if (!response.ok) console.error("Relatório do mês (e-mail):", response.status, (await response.text()).slice(0, 200));
+    }
+    // Nada saiu: solta a chave para a próxima rodada tentar de novo.
+    if (!push.sent && !emailed) {
+        await supabaseRequest("kv_store_48db9b7e?key=eq." + encodeURIComponent("monthly-report-sent:" + month), { method: "DELETE", headers: { "Prefer": "return=minimal" } }).catch(() => {});
+    }
+    return { due: true, month, pushed: push.sent || 0, emailed };
+}
+
 async function runScheduledTask(cron) {
     if (cron === "* * * * *") {
         const orders = await runPendingOlistSync().catch(() => ({ calls: 25 }));
@@ -9947,6 +10185,7 @@ async function runScheduledTask(cron) {
     await purgeExpiredAnalytics().catch(error => console.error("Limpeza de estatísticas antigas:", error.message));
     // A cada 3 horas: aviso de saldo baixo da Mobizon (o saldo também cai com envios feitos no site da Mobizon).
     await checkSmsLowBalance().catch(error => console.error("Saldo baixo da Mobizon:", error.code || "", error.detail || error.message));
+    await sendMonthlyReport().catch(error => console.error("Relatório do mês:", error.message));
     return refreshOlistAccess();
 }
 

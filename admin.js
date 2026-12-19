@@ -73,7 +73,7 @@ function showLogin(){$("loginView").classList.remove("hidden");$("appView").clas
 async function login(e){e.preventDefault();$("loginError").textContent="";try{await enterApp(await api("/api/admin/login",{method:"POST",body:JSON.stringify({email:$("loginEmail").value.trim(),password:$("loginPassword").value})}))}catch(e){$("loginError").textContent=e.message}}
 async function logout(){try{await api("/api/admin/logout",{method:"POST"})}catch{}products=[];orders=[];showLogin();$("loginPassword").value=""}
 async function enterApp(s){$("loginView").classList.add("hidden");$("appView").classList.remove("hidden");$("adminEmail").textContent=s.email||"Administrador";if(typeof window.ensureCarouselSharePreview==="function")window.ensureCarouselSharePreview();loadOlistSales().then(()=>{if(olistSalesEnabled)syncOlistSalesNow()});loadInfinitePayReport();loadMonthlyGoals();if(typeof loadCosts==="function")loadCosts();try{await Promise.all([loadProducts(),loadOrders(),loadStockMovements()]);renderDashboard()}catch(e){console.error("Falha ao carregar dados do painel:",e);$("loginError").textContent="Login realizado, mas houve um erro ao carregar os dados. Atualize a página e tente novamente.";renderDashboard()}}
-function showSection(s){document.querySelectorAll(".section").forEach(x=>x.classList.add("hidden"));$(s+"Section").classList.remove("hidden");document.querySelectorAll(".nav-button").forEach(b=>{const on=b.dataset.section===s;b.classList.toggle("active",on);if(on&&window.matchMedia&&window.matchMedia("(max-width:800px)").matches)b.scrollIntoView({block:"nearest",inline:"center"})});window.scrollTo(0,0);$("pageTitle").textContent={dashboard:"Visão geral",products:"Produtos",carousel:"Banners",orders:"Pedidos",coupons:"Cupons",promotions:"Promoções",stock:"Estoque",analytics:"Analytics & Financeiro",sms:"SMS"}[s];if(s==="analytics")loadAnalytics();if(s==="products")renderProducts();if(s==="carousel"&&typeof window.loadCarousel==="function")window.loadCarousel();if(s==="orders")renderOrders();if(s==="coupons")loadCoupons();if(s==="promotions")loadPromotions();if(s==="sms"&&typeof window.loadSms==="function")window.loadSms();if(s==="stock"){renderStock();loadStockSyncStatus()}}
+function showSection(s){document.querySelectorAll(".section").forEach(x=>x.classList.add("hidden"));$(s+"Section").classList.remove("hidden");document.querySelectorAll(".nav-button").forEach(b=>{const on=b.dataset.section===s;b.classList.toggle("active",on);if(on&&window.matchMedia&&window.matchMedia("(max-width:800px)").matches)b.scrollIntoView({block:"nearest",inline:"center"})});window.scrollTo(0,0);$("pageTitle").textContent={dashboard:"Visão geral",products:"Produtos",carousel:"Banners",orders:"Pedidos",coupons:"Cupons",promotions:"Promoções",stock:"Estoque",analytics:"Analytics & Financeiro",sms:"SMS",report:"Relatório"}[s];if(s==="report"&&typeof window.renderReport==="function")window.renderReport();if(s==="analytics")loadAnalytics();if(s==="products")renderProducts();if(s==="carousel"&&typeof window.loadCarousel==="function")window.loadCarousel();if(s==="orders")renderOrders();if(s==="coupons")loadCoupons();if(s==="promotions")loadPromotions();if(s==="sms"&&typeof window.loadSms==="function")window.loadSms();if(s==="stock"){renderStock();loadStockSyncStatus()}}
 async function loadProducts(){const d=await api("/api/admin/products");products=d.products||[];renderProducts();renderStock();renderDashboard();renderPhotoOptimizerInfo()}
 async function loadStockMovements(){try{const d=await api("/api/admin/stock/movements");renderStockMovements(d.movements||[])}catch(e){setHTML($("stockMovements"), '<p>'+esc(e.message)+'</p>')}}
 async function loadOrders(){const d=await api("/api/admin/orders");orders=d.orders||[];infinitePayFees=d.infinitepay_fees||null;renderOrders();renderDashboard()}
@@ -1242,7 +1242,7 @@ function renderDashboardNetCalc(r){
    pagamento, Pix na conta, InfiniteTap). Cada cobrança é ligada à venda registrada (pedido
    do site ou venda da Olist) para mostrar o que não bate.
 ===================================================== */
-let ipReport={transactions:[],coverage:[],last:null,statement:{ranges:[],last:null,moves:[]},loaded:false,error:""},ipImportMessage="",ipMatchCache=null;
+let ipReport={transactions:[],coverage:[],last:null,statement:{ranges:[],last:null,moves:[]},loaded:false,error:""},ipImportMessage="",ipMatchCache=null,ipImporting=false,ipImportFailed=false;
 const IP_TYPES={"Link Integrado":"Site","Link de Pagamento":"Link de pagamento","Conta Inteligente":"Conta","InfiniteTap":"InfiniteTap","Cobrança":"Cobrança"};
 function ipPrep(t){const v={...t,valor:Number(t.valor||0),liquido:Number(t.liquido||0),taxa:Number(t.taxa||0),parcelas:Number(t.parcelas||1),taxa_percentual:t.taxa_percentual==null?null:Number(t.taxa_percentual)};v.time=window.InfinitePayReport.txTime(v);v.site=window.InfinitePayReport.isSiteTx(v);return v}
 async function loadInfinitePayReport(){
@@ -1346,31 +1346,27 @@ function renderDashboardNetReport(r){
   setHTML($("dashNetNotes"),notes.map(t=>`<p class="field-help">${esc(t)}</p>`).join("")+(tables.length?`<details class="help-more"><summary>Taxas usadas na conta</summary>${tables.join("")}</details>`:""));
 }
 // Situação do relatório e o botão para enviar um novo.
+// O botão de envio fica no Lucro real (Visão geral) e na aba Relatório; enquanto o PDF é lido e
+// gravado, as duas mensagens mostram o andamento.
 function renderIpImport(){
-  const box=$("ipReportStatus");if(!box)return;
+  const box=$("ipReportStatus");if(!box||ipImporting)return;
   const cov=ipLastCoverage(null),last=ipReport.last;
   let text;
   if(!ipReport.loaded)text="Carregando o relatório da InfinitePay…";
   else if(ipReport.error)text="Relatório da InfinitePay: "+ipReport.error;
-  else if(!cov)text="Envie o Relatório de Vendas em PDF que você baixa no app da InfinitePay. Com ele, o líquido do painel fica igual ao da sua conta, também nas vendas da loja.";
+  else if(!cov)text="Envie o Relatório de Vendas em PDF que você baixa no app da InfinitePay. Com ele, o faturamento e as taxas do lucro real ficam iguais aos da sua conta, também nas vendas da loja.";
   else{
     const first=ipReport.transactions.length?ipReport.transactions[ipReport.transactions.length-1].data:cov.from;
     text=`Conferido com o relatório da InfinitePay de ${ymdBr(first)} até ${ipUntilText(cov)}${last&&last.imported_at?` (enviado em ${new Date(last.imported_at).toLocaleDateString("pt-BR")})`:""}. Para atualizar, envie um relatório novo: pode ser só dos últimos dias.`;
   }
-  // Extrato (Relatório de movimentações): o mesmo botão aceita os dois PDFs.
-  if(ipReport.loaded&&!ipReport.error){
-    const sts=ipReport.statement.ranges,sc=sts.slice().sort((a,b)=>a.to<b.to?1:-1)[0];
-    text+=sc?` Extrato da conta conferido de ${ymdBr(sts.reduce((a,x)=>x.from<a?x.from:a,sc.from))} até ${ipUntilText(sc)}.`
-      :" Envie também o Relatório de movimentações (extrato): o líquido desconta a fatura do cartão e o que mais for pago com o saldo.";
-  }
   box.textContent=(ipImportMessage?ipImportMessage+" ":"")+text;
-  box.classList.toggle("is-error",!!ipReport.error);
+  box.classList.toggle("is-error",!!ipReport.error||ipImportFailed);
 }
 async function importInfinitePayReport(file){
-  const box=$("ipReportStatus"),button=$("ipReportButton"),input=$("ipReportFile");
-  if(!file||!button||button.disabled)return;
-  const say=t=>{if(box){box.textContent=t;box.classList.remove("is-error")}};
-  button.disabled=true;ipImportMessage="";
+  const boxes=[...document.querySelectorAll(".ip-report-status")],buttons=[...document.querySelectorAll(".ip-report-button")],input=$("ipReportFile");
+  if(!file||ipImporting)return;
+  const say=(t,err)=>boxes.forEach(b=>{b.textContent=t;b.classList.toggle("is-error",!!err)});
+  ipImporting=true;ipImportFailed=false;buttons.forEach(b=>{b.disabled=true});ipImportMessage="";
   try{
     if(!window.InfinitePayReport)throw new Error("Não foi possível abrir o leitor do relatório. Atualize a página.");
     if(file.size>20*1024*1024)throw new Error("O arquivo é grande demais para um relatório (máximo de 20 MB).");
@@ -1391,8 +1387,8 @@ async function importInfinitePayReport(file){
     }
     ipImportMessage=`Relatório gravado: ${fmtInt(rep.check.approved)} ${plural(rep.check.approved,"venda aprovada","vendas aprovadas")}, ${money(rep.check.got.net)} a receber no período, igual ao total do relatório.`;
     await loadInfinitePayReport();
-  }catch(e){ipImportMessage="";if(box){box.textContent=e.message;box.classList.add("is-error")}}
-  finally{button.disabled=false;if(input)input.value=""}
+  }catch(e){ipImportMessage=e.message;ipImportFailed=true;say(e.message,true)}
+  finally{ipImporting=false;buttons.forEach(b=>{b.disabled=false});if(input)input.value="";renderIpImport();if(typeof renderReport==="function")renderReport()}
 }
 // Relatório de movimentações (extrato): grava as movimentações, sem os nomes. O que foi pago
 // com o saldo (fatura do cartão, boleto...) sai do líquido.
@@ -1407,8 +1403,9 @@ async function importInfinitePayStatement(rep,say){
   await loadInfinitePayReport();
 }
 (function(){
-  const button=$("ipReportButton"),input=$("ipReportFile");
-  if(button&&input){button.addEventListener("click",()=>input.click());input.addEventListener("change",()=>importInfinitePayReport(input.files&&input.files[0]))}
+  const input=$("ipReportFile");if(!input)return;
+  document.querySelectorAll(".ip-report-button").forEach(b=>b.addEventListener("click",()=>input.click()));
+  input.addEventListener("change",()=>importInfinitePayReport(input.files&&input.files[0]));
 })();
 function groupSales(list,keyFn){
   const map=new Map();list.forEach(s=>{const k=keyFn(s),x=map.get(k)||{name:k,revenue:0,count:0};x.revenue+=Number(s.total||0);x.count++;map.set(k,x)});

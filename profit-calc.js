@@ -4,8 +4,10 @@
 
    Reposição (compra do fornecedor):
      subtotal = soma de quantidade × preço de custo de cada bolsa
-     total    = subtotal − desconto + frete + kit de embalagem × peças
-     custo real de cada bolsa = preço de custo − parte do desconto + parte do frete + kit
+     total    = subtotal − desconto + frete (o que se paga ao fornecedor e à transportadora)
+     custo real de cada bolsa = preço de custo − parte do desconto + parte do frete
+       + custo por venda (embalagem e Uber/motoboy da entrega, por bolsa)
+       · o desconto vem em % da compra
        · o desconto é dividido pelo valor (bolsa mais cara leva mais desconto, como um "10%")
        · o frete é dividido igual entre as peças
    Lucro real do mês (pelas bolsas vendidas):
@@ -52,16 +54,29 @@
         return { value: v };
     }
 
+    // Desconto da reposição em porcentagem ("10", "10,5" ou "10%"), sobre o valor das bolsas.
+    function discountFromPercent(text, subtotal) {
+        const t = String(text ?? "").trim().replace(/\s*%$/, "");
+        if (!t) return { value: 0, percent: 0 };
+        const p = Number(t.replace(",", "."));
+        if (!/^\d+(?:[.,]\d{1,2})?$/.test(t) || !(p >= 0 && p <= 100)) return { error: "O desconto vai de 0% a 100%." };
+        return { value: reais(cents(subtotal) * p / 100), percent: p };
+    }
+
     function restockItems(r) {
         return (Array.isArray(r && r.items) ? r.items : []).map(i => ({
             product_id: i && i.product_id ? String(i.product_id) : null,
             name: String((i && i.name) || "").trim(),
+            color: String((i && i.color) || "").trim(),
             quantity: Math.max(0, Math.round(Number(i && i.quantity) || 0)),
             unit_cost: Math.max(0, Number(i && i.unit_cost) || 0)
         }));
     }
 
     // Contas de uma reposição: totais e o custo real de cada bolsa.
+    // Reposição: "Total da compra" é o que se paga ao fornecedor (bolsas − desconto + frete).
+    // kit_unit_cost é o CUSTO POR VENDA (embalagem e Uber/motoboy da entrega), por bolsa: não é
+    // pago ao fornecedor, então não entra no total; entra no custo real de cada bolsa (realUnit).
     function restockSummary(r) {
         const items = restockItems(r);
         const pieces = items.reduce((n, i) => n + i.quantity, 0);
@@ -78,7 +93,7 @@
         return {
             pieces, subtotal: reais(subC), discount: reais(discC), freight: reais(freightC),
             kitUnit: reais(kitC), kit: reais(kitC * pieces),
-            total: reais(subC - discC + freightC + kitC * pieces),
+            total: reais(subC - discC + freightC),
             items: lines
         };
     }
@@ -88,7 +103,7 @@
     // Custo de uma bolsa vendida num dia:
     //  1) a reposição comprada mais recente até o dia da venda (a mais antiga, se a venda veio antes
     //     da primeira reposição);
-    //  2) sem reposição comprada: o preço de custo do produto + o kit de embalagem da última compra;
+    //  2) sem reposição recebida: o preço de custo do produto + o custo por venda da última reposição;
     //  3) sem nada: null (a bolsa fica na lista "sem preço de custo").
     function costResolver({ productCosts = {}, restocks = [] } = {}) {
         const bought = restocks.filter(r => r && r.status === "bought")
@@ -172,11 +187,12 @@
         });
         const byCat = {};
         Object.keys(OPERATING_CATEGORIES).forEach(k => { byCat[k] = 0; });
-        let opexC = 0;
+        let opexC = 0, opexCount = 0;
         operatingCosts.forEach(o => {
             if (!inRange(dayOf(o.spent_on))) return;
             const c = cents(o.amount);
             opexC += c;
+            opexCount++;
             const k = OPERATING_CATEGORIES[o.category] ? o.category : "outros";
             byCat[k] += c;
         });
@@ -202,12 +218,12 @@
             sales: count, revenue: reais(revenueC), fees: reais(feesC), feesUnknown, freight: reais(freightC),
             cogs: reais(cogsC), pieces, piecesCosted, salesNoItems,
             missing: [...missing.entries()].map(([name, qty]) => ({ name, qty })).sort((a, b) => b.qty - a.qty || a.name.localeCompare(b.name, "pt-BR")),
-            opex: reais(opexC), opexByCategory: byCat,
+            opex: reais(opexC), opexCount, opexByCategory: byCat,
             profit: reais(profitC), margin: revenueC ? profitC / revenueC : null,
             restockBought: reais(boughtC), restockPlanned: reais(plannedC),
             withdrawn: reais(withdrawnC), withdrawnByKind: byKind, leftover: reais(profitC - withdrawnC)
         };
     }
 
-    return { OPERATING_CATEGORIES, WITHDRAWAL_KINDS, parseMoney, discountFromInput, restockItems, restockSummary, costResolver, monthRange, dayKey, profitReport };
+    return { OPERATING_CATEGORIES, WITHDRAWAL_KINDS, parseMoney, discountFromInput, discountFromPercent, restockItems, restockSummary, costResolver, monthRange, dayKey, profitReport };
 });

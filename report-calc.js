@@ -1,0 +1,131 @@
+/* =====================================================
+   RELATÓRIO DO MÊS DA MONTÊ — contas puras (sem tela).
+   Usado pela aba Relatório do painel (admin-report.js) e pelos testes.
+   As vendas são as mesmas da Visão geral (site + Olist + InfinitePay, dashSales("all")) e o
+   lucro é o mesmo do Lucro real (profit-calc.js): o relatório só organiza o mês em partes.
+===================================================== */
+(function (root, factory) {
+    const api = factory();
+    if (typeof module === "object" && module.exports) module.exports = api;
+    else root.ReportCalc = api;
+})(typeof self !== "undefined" ? self : this, function () {
+    const cents = v => Math.round((Number(v) || 0) * 100);
+    const reais = c => Math.round(c) / 100;
+
+    // Partes de um todo para o gráfico em rosca: as `max` maiores e o resto em "Outras".
+    // A ordem das partes (e a cor de cada uma) segue `order` (nomes conhecidos primeiro) e depois
+    // o nome, não o tamanho: a mesma forma de pagamento fica com a mesma cor de um mês para o outro.
+    // rows: [{ label, value, count }] (labels repetidos são somados).
+    function shares(rows, { max = 5, order = [], otherLabel = "Outras" } = {}) {
+        const map = new Map();
+        (Array.isArray(rows) ? rows : []).forEach(r => {
+            const label = String((r && r.label) || "Não informado");
+            const x = map.get(label) || { label, c: 0, count: 0 };
+            x.c += Math.max(0, cents(r && r.value));
+            x.count += Math.max(0, Number(r && r.count) || 0);
+            map.set(label, x);
+        });
+        const all = [...map.values()].filter(x => x.c > 0 || x.count > 0);
+        const totalC = all.reduce((t, x) => t + x.c, 0);
+        const byValue = all.slice().sort((a, b) => b.c - a.c || b.count - a.count || a.label.localeCompare(b.label, "pt-BR"));
+        // São só 5 cores: da sexta parte em diante, tudo vai para "Outras" (hachurado). Se sobrar
+        // uma parte só, ela fica com o próprio nome, mas hachurada, para não repetir uma cor.
+        const keep = byValue.length <= max ? byValue : byValue.slice(0, max);
+        const rest = byValue.slice(keep.length);
+        const rank = label => { const i = order.indexOf(label); return i < 0 ? order.length : i; };
+        keep.sort((a, b) => rank(a.label) - rank(b.label) || a.label.localeCompare(b.label, "pt-BR"));
+        const parts = keep.map(x => ({ label: x.label, value: reais(x.c), count: x.count, share: totalC ? x.c / totalC : 0, other: false }));
+        if (rest.length) {
+            const c = rest.reduce((t, x) => t + x.c, 0), count = rest.reduce((t, x) => t + x.count, 0);
+            const single = rest.length === 1;
+            parts.push({ label: single ? rest[0].label : otherLabel, value: reais(c), count, share: totalC ? c / totalC : 0, other: true, members: single ? [] : rest.map(x => x.label) });
+        }
+        return { total: reais(totalC), parts };
+    }
+
+    // Para onde foi o faturamento do mês (profit-calc.profitReport): custo das bolsas, taxas,
+    // frete, custos operacionais e o lucro. Com prejuízo, o lucro sai da rosca e vira `loss`.
+    function revenueSplit(r) {
+        const rows = [
+            { key: "profit", label: "Lucro real", value: Math.max(0, Number(r.profit) || 0) },
+            { key: "cogs", label: "Custo das bolsas vendidas", value: Number(r.cogs) || 0 },
+            { key: "fees", label: "Taxas das maquininhas e do site", value: Number(r.fees) || 0 },
+            { key: "freight", label: "Frete dos Correios", value: Number(r.freight) || 0 },
+            { key: "opex", label: "Custos operacionais", value: Number(r.opex) || 0 }
+        ];
+        const totalC = rows.reduce((t, x) => t + cents(x.value), 0);
+        return {
+            total: reais(totalC),
+            loss: Number(r.profit) < 0 ? reais(-cents(r.profit)) : 0,
+            parts: rows.map((x, i) => ({ ...x, slot: i + 1, share: totalC ? cents(x.value) / totalC : 0 }))
+        };
+    }
+
+    // Destino do lucro: reinvestimento, guardado e o que ainda não teve destino.
+    function profitDestination(r) {
+        const k = r.withdrawnByKind || {};
+        const profitC = Math.max(0, cents(r.profit));
+        const reinvestC = cents(k.reinvestimento), savedC = cents(k.guardado);
+        const leftC = Math.max(0, profitC - reinvestC - savedC);
+        const totalC = reinvestC + savedC + leftC;
+        const part = (key, label, c) => ({ key, label, value: reais(c), share: totalC ? c / totalC : 0 });
+        return {
+            total: reais(totalC),
+            over: reais(Math.max(0, reinvestC + savedC - profitC)),
+            parts: [part("reinvest", "Reinvestimento", reinvestC), part("saved", "Guardado", savedC), part("left", "Ainda sem destino", leftC)]
+        };
+    }
+
+    // Vendas por dia do mês: [{ day: "AAAA-MM-DD", value, count }], com os dias sem venda.
+    function daily(sales, from, to) {
+        const out = [], index = new Map();
+        const start = new Date(from + "T12:00:00"), end = new Date(to + "T12:00:00");
+        for (let d = new Date(start); d <= end; d.setDate(d.getDate() + 1)) {
+            const day = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+            index.set(day, out.length);
+            out.push({ day, c: 0, count: 0 });
+        }
+        (Array.isArray(sales) ? sales : []).forEach(s => {
+            const i = index.get(s && s.day);
+            if (i === undefined) return;
+            out[i].c += cents(s.total);
+            out[i].count++;
+        });
+        return out.map(x => ({ day: x.day, value: reais(x.c), count: x.count }));
+    }
+
+    // Bolsas mais vendidas do mês, pelo faturamento: [{ key, name, qty, value }].
+    function topProducts(sales, limit = 8) {
+        const map = new Map();
+        (Array.isArray(sales) ? sales : []).forEach(s => (Array.isArray(s && s.items) ? s.items : []).forEach(i => {
+            const key = String(i.product_id || i.key || i.name || "—");
+            const x = map.get(key) || { key, name: String(i.name || "Produto"), qty: 0, c: 0 };
+            x.qty += Math.max(0, Number(i.qty) || 0);
+            x.c += Math.max(0, cents(i.total));
+            map.set(key, x);
+        }));
+        return [...map.values()]
+            .sort((a, b) => b.c - a.c || b.qty - a.qty || a.name.localeCompare(b.name, "pt-BR"))
+            .slice(0, limit)
+            .map(x => ({ key: x.key, name: x.name, qty: x.qty, value: reais(x.c) }));
+    }
+
+    // Variação de um mês para o outro (0,12 = +12%). null sem base para comparar.
+    function change(cur, prev) {
+        const p = Number(prev) || 0;
+        if (p <= 0) return null;
+        return (Number(cur) || 0) / p - 1;
+    }
+
+    // "AAAA-MM" → { y, m } (m de 0 a 11). Inválido: null.
+    function parseMonth(key) {
+        const m = /^(\d{4})-(\d{2})$/.exec(String(key || ""));
+        if (!m) return null;
+        const y = Number(m[1]), mo = Number(m[2]) - 1;
+        return y >= 2020 && y <= 2100 && mo >= 0 && mo <= 11 ? { y, m: mo } : null;
+    }
+    const shiftMonth = ({ y, m }, n) => { const t = y * 12 + m + n; return { y: Math.floor(t / 12), m: ((t % 12) + 12) % 12 }; };
+    const monthKey = ({ y, m }) => `${y}-${String(m + 1).padStart(2, "0")}`;
+
+    return { shares, revenueSplit, profitDestination, daily, topProducts, change, parseMonth, shiftMonth, monthKey };
+});
