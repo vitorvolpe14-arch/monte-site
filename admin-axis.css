@@ -810,14 +810,23 @@ html[data-theme] .report-table td:last-child,html[data-theme] .report-table th:l
 }
 
 /* ---------- Financeiro: projeção do semestre ----------
-   Mesmo desenho da Meta do mês (barras de progresso e quadros cinza). O semestre fica em cima e os
+   Em cima, a escolha do semestre (primeiro ou segundo) e do ano; uma bolinha marca os que já têm
+   projeção. Mesmo desenho da Meta do mês (barras de progresso e quadros cinza). O semestre fica em cima e os
    dois trimestres lado a lado embaixo. No formulário, os 6 meses em dois quadros, um por trimestre.
    No gráfico, a coluna cinza é a projeção e a lima, mais fina e por dentro (com um anel da cor do
    cartão), é o realizado. */
 html[data-theme] .plan-panel{margin:0 0 8px}
 html[data-theme] .plan-panel .panel-head{align-items:center}
 html[data-theme] .plan-form{display:grid;gap:12px;margin:4px 0 22px}
-html[data-theme] .plan-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;max-width:640px}
+html[data-theme] .plan-picker{display:flex;flex-wrap:wrap;align-items:center;gap:10px 12px;margin:2px 0 22px}
+html[data-theme] .plan-picker[hidden]{display:none}
+html[data-theme] .plan-semesters,html[data-theme] .plan-year{padding:2px;background:var(--ax-surface-2)}
+html[data-theme] .app .plan-semesters button.dash-period{display:inline-flex;align-items:center;gap:6px}
+html[data-theme] .app .plan-semesters button.dash-period small{font-size:12px;opacity:.7}
+html[data-theme] .app .plan-semesters button.dash-period.has-plan::before{content:"";order:3;flex:none;width:6px;height:6px;border-radius:50%;background:var(--ax-lime)}
+html[data-theme] .app .plan-semesters button.dash-period.active.has-plan::before{background:currentColor}
+html[data-theme] .plan-year .plan-year-label{min-width:56px}
+html[data-theme] .plan-fields{display:grid;grid-template-columns:minmax(0,320px);gap:12px}
 html[data-theme] .plan-fields label{display:grid;gap:6px}
 html[data-theme] .plan-preview{margin:0;max-width:760px}
 html[data-theme] .plan-preview:empty,html[data-theme] .plan-form .error:empty{display:none}
@@ -875,6 +884,10 @@ html[data-theme] .plan-goals p{margin:0}
 html[data-theme] .plan-goals button[hidden]{display:none}
 @media (max-width:800px){
   html[data-theme] .plan-fields,html[data-theme] .plan-quarters,html[data-theme] .plan-quarter-targets{grid-template-columns:1fr}
+  html[data-theme] .plan-picker{display:grid;grid-template-columns:1fr}
+  html[data-theme] .plan-picker[hidden]{display:none}
+  html[data-theme] .app .plan-semesters button.dash-period{flex:1;justify-content:center;padding:0 10px}
+  html[data-theme] .app .plan-semesters button.dash-period small{display:none}
   html[data-theme] .plan-quarter-title{display:grid}
   html[data-theme] .plan-panel .panel-head button{width:auto}
   html[data-theme] .plan-panel .panel-head>div{flex-basis:auto}
