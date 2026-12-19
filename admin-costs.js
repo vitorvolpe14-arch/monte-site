@@ -1,8 +1,8 @@
 /* =====================================================
    CUSTOS DA MONTÊ NO PAINEL — Visão geral e Produtos.
    · Produtos: preço de custo (o que a loja paga ao fornecedor), só no painel.
-   · Lucro real do mês: faturamento − taxas − frete repassado − custo das bolsas vendidas
-     − custo por venda − custos operacionais (contas em profit-calc.js).
+   · Lucro real do mês: faturamento − taxas − custos operacionais; o custo das bolsas vendidas,
+     o custo por venda e o frete repassado ficam só para informar (contas em profit-calc.js).
    · Reposição: as bolsas pedidas ao fornecedor (Pedido feito → Recebido), com desconto em % e
      frete; mostra o custo real de cada bolsa. Ao receber, o servidor dá entrada no estoque da
      Olist e do site.
@@ -87,7 +87,7 @@ function updateProductCostHint() {
     const raw = input.value.trim(), cost = Number(raw);
     const sale = $("productSalePrice") && $("productSalePrice").value, price = Number(sale || ($("productPrice") && $("productPrice").value) || 0);
     if (costsData.error) { hint.textContent = "Os custos não carregaram; atualize a página antes de mudar o preço de custo."; return; }
-    if (raw === "" || !price || !(cost >= 0)) { hint.textContent = "O preço de custo não aparece no site. Com ele, o painel calcula o lucro real de cada venda."; return; }
+    if (raw === "" || !price || !(cost >= 0)) { hint.textContent = "O preço de custo não aparece no site. Com ele, o painel mostra o custo das bolsas vendidas."; return; }
     const m = price - cost;
     hint.textContent = `Margem: ${money(m)} por peça (${Math.round(m / price * 100)}% do preço${sale ? " promocional" : ""}). Desconto e frete entram pela Reposição; embalagem e entrega, pelo Custo por venda.`;
 }
@@ -144,15 +144,19 @@ function renderProfit() {
     profitLast = { key: range.key, report: r };
     const estimated = sales.some(s => s.day >= range.from && s.day <= range.to && s.estimated);
     const bar = v => r.revenue > 0 ? `<span class="pl-bar"><i data-w="${Math.min(100, Math.max(0, v / r.revenue * 100)).toFixed(2)}"></i></span>` : "";
-    const line = (cls, name, sub, value, sign) => `<li class="profit-line ${cls}"><div class="pl-text"><span class="pl-name">${esc(name)}</span>${sub ? `<small>${esc(sub)}</small>` : ""}</div><b class="pl-value">${sign}${moneyHtml(value)}</b>${cls === "is-total" ? "" : bar(value)}</li>`;
+    const line = (cls, name, sub, value, sign) => `<li class="profit-line ${cls}"><div class="pl-text"><span class="pl-name">${esc(name)}</span>${sub ? `<small>${esc(sub)}</small>` : ""}</div><b class="pl-value">${sign}${moneyHtml(value)}</b>${cls === "is-total" || cls === "is-info" ? "" : bar(value)}</li>`;
+    // Só sai da conta o que sai de verdade: taxas e custos operacionais (motoboy inclusive).
     const lines = [
         line("is-plus", "Faturamento", `${fmtInt(r.sales)} ${plural(r.sales, "venda", "vendas")}`, r.revenue, ""),
         line("is-minus", "Taxas", estimated ? "em parte estimadas" : "", r.fees, "− "),
-        r.freight > 0 ? line("is-minus", "Frete dos Correios", "", r.freight, "− ") : "",
-        line("is-minus", "Custo das bolsas vendidas", r.pieces ? (r.piecesCosted === r.pieces ? `${fmtInt(r.pieces)} ${plural(r.pieces, "peça", "peças")}` : `${fmtInt(r.piecesCosted)} de ${fmtInt(r.pieces)} peças com custo`) : "", r.cogs, "− "),
-        line("is-minus", "Custo por venda", saleCostSub(r), r.saleCost, "− "),
         line("is-minus", "Custos operacionais", r.opexCount ? `${fmtInt(r.opexCount)} ${plural(r.opexCount, "lançamento", "lançamentos")}` : "", r.opex, "− "),
         line("is-total", "Lucro real", "", r.profit, "")
+    ].join("");
+    // Custo das bolsas, custo por venda e frete: só para informar, não saem do lucro.
+    const info = [
+        line("is-info", "Custo das bolsas vendidas", r.pieces ? (r.piecesCosted === r.pieces ? `${fmtInt(r.pieces)} ${plural(r.pieces, "peça", "peças")}` : `${fmtInt(r.piecesCosted)} de ${fmtInt(r.pieces)} peças com custo`) : "", r.cogs, ""),
+        line("is-info", "Custo por venda", saleCostSub(r), r.saleCost, ""),
+        r.freight > 0 ? line("is-info", "Frete dos Correios", "", r.freight, "") : ""
     ].join("");
     const notes = [];
     if (r.missing.length) {
@@ -162,7 +166,8 @@ function renderProfit() {
     }
     if (r.salesNoItems) notes.push(`<p class="profit-note">${fmtInt(r.salesNoItems)} ${plural(r.salesNoItems, "venda sem as peças: o custo das bolsas dela não entrou.", "vendas sem as peças: o custo das bolsas delas não entrou.")}</p>`);
     setHTML(box, `<div class="profit-figure"><span class="profit-label">Lucro real de ${esc(month)}${isCurrent ? " até hoje" : ""}</span><strong class="profit-value${r.profit < 0 ? " is-neg" : ""}">${moneyHtml(r.profit)}</strong><span class="profit-margin">${r.margin === null ? "sem vendas no mês" : `margem de ${esc(costPct(r.margin))}`}</span></div>
-<ul class="profit-lines">${lines}</ul>${notes.length ? `<div class="profit-notes">${notes.join("")}</div>` : ""}`);
+<ul class="profit-lines">${lines}</ul>
+<p class="profit-info-title">Só para informar</p><ul class="profit-lines is-info">${info}</ul>${notes.length ? `<div class="profit-notes">${notes.join("")}</div>` : ""}`);
     box.querySelectorAll("[data-w]").forEach(el => { el.style.width = Number(el.dataset.w) + "%"; });
 }
 
@@ -576,8 +581,8 @@ async function deleteRestock() {
     if (!restockEditing || restockEditing === "new") return;
     const r = restockEditingRow();
     const text = restockStarted(r)
-        ? "Apagar esta reposição? O estoque que já entrou na Olist e no site continua como está; só o custo dela deixa de entrar no lucro."
-        : "Apagar esta reposição? O custo das bolsas dela deixa de entrar no lucro.";
+        ? "Apagar esta reposição? O estoque que já entrou na Olist e no site continua como está; só o custo dela deixa de entrar nas contas."
+        : "Apagar esta reposição? O custo das bolsas dela deixa de entrar nas contas.";
     if (!confirm(text)) return;
     try {
         await api("/api/admin/restocks/" + encodeURIComponent(restockEditing), { method: "DELETE" });

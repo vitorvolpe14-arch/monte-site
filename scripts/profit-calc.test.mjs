@@ -138,8 +138,8 @@ test("lucro real do mês pelas bolsas vendidas", () => {
     assert.equal(r.opex, 105.5);
     assert.equal(r.opexByCategory.tecidos, 80);
     assert.equal(r.opexByCategory.motoboy, 25.5);
-    assert.equal(r.profit, 914.5); // 1470 − 30 − 20 − 400 − 105,50
-    assert.ok(Math.abs(r.margin - 914.5 / 1470) < 1e-9);
+    assert.equal(r.profit, 1334.5); // 1470 − 30 (taxas) − 105,50 (custos operacionais); bolsas e frete só informam
+    assert.ok(Math.abs(r.margin - 1334.5 / 1470) < 1e-9);
     assert.equal(r.restockBought, 420);
     assert.equal(r.restockPlanned, 100);
 });
@@ -168,7 +168,7 @@ test("lucro real: custo por venda em linha própria, vendas × valor", () => {
     assert.equal(r.saleCostUnit, 15);
     assert.equal(r.saleCostSet, true);
     assert.equal(r.cogs, 200, "o custo por venda não entra no custo das bolsas");
-    assert.equal(r.profit, 550); // 800 − 20 − 200 − 30
+    assert.equal(r.profit, 780); // 800 − 20; o custo das bolsas e o custo por venda só informam
     // Período com dois valores: soma venda a venda, sem um valor único.
     const two = P.profitReport({ from: "2026-11-01", to: "2026-12-31", resolver, sales, saleCostRates: { "2026-11": 12, "2026-12": 15 } });
     assert.equal(two.saleCost, 42);
@@ -177,7 +177,7 @@ test("lucro real: custo por venda em linha própria, vendas × valor", () => {
     const none = P.profitReport({ from: "2026-12-01", to: "2026-12-31", resolver, sales });
     assert.equal(none.saleCost, 0);
     assert.equal(none.saleCostSet, false);
-    assert.equal(none.profit, 580);
+    assert.equal(none.profit, 780);
 });
 
 test("mês sem vendas: lucro negativo com os custos, margem sem número", () => {
@@ -226,9 +226,9 @@ test("dinheiro do mês: as retiradas saem do que as vendas deixaram, sem o custo
         restocks: [{ status: "planned", purchased_on: "2026-12-18", items: [{ product_id: "a", name: "A", quantity: 2, unit_cost: 200 }], freight: 20 }],
         resolver, from: "2026-12-01", to: "2026-12-31"
     });
-    assert.equal(r.profit, 600);   // 1000 − 50 − 30 − 200 − 20 − 100
-    assert.equal(r.cash, 800);     // sem o custo das bolsas: elas são compradas com o reinvestimento
-    assert.equal(r.cashLeft, 100); // 800 − 500 − 200; a reposição (420) não sai daqui
+    assert.equal(r.profit, 850);   // 1000 − 50 (taxas) − 100 (custos operacionais)
+    assert.equal(r.cash, 850);     // o custo das bolsas, o frete e o custo por venda não saem da conta
+    assert.equal(r.cashLeft, 150); // 850 − 500 − 200; a reposição (420) não sai daqui
 });
 
 test("reinvestimento paga as reposições: o que sobra passa para o mês seguinte", () => {
@@ -248,6 +248,18 @@ test("reinvestimento paga as reposições: o que sobra passa para o mês seguint
     const short = P.reinvestFund({ withdrawals: [], restocks, from: "2026-12-01", to: "2026-12-31" });
     assert.deepEqual(short, { carried: 0, added: 0, used: 845.9, left: -845.9 });
     assert.deepEqual(P.reinvestFund({ from: "2026-12-01", to: "2026-12-31" }), { carried: 0, added: 0, used: 0, left: 0 });
+});
+
+test("custo das bolsas, custo por venda e frete só informam: o que sai da conta são as taxas e os custos operacionais", () => {
+    const resolver = P.costResolver({ productCosts: { a: 130 } });
+    const r = P.profitReport({
+        sales: [{ day: "2026-12-16", total: 330, net: 318.45, freight: 25, hasItems: true, items: [{ product_id: "a", name: "A", qty: 1 }] }],
+        operatingCosts: [{ spent_on: "2026-12-17", amount: 40 }],   // motoboy
+        saleCostRates: { "2026-12": 15 }, resolver, from: "2026-12-01", to: "2026-12-31"
+    });
+    assert.deepEqual([r.cogs, r.saleCost, r.freight], [130, 15, 25], "continuam na conta, para informar");
+    assert.equal(r.profit, 278.45);
+    assert.equal(r.cash, 278.45);
 });
 
 test("custos pagos com o reinvestimento: saem do reinvestimento, não do dinheiro do mês", () => {

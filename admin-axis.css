@@ -475,6 +475,10 @@ html[data-theme] .profit-line.is-plus .pl-bar i{background:var(--ax-lime)}
 html[data-theme] .profit-line.is-total{border-top:1px solid var(--ax-axis);padding-top:14px}
 html[data-theme] .profit-line.is-total .pl-name{font-size:16px;font-weight:600}
 html[data-theme] .profit-line.is-total .pl-value{font-size:20px;font-weight:600}
+html[data-theme] .profit-info-title{margin:18px 0 0;color:var(--ax-ink-2);font-size:12px;font-weight:500;letter-spacing:.04em;text-transform:uppercase}
+html[data-theme] .profit-lines.is-info .profit-line{padding:9px 0}
+html[data-theme] .profit-lines.is-info .profit-line:first-child{border-top:0}
+html[data-theme] .profit-lines.is-info .pl-name,html[data-theme] .profit-lines.is-info .pl-value{color:var(--ax-ink-2);font-size:14px}
 html[data-theme] .profit-notes{display:grid;gap:8px;margin-top:14px}
 html[data-theme] .profit-note{margin:0;padding:12px 14px;border-radius:16px;background:var(--ax-surface-2);color:var(--ax-ink-2);font-size:13px;line-height:1.5}
 html[data-theme] .profit-note strong{color:var(--ax-ink);font-weight:600}

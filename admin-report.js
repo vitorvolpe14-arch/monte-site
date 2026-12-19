@@ -149,7 +149,7 @@ function renderReport() {
     if (costsData.error) notes.push(`<p class="profit-note is-alert">Os custos não carregaram (${esc(costsData.error)}): o lucro real e as reposições ficam sem conta até atualizar a página.</p>`);
     if (r.missing.length) {
         const n = r.missing.reduce((t, x) => t + x.qty, 0);
-        notes.push(`<p class="profit-note is-alert"><strong>${fmtInt(n)} ${plural(n, "peça vendida está", "peças vendidas estão")} sem preço de custo</strong>: o lucro real fica maior do que é até cadastrar em Produtos.</p>`);
+        notes.push(`<p class="profit-note is-alert"><strong>${fmtInt(n)} ${plural(n, "peça vendida está", "peças vendidas estão")} sem preço de custo</strong>: cadastre em Produtos.</p>`);
     }
     if (isCurrent) notes.push(`<p class="profit-note">O mês ainda não acabou: números até hoje (${esc(now.toLocaleDateString("pt-BR"))}). A comparação é com ${esc(rpMonthName(prevMo))} até o mesmo dia.</p>`);
     setHTML(status, notes.length ? `<div class="profit-notes report-notes">${notes.join("")}</div>` : "");
@@ -158,9 +158,7 @@ function renderReport() {
 
     // Para onde foi o faturamento
     const split = ReportCalc.revenueSplit(r);
-    const splitSub = x => x.key === "cogs" && r.pieces ? `${fmtInt(r.pieces)} ${plural(r.pieces, "peça", "peças")}`
-        : x.key === "salecost" ? (r.saleCostSet ? `${fmtInt(r.sales)} ${plural(r.sales, "venda", "vendas")}${r.saleCostUnit !== null ? ` × ${money(r.saleCostUnit)}` : ""}` : r.sales ? "não definido" : "")
-        : x.key === "opex" && r.opexCount ? `${fmtInt(r.opexCount)} ${plural(r.opexCount, "lançamento", "lançamentos")}` : "";
+    const splitSub = x => x.key === "opex" && r.opexCount ? `${fmtInt(r.opexCount)} ${plural(r.opexCount, "lançamento", "lançamentos")}` : "";
     const splitParts = split.parts.map(x => ({ ...x, sub: splitSub(x) }));
     rpDonut("rpSplit", {
         parts: splitParts, center: rpShort(r.revenue), centerSub: "faturamento",
@@ -168,9 +166,11 @@ function renderReport() {
         empty: `Sem vendas em ${name}.`
     });
     const splitHint = $("rpSplitHint");
+    // Custo das bolsas e custo por venda: só para informar.
+    const info = [r.cogs > 0 ? `bolsas ${money(r.cogs)}` : "", r.saleCost > 0 ? `custo por venda ${money(r.saleCost)}` : ""].filter(Boolean).join(" · ");
     if (splitHint) splitHint.textContent = split.loss
         ? `Os custos passaram do faturamento: prejuízo de ${money(split.loss)} no mês.`
-        : "";
+        : info ? `Só para informar: ${info}.` : "";
 
     // Faturamento por dia
     const days = ReportCalc.daily(inMonth, range.from, isCurrent ? ProfitCalc.dayKey(now) : range.to);
