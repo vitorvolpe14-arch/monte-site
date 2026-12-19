@@ -191,8 +191,9 @@ function olistErrorText(error) {
 }
 
 // loja: dinheiro da InfinitePay; reinvestimento: o dinheiro das bolsas; marketing: bolsas enviadas
-// para influenciadoras (não saem de nenhum dos dois, só entram no lucro como custo).
-const PAID_FROM = ["loja", "reinvestimento", "marketing"];
+// para influenciadoras; reserva: bolsa danificada, sacola rasgada, conserto, pagos com o dinheiro
+// guardado. Marketing e reserva não saem da loja nem do reinvestimento: só entram no lucro como custo.
+const PAID_FROM = ["loja", "reinvestimento", "marketing", "reserva"];
 function sanitizeOperatingCost(body) {
     const b = body || {};
     if (!isDay(b.spent_on)) return { error: "Informe a data do gasto." };
@@ -203,7 +204,7 @@ function sanitizeOperatingCost(body) {
     if (amount === null || amount <= 0) return { error: "Informe o valor do custo." };
     // De onde saiu o dinheiro: da loja (InfinitePay) ou do reinvestimento (já retirado no dia 15).
     const paidFrom = b.paid_from === undefined || b.paid_from === null || b.paid_from === "" ? "loja" : b.paid_from;
-    if (!PAID_FROM.includes(paidFrom)) return { error: "Diga se o custo saiu da loja, do reinvestimento ou se é marketing." };
+    if (!PAID_FROM.includes(paidFrom)) return { error: "Diga se o custo saiu da loja, do reinvestimento, do marketing ou da reserva." };
     return { value: { spent_on: b.spent_on, category: hasCategory ? b.category : null, description: text(b.description, 120), amount, paid_from: paidFrom } };
 }
 
