@@ -49,7 +49,7 @@ test("para onde foi o faturamento e destino do lucro", () => {
     assert.equal(loss.parts[0].value, 0);
     // Destino do dinheiro do mês (sem o custo das bolsas: elas saem do reinvestimento).
     const dest = R.profitDestination(r);
-    assert.deepEqual(dest.parts.map(p => [p.key, p.label, p.value]), [["reinvest", "Reinvestimento", 150], ["saved", "Guardado", 100], ["personal", "Pessoal", 0], ["left", "Fica na loja", 530]]);
+    assert.deepEqual(dest.parts.map(p => [p.key, p.label, p.value]), [["reinvest", "Reinvestimento", 150], ["saved", "Guardado", 100], ["personal", "Pessoal", 0], ["left", "Sobra do mês", 530]]);
     assert.equal(dest.over, 0);
     const personal = R.profitDestination({ ...r, withdrawnByKind: { reinvestimento: 150, guardado: 100, pessoal: 120 } });
     assert.deepEqual(personal.parts.map(p => p.value), [150, 100, 120, 410]);

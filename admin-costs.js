@@ -15,7 +15,7 @@
    · Objetivos: o que o dono quer alcançar com o dinheiro guardado.
    Usa as funções do admin.js ($, api, money, moneyHtml, esc, setHTML, products, dashSales).
 ===================================================== */
-let costsData = { loaded: false, error: "", productCosts: {}, restocks: [], operating: [], withdrawals: [], goals: [], saleCost: {} };
+let costsData = { loaded: false, error: "", productCosts: {}, restocks: [], operating: [], withdrawals: [], goals: [], saleCost: {}, balances: {} };
 let profitMonth = null;
 let profitLast = null; // conta do Lucro real do mês na tela (as Retiradas mostram o destino dela)
 let restockEditing = null;
@@ -28,17 +28,20 @@ const costDayBr = v => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(v || "
 const moneyInput = v => Number(v || 0).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const costPct = v => (v * 100).toLocaleString("pt-BR", { maximumFractionDigits: Math.abs(v) < 0.1 ? 1 : 0 }) + "%";
 const capFirst = t => t.charAt(0).toUpperCase() + t.slice(1);
-// Dinheiro do reinvestimento no mês do painel (reposições pagas com ele) e o que fica na loja:
-// dinheiro do mês − retiradas − o que faltou no reinvestimento para pagar as reposições.
-function fundOf(range) { return ProfitCalc.reinvestFund({ withdrawals: costsData.withdrawals, restocks: costsData.restocks, from: range.from, to: range.to }); }
-const storeLeft = (r, fund) => Math.round((r.cashLeft - Math.max(0, -fund.left)) * 100) / 100;
+// Dinheiro do reinvestimento no mês do painel (paga as reposições e os custos lançados como
+// pagos com ele).
+function fundOf(range) { return ProfitCalc.reinvestFund({ withdrawals: costsData.withdrawals, restocks: costsData.restocks, operatingCosts: costsData.operating, from: range.from, to: range.to }); }
+// Saldos de agora, a partir dos valores conferidos pelo dono (Retiradas › Conferir saldos).
+function balancesNow() {
+    return ProfitCalc.balances({ balances: costsData.balances, sales: profitSales(), withdrawals: costsData.withdrawals, restocks: costsData.restocks, operatingCosts: costsData.operating });
+}
 
 async function loadCosts() {
     try {
         const d = await api("/api/admin/costs");
         const map = {};
         (d.product_costs || []).forEach(r => { map[r.product_id] = Number(r.cost_price); });
-        costsData = { loaded: true, error: "", productCosts: map, restocks: d.restocks || [], operating: d.operating_costs || [], withdrawals: d.withdrawals || [], goals: d.goals || [], saleCost: (d.sale_cost && d.sale_cost.rates) || {} };
+        costsData = { loaded: true, error: "", productCosts: map, restocks: d.restocks || [], operating: d.operating_costs || [], withdrawals: d.withdrawals || [], goals: d.goals || [], saleCost: (d.sale_cost && d.sale_cost.rates) || {}, balances: d.balances || {} };
         saleCostFilled = null;
     } catch (e) {
         costsData = { ...costsData, loaded: true, error: e.message };
@@ -113,7 +116,7 @@ function profitSales() {
         const freight = o && !monte && Number(o.shipping) > 0 ? Number(o.shipping) : 0;
         let items = Array.isArray(s.items) ? s.items : [];
         if (o && Array.isArray(o.order_items) && o.order_items.length) items = o.order_items.map(i => ({ product_id: i.product_id, name: i.product_name || "Produto", qty: Number(i.quantity || 1) }));
-        return { day: ProfitCalc.dayKey(s.time), total: Number(s.total || 0), net, estimated: !s.txs && !!(s.pay && s.pay.estimated && s.pay.fee > 0), freight, hasItems: s.hasItems !== false, items };
+        return { day: ProfitCalc.dayKey(s.time), time: Number(s.time), total: Number(s.total || 0), net, estimated: !s.txs && !!(s.pay && s.pay.estimated && s.pay.fee > 0), freight, hasItems: s.hasItems !== false, items };
     });
 }
 
@@ -247,8 +250,10 @@ function renderRestockList() {
     if (add) add.hidden = !!restockEditing || !costsData.loaded || !!costsData.error;
     const fundBox = $("restockFund");
     if (fundBox) {
-        const now = new Date(), f = costsData.loaded && !costsData.error ? fundOf(ProfitCalc.monthRange(now.getFullYear(), now.getMonth())) : null;
-        fundBox.textContent = !f ? "" : f.left > 0 ? `Reinvestimento: sobra ${money(f.left)} para bolsas` : f.left < 0 ? `Reinvestimento: faltaram ${money(-f.left)}, que saíram da loja` : f.used ? "Reinvestimento: todo usado em reposições" : "";
+        const ready = costsData.loaded && !costsData.error, now = new Date();
+        const b = ready ? balancesNow().reinvest : null, f = ready && !b ? fundOf(ProfitCalc.monthRange(now.getFullYear(), now.getMonth())) : null;
+        fundBox.textContent = b ? (b.amount >= 0 ? `Reinvestimento: ${money(b.amount)} para bolsas` : `Reinvestimento: faltam ${money(-b.amount)}`)
+            : !f ? "" : f.left > 0 ? `Reinvestimento: sobra ${money(f.left)} para bolsas` : f.left < 0 ? `Reinvestimento: faltaram ${money(-f.left)}, que saíram da loja` : f.used ? "Reinvestimento: todo usado em reposições" : "";
         fundBox.hidden = !fundBox.textContent;
     }
     if (!costsData.loaded || costsData.error) { setHTML(box, ""); return; }
@@ -657,10 +662,11 @@ function renderOpex() {
     if (!list.length) { setHTML(box, `<p class="field-help opex-empty">Nenhum custo lançado em ${esc(month)} de ${pm.y}.</p>`); return; }
     const total = list.reduce((t, o) => t + Number(o.amount), 0);
     const title = o => o.description || ProfitCalc.OPERATING_CATEGORIES[o.category] || "Custo operacional";
+    const paid = o => o.paid_from === "reinvestimento" ? "Reinvestimento" : "Loja";
     const del = o => `<button type="button" class="secondary small-button" data-click="deleteOpex" data-args="${esc(JSON.stringify([String(o.id)]))}" aria-label="${esc(`Apagar o custo de ${money(o.amount)} de ${costDayBr(o.spent_on)}`)}">Apagar</button>`;
     setHTML(box, `<div class="opex-summary"><div class="opex-total"><span>Total de ${esc(month)} · ${fmtInt(list.length)} ${plural(list.length, "lançamento", "lançamentos")}</span><strong>${moneyHtml(total)}</strong></div></div>
-<ul class="cost-rows">${list.map(o => `<li class="cost-row"><span class="cost-row-title">${esc(title(o))}</span><b class="cost-row-value">${esc(money(o.amount))}</b><span class="cost-row-sub">${esc(costDayBr(o.spent_on))}</span>${del(o)}</li>`).join("")}</ul>
-<div class="table-wrap cost-wide"><table class="table opex-table"><thead><tr><th>Data</th><th>Observação</th><th>Valor</th><th></th></tr></thead><tbody>${list.map(o => `<tr><td>${esc(costDayBr(o.spent_on))}</td><td>${esc(o.description || "—")}</td><td>${esc(money(o.amount))}</td><td>${del(o)}</td></tr>`).join("")}</tbody></table></div>`);
+<ul class="cost-rows">${list.map(o => `<li class="cost-row"><span class="cost-row-title">${esc(title(o))}</span><b class="cost-row-value">${esc(money(o.amount))}</b><span class="cost-row-sub">${esc(costDayBr(o.spent_on))}${o.paid_from === "reinvestimento" ? " · reinvestimento" : ""}</span>${del(o)}</li>`).join("")}</ul>
+<div class="table-wrap cost-wide"><table class="table opex-table"><thead><tr><th>Data</th><th>Observação</th><th>Pago com</th><th>Valor</th><th></th></tr></thead><tbody>${list.map(o => `<tr><td>${esc(costDayBr(o.spent_on))}</td><td>${esc(o.description || "—")}</td><td>${esc(paid(o))}</td><td>${esc(money(o.amount))}</td><td>${del(o)}</td></tr>`).join("")}</tbody></table></div>`);
 }
 async function saveOpex(e) {
     e.preventDefault();
@@ -671,7 +677,7 @@ async function saveOpex(e) {
     err.textContent = "";
     button.disabled = true;
     try {
-        const d = await api("/api/admin/operating-costs", { method: "POST", body: JSON.stringify({ spent_on: $("opexDate").value, description: $("opexDescription").value.trim(), amount }) });
+        const d = await api("/api/admin/operating-costs", { method: "POST", body: JSON.stringify({ spent_on: $("opexDate").value, description: $("opexDescription").value.trim(), amount, paid_from: $("opexPaidFrom") ? $("opexPaidFrom").value : "loja" }) });
         if (d.row) costsData.operating = costsData.operating.concat(d.row);
         $("opexDescription").value = "";
         $("opexAmount").value = "";
@@ -698,6 +704,7 @@ function renderWithdrawals() {
     if (!box) return;
     const ready = costsData.loaded && !costsData.error;
     if (form) form.hidden = !ready;
+    renderBalances(ready);
     if (!ready) { setHTML(box, ""); if (split) setHTML(split, ""); return; }
     const now = new Date(), pm = profitMonth || { y: now.getFullYear(), m: now.getMonth() };
     const range = ProfitCalc.monthRange(pm.y, pm.m);
@@ -706,18 +713,14 @@ function renderWithdrawals() {
     if (date && !date.value) date.value = costDay(now);
     fillWithdrawGoals();
     const r = profitLast && profitLast.key === range.key ? profitLast.report : null;
-    if (split && r) {
-        // O dinheiro do mês (vendas − taxas, frete, custo por venda e custos operacionais) é dividido
-        // nas retiradas; as reposições saem do reinvestimento, não da loja.
-        const k = r.withdrawnByKind, fund = fundOf(range), left = storeLeft(r, fund), short = Math.max(0, -fund.left);
-        const base = Math.max(r.cash, r.withdrawn + short, 0);
-        const seg = (cls, v) => base > 0 && v > 0 ? `<i class="${cls}" data-w="${Math.min(100, v / base * 100).toFixed(2)}"></i>` : "";
-        const item = (cls, name, v, sub = "") => `<li class="wd-item ${cls}"><span class="wd-dot"></span><span class="wd-name">${esc(name)}</span><b>${moneyHtml(v)}</b>${sub ? `<small>${esc(sub)}</small>` : ""}</li>`;
-        const fundSub = fund.used || fund.carried ? (short ? `reposições ${money(fund.used)} · faltaram ${money(short)}` : `reposições ${money(fund.used)} · sobra ${money(fund.left)}`) : "";
-        const note = left < 0 ? `<p class="field-help is-alert">Saiu ${esc(money(-left))} a mais que o dinheiro de ${esc(month)}.</p>` : "";
-        setHTML(split, `<div class="wd-split"><div class="wd-head"><span>Dinheiro de ${esc(month)}</span><strong>${moneyHtml(r.cash)}</strong></div>
-<span class="wd-bar">${seg("is-reinvest", k.reinvestimento)}${seg("is-saved", k.guardado)}${seg("is-personal", k.pessoal)}${seg("is-short", short)}</span>
-<ul class="wd-items">${item("is-reinvest", "Reinvestimento", k.reinvestimento, fundSub)}${item("is-saved", "Guardado", k.guardado)}${item("is-personal", "Pessoal", k.pessoal)}${item("is-left", left < 0 ? "Acima do dinheiro do mês" : "Fica na loja", Math.abs(left))}</ul>${note}</div>`);
+    if (split && r && r.withdrawn > 0) {
+        // O que saiu da loja no mês, por destino.
+        const k = r.withdrawnByKind, base = r.withdrawn;
+        const seg = (cls, v) => v > 0 ? `<i class="${cls}" data-w="${Math.min(100, v / base * 100).toFixed(2)}"></i>` : "";
+        const item = (cls, name, v) => `<li class="wd-item ${cls}"><span class="wd-dot"></span><span class="wd-name">${esc(name)}</span><b>${moneyHtml(v)}</b></li>`;
+        setHTML(split, `<div class="wd-split"><div class="wd-head"><span>Retirado em ${esc(month)}</span><strong>${moneyHtml(r.withdrawn)}</strong></div>
+<span class="wd-bar">${seg("is-reinvest", k.reinvestimento)}${seg("is-saved", k.guardado)}${seg("is-personal", k.pessoal)}</span>
+<ul class="wd-items">${item("is-reinvest", "Reinvestimento", k.reinvestimento)}${item("is-saved", "Guardado", k.guardado)}${item("is-personal", "Pessoal", k.pessoal)}</ul></div>`);
         split.querySelectorAll("[data-w]").forEach(el => { el.style.width = Number(el.dataset.w) + "%"; });
     } else if (split) setHTML(split, "");
     const list = costsData.withdrawals.filter(w => w.taken_on >= range.from && w.taken_on <= range.to)
@@ -727,6 +730,50 @@ function renderWithdrawals() {
     const del = w => `<button type="button" class="secondary small-button" data-click="deleteWithdrawal" data-args="${esc(JSON.stringify([String(w.id)]))}" aria-label="${esc(`Apagar a retirada de ${money(w.amount)} de ${costDayBr(w.taken_on)}`)}">Apagar</button>`;
     setHTML(box, `<ul class="cost-rows">${list.map(w => `<li class="cost-row"><span class="cost-row-title">${esc(w.description || kind(w))}</span><b class="cost-row-value">${esc(money(w.amount))}</b><span class="cost-row-sub">${esc(costDayBr(w.taken_on))}${w.description ? ` · ${esc(kind(w))}` : ""}</span>${del(w)}</li>`).join("")}</ul>
 <div class="table-wrap cost-wide"><table class="table opex-table"><thead><tr><th>Data</th><th>Para onde vai</th><th>Descrição</th><th>Valor</th><th></th></tr></thead><tbody>${list.map(w => `<tr><td>${esc(costDayBr(w.taken_on))}</td><td>${esc(kind(w))}</td><td>${esc(w.description || "—")}</td><td>${esc(money(w.amount))}</td><td>${del(w)}</td></tr>`).join("")}</tbody></table></div>`);
+}
+// Saldos de agora: "Fica na loja" (o líquido das vendas depois de conferido, menos o que saiu) e
+// "Reinvestimento" (o que sobra para bolsas e contas pagas com ele).
+let balanceEditing = false;
+function renderBalances(ready) {
+    const box = $("balanceBox"), form = $("balanceForm");
+    if (!box) return;
+    if (!ready) { setHTML(box, ""); if (form) form.hidden = true; return; }
+    if (form) form.hidden = !balanceEditing;
+    const b = balancesNow();
+    const when = x => { const d = new Date(x.at); return isNaN(d) ? "" : d.toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" }); };
+    const card = (cls, name, x, sub) => `<div class="balance-card ${cls}"><span>${esc(name)}</span><strong>${x ? moneyHtml(x.amount) : "—"}</strong><small>${esc(sub)}</small></div>`;
+    const storeSub = !b.store ? "não conferido" : b.store.sales ? `+ ${money(b.store.sales)} de vendas desde ${when(b.store)}` : `conferido em ${when(b.store)}`;
+    const reinvestSub = !b.reinvest ? "não conferido" : `conferido em ${when(b.reinvest)}`;
+    setHTML(box, `<div class="balance-cards">${card("is-store", "Fica na loja", b.store, storeSub)}${card("is-reinvest", "Reinvestimento", b.reinvest, reinvestSub)}</div>
+${balanceEditing ? "" : `<button type="button" class="secondary small-button balance-edit" data-click="editBalances">Conferir saldos</button>`}`);
+}
+function editBalances() {
+    const b = balancesNow();
+    $("balanceStore").value = b.store ? moneyInput(b.store.amount) : "";
+    $("balanceReinvest").value = b.reinvest ? moneyInput(b.reinvest.amount) : "";
+    $("balanceError").textContent = "";
+    balanceEditing = true;
+    renderBalances(true);
+    $("balanceStore").focus();
+}
+function cancelBalances() { balanceEditing = false; renderBalances(costsData.loaded && !costsData.error); }
+async function saveBalances(e) {
+    e.preventDefault();
+    const err = $("balanceError"), button = $("balanceSave");
+    const raw = { store: $("balanceStore").value.trim(), reinvest: $("balanceReinvest").value.trim() };
+    const store = raw.store ? ProfitCalc.parseMoney(raw.store) : null, reinvest = raw.reinvest ? ProfitCalc.parseMoney(raw.reinvest) : null;
+    if (raw.store && store === null) { err.textContent = "Fica na loja: informe o valor em reais."; return; }
+    if (raw.reinvest && reinvest === null) { err.textContent = "Reinvestimento: informe o valor em reais."; return; }
+    if (store === null && reinvest === null) { err.textContent = "Informe pelo menos um dos saldos."; return; }
+    err.textContent = "";
+    button.disabled = true;
+    try {
+        const d = await api("/api/admin/balances", { method: "PUT", body: JSON.stringify({ store, reinvest }) });
+        costsData.balances = d.balances || {};
+        balanceEditing = false;
+        renderCosts();
+    } catch (ex) { err.textContent = ex.message; }
+    finally { button.disabled = false; }
 }
 // "Guardado · Máquina de costura": o tipo da retirada e, no guardado, o objetivo.
 function withdrawalLabel(w) {
@@ -928,6 +975,8 @@ function saveForGoal(id) {
     on("saleCostForm", "submit", saveSaleCost);
     on("opexForm", "submit", saveOpex);
     on("withdrawForm", "submit", saveWithdrawal);
+    on("balanceForm", "submit", saveBalances);
+    on("balanceCancel", "click", cancelBalances);
     on("withdrawKind", "change", () => fillWithdrawGoals());
     on("goalNew", "click", () => openSavingsGoalForm(null));
     on("goalCancel", "click", closeSavingsGoalForm);
@@ -942,6 +991,7 @@ function saveForGoal(id) {
         toggleRestockAll: () => { restockShowAll = !restockShowAll; renderRestockList(); },
         deleteOpex,
         deleteWithdrawal,
+        editBalances,
         editGoal: id => openSavingsGoalForm(id),
         finishGoal,
         reopenGoal,

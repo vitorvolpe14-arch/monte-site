@@ -104,10 +104,13 @@ test("entrada no estoque: o que falta e o que vai para a Olist", () => {
 
 test("custo operacional", () => {
     assert.deepEqual(C.sanitizeOperatingCost({ spent_on: "2026-12-10", category: "motoboy", description: " Entrega  Aldeota ", amount: "25.5" }),
-        { value: { spent_on: "2026-12-10", category: "motoboy", description: "Entrega Aldeota", amount: 25.5 } });
+        { value: { spent_on: "2026-12-10", category: "motoboy", description: "Entrega Aldeota", amount: 25.5, paid_from: "loja" } });
     // sem tipo: o painel não pede mais
     assert.deepEqual(C.sanitizeOperatingCost({ spent_on: "2026-12-10", amount: "300" }),
-        { value: { spent_on: "2026-12-10", category: null, description: "", amount: 300 } });
+        { value: { spent_on: "2026-12-10", category: null, description: "", amount: 300, paid_from: "loja" } });
+    // pago com o reinvestimento (o dinheiro já retirado no dia 15)
+    assert.equal(C.sanitizeOperatingCost({ spent_on: "2026-12-10", amount: 50, paid_from: "reinvestimento" }).value.paid_from, "reinvestimento");
+    assert.ok(C.sanitizeOperatingCost({ spent_on: "2026-12-10", amount: 50, paid_from: "cartao" }).error);
     assert.ok(C.sanitizeOperatingCost({ spent_on: "2026-12-10", category: "festa", amount: 10 }).error);
     assert.ok(C.sanitizeOperatingCost({ spent_on: "2026-12-10", category: "linha", amount: 0 }).error);
     assert.ok(C.sanitizeOperatingCost({ spent_on: "ontem", category: "linha", amount: 5 }).error);
@@ -161,4 +164,20 @@ test("custo por venda: guardado por mês, vale até mudar", () => {
     assert.ok(C.applySaleCost(null, { month: "2026-12", amount: 1500 }).error);
     assert.ok(C.applySaleCost(null, { month: "2026-12", amount: -3 }).error);
     assert.ok(C.applySaleCost(null, { month: "dez", amount: 10 }).error);
+});
+
+test("saldos conferidos: fica na loja e reinvestimento", () => {
+    assert.equal(C.BALANCES_KEY, "cash_balances");
+    assert.deepEqual(C.normalizeBalances(null), {});
+    const now = new Date("2026-12-20T02:10:00Z");
+    const r = C.applyBalances(null, { store: "2363,22", reinvest: 5244.51 }, now);
+    assert.deepEqual(r.value, { store: { amount: 2363.22, at: "2026-12-20T02:10:00.000Z" }, reinvest: { amount: 5244.51, at: "2026-12-20T02:10:00.000Z" } });
+    // Só um dos dois: o outro fica como estava.
+    const later = new Date("2026-12-22T15:00:00Z");
+    assert.deepEqual(C.applyBalances(r.value, { store: 100 }, later).value, { store: { amount: 100, at: "2026-12-22T15:00:00.000Z" }, reinvest: r.value.reinvest });
+    assert.ok(C.applyBalances(null, {}, now).error);
+    assert.ok(C.applyBalances(null, { store: "abc" }, now).error);
+    assert.ok(C.applyBalances(null, { reinvest: -5 }, now).error);
+    // O que está guardado, limpo.
+    assert.deepEqual(C.normalizeBalances({ store: { amount: "10", at: "x" }, reinvest: { amount: 3, at: "2026-12-20T02:10:00Z" } }), { reinvest: { amount: 3, at: "2026-12-20T02:10:00.000Z" } });
 });

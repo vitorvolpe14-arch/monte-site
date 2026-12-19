@@ -190,6 +190,7 @@ function olistErrorText(error) {
     return t.replace(/\s+/g, " ").slice(0, 200);
 }
 
+const PAID_FROM = ["loja", "reinvestimento"];
 function sanitizeOperatingCost(body) {
     const b = body || {};
     if (!isDay(b.spent_on)) return { error: "Informe a data do gasto." };
@@ -198,7 +199,10 @@ function sanitizeOperatingCost(body) {
     if (hasCategory && !Object.prototype.hasOwnProperty.call(OPERATING_CATEGORIES, b.category)) return { error: "Tipo de custo inválido." };
     const amount = moneyValue(b.amount);
     if (amount === null || amount <= 0) return { error: "Informe o valor do custo." };
-    return { value: { spent_on: b.spent_on, category: hasCategory ? b.category : null, description: text(b.description, 120), amount } };
+    // De onde saiu o dinheiro: da loja (InfinitePay) ou do reinvestimento (já retirado no dia 15).
+    const paidFrom = b.paid_from === undefined || b.paid_from === null || b.paid_from === "" ? "loja" : b.paid_from;
+    if (!PAID_FROM.includes(paidFrom)) return { error: "Diga se o custo saiu da loja ou do reinvestimento." };
+    return { value: { spent_on: b.spent_on, category: hasCategory ? b.category : null, description: text(b.description, 120), amount, paid_from: paidFrom } };
 }
 
 // Retirada do lucro: para reinvestir, guardar ou uso pessoal. O dinheiro guardado pode ir
@@ -262,6 +266,42 @@ function applySaleCost(stored, body) {
     return { value: normalizeSaleCost({ rates }) };
 }
 
+// Saldos conferidos (painel, Retiradas → "Conferir saldos"): quanto há de verdade no dinheiro da
+// loja (InfinitePay) e no reinvestimento num momento. Daí em diante o painel soma o líquido das
+// vendas e desconta retiradas, reposições e custos. Fica no kv_store, na chave "cash_balances",
+// como { store: { amount, at }, reinvest: { amount, at } } (at = quando foi conferido).
+const BALANCES_KEY = "cash_balances";
+const MAX_BALANCE = 10000000;
+function balanceEntry(v) {
+    if (!v || typeof v !== "object") return null;
+    const amount = moneyValue(v.amount, MAX_BALANCE), at = Date.parse(v.at);
+    return amount === null || !Number.isFinite(at) ? null : { amount, at: new Date(at).toISOString() };
+}
+function normalizeBalances(stored) {
+    const s = stored && typeof stored === "object" ? stored : {};
+    const out = {};
+    const store = balanceEntry(s.store), reinvest = balanceEntry(s.reinvest);
+    if (store) out.store = store;
+    if (reinvest) out.reinvest = reinvest;
+    return out;
+}
+// Pedido do painel { store, reinvest } (reais) → saldos conferidos agora, ou { error }.
+function applyBalances(stored, body, now = new Date()) {
+    const b = body || {};
+    const next = normalizeBalances(stored), at = now.toISOString();
+    const fields = [["store", "Fica na loja"], ["reinvest", "Reinvestimento"]];
+    let changed = false;
+    for (const [key, label] of fields) {
+        if (b[key] === undefined || b[key] === null || b[key] === "") continue;
+        const amount = moneyValue(b[key], MAX_BALANCE);
+        if (amount === null) return { error: `${label}: informe o valor em reais.` };
+        next[key] = { amount, at };
+        changed = true;
+    }
+    if (!changed) return { error: "Informe pelo menos um dos saldos." };
+    return { value: next };
+}
+
 // Id numérico das linhas (reposição, custo operacional e retirada).
 function rowId(v) {
     const s = String(v || "");
@@ -272,5 +312,5 @@ module.exports = {
     isUuid, isDay, moneyValue, sanitizeProductCost, sanitizeRestock, sanitizeOperatingCost, sanitizeWithdrawal, sanitizeSavingsGoal, rowId,
     sameRestockItems, stockStarted, receivePending, settleInterrupted, newBagSku, newBagVariantSku,
     olistStockEntryBody, olistNewProductBody, olistErrorText,
-    SALE_COST_KEY, normalizeSaleCost, applySaleCost
+    SALE_COST_KEY, normalizeSaleCost, applySaleCost, BALANCES_KEY, normalizeBalances, applyBalances
 };

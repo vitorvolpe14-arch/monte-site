@@ -556,24 +556,27 @@ html[data-theme] .restock-progress{margin:0;color:var(--ax-ink-2);font-size:13px
 
 html[data-theme] .opex-form{display:grid;grid-template-columns:150px minmax(0,1fr) 130px auto;gap:10px;align-items:end;margin:6px 0 2px}
 html[data-theme] .withdraw-form{grid-template-columns:150px 140px minmax(0,1fr) 130px auto}
+html[data-theme] .opex-form.opex-paid{grid-template-columns:150px 170px minmax(0,1fr) 130px auto}
 html[data-theme] .withdraw-form.has-goal{grid-template-columns:150px 140px minmax(0,.8fr) minmax(0,1fr) 130px auto}
 html[data-theme] .opex-form label{display:grid;gap:6px;min-width:0}
 html[data-theme] .opex-form .error:empty,html[data-theme] #opexError:empty{display:none}
 html[data-theme] .opex-form input,html[data-theme] .opex-form select{width:100%;min-width:0}
 /* Com o menu lateral, até 1180px de tela os campos em uma linha só se sobrepunham: duas colunas. */
 @media (max-width:1180px){
-  html[data-theme] .opex-form,html[data-theme] .withdraw-form,html[data-theme] .withdraw-form.has-goal{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+  html[data-theme] .opex-form,html[data-theme] .opex-form.opex-paid,html[data-theme] .withdraw-form,html[data-theme] .withdraw-form.has-goal{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
   html[data-theme] .opex-form .opex-desc{grid-column:1 / -1}
   html[data-theme] .opex-form button{grid-column:1 / -1}
   html[data-theme] .opex-form:not(.withdraw-form) .opex-desc{order:3}
   html[data-theme] .opex-form:not(.withdraw-form) button{order:4}
   html[data-theme] .withdraw-form button{grid-column:auto}
+  html[data-theme] .opex-form.opex-paid .opex-amount{order:4}
+  html[data-theme] .opex-form.opex-paid button{order:5;grid-column:auto}
   html[data-theme] .withdraw-form .withdraw-goal{grid-column:1 / -1}
 }
-/* Com o menu lateral, a tabela de retiradas (5 colunas, "Guardado · objetivo") não cabe: lista em cartões. */
+/* Com o menu lateral, as tabelas de 5 colunas (retiradas e custos com "Pago com") não cabem: lista em cartões. */
 @media (max-width:1100px){
-  html[data-theme] .withdraw-panel .cost-rows{display:grid;gap:8px}
-  html[data-theme] .withdraw-panel .cost-wide{display:none}
+  html[data-theme] .withdraw-panel .cost-rows,html[data-theme] .opex-panel .cost-rows{display:grid;gap:8px}
+  html[data-theme] .withdraw-panel .cost-wide,html[data-theme] .opex-panel .cost-wide{display:none}
 }
 html[data-theme] .opex-summary{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:12px;margin:14px 0 6px}
 html[data-theme] .opex-total{display:grid;gap:2px}
@@ -640,6 +643,31 @@ html[data-theme] .wd-split .is-alert{margin:0;color:var(--ax-critical)}
 html[data-theme] .wd-item small{grid-column:2;color:var(--ax-ink-2);font-size:12px;line-height:1.35}
 html[data-theme] .wd-bar .is-short{background:var(--ax-critical)}
 html[data-theme] .restock-fund{margin:4px 0 0;color:var(--ax-ink);font-size:14px;font-weight:500}
+html[data-theme] .balance-box{display:grid;gap:10px;margin:12px 0 4px}
+html[data-theme] .balance-box:empty{display:none}
+html[data-theme] .balance-cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+html[data-theme] .balance-card{display:grid;gap:4px;align-content:start;min-width:0;padding:16px 18px;border-radius:20px;background:var(--ax-surface-2)}
+html[data-theme] .balance-card span{color:var(--ax-ink-2);font-size:13px}
+html[data-theme] .balance-card strong{font:300 28px/1.1 var(--ax-font);font-variant-numeric:tabular-nums;white-space:nowrap;overflow-wrap:normal}
+html[data-theme] .balance-card strong .cur{color:var(--ax-ink-2)}
+html[data-theme] .balance-card small{color:var(--ax-ink-2);font-size:12px;line-height:1.35}
+html[data-theme] .balance-card span::before{content:"";display:inline-block;width:8px;height:8px;margin-right:7px;border-radius:50%;vertical-align:1px;background:var(--ax-series-2)}
+html[data-theme] .balance-card.is-reinvest span::before{background:var(--ax-lime)}
+html[data-theme] .balance-edit{justify-self:start}
+html[data-theme] .balance-form{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto;gap:10px;align-items:end;margin:14px 0 8px}
+html[data-theme] .balance-form[hidden]{display:none}
+html[data-theme] .balance-form label{display:grid;gap:6px;min-width:0}
+html[data-theme] .balance-form input{width:100%;min-width:0}
+html[data-theme] .balance-actions{display:flex;gap:8px}
+html[data-theme] .balance-form .error{grid-column:1 / -1;margin:0}
+html[data-theme] .balance-form .error:empty{display:none}
+@media (max-width:640px){
+  html[data-theme] .balance-card{padding:14px}
+  html[data-theme] .balance-card strong{font-size:22px}
+  html[data-theme] .balance-form{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+  html[data-theme] .balance-actions{grid-column:1 / -1}
+  html[data-theme] .balance-actions button{flex:1}
+}
 /* Seções sem texto de explicação: a dica vazia não ocupa espaço. */
 html[data-theme] .field-help:empty{display:none}
 html[data-theme] #withdrawError:empty{display:none}

@@ -90,3 +90,18 @@ test("custo por venda: quadro próprio, fora da Reposição", () => {
     assert.ok(costs.includes("saleCostRates: costsData.saleCost"));
     assert.ok(read("admin-report.js").includes("saleCostRates: costsData.saleCost"));
 });
+
+test("saldos conferidos e custos pagos com o reinvestimento", () => {
+    const costs = read("admin-costs.js");
+    for (const id of ["balanceBox", "balanceForm", "balanceStore", "balanceReinvest", "balanceSave", "balanceCancel", "balanceError", "opexPaidFrom"]) {
+        assert.match(html, new RegExp(`id="${id}"`), `admin.html sem #${id}`);
+        assert.ok(costs.includes(`"${id}"`), `admin-costs.js não usa #${id}`);
+    }
+    // O formulário dos saldos só abre pelo botão "Conferir saldos".
+    assert.match(html, /<form id="balanceForm"[^>]* hidden>/);
+    assert.ok(costs.includes('data-click="editBalances"') && /\beditBalances,/.test(costs));
+    assert.ok(costs.includes('"/api/admin/balances"'));
+    // O custo vai com "Pago com"; o Relatório e a Reposição usam o mesmo reinvestimento.
+    assert.ok(costs.includes('paid_from: $("opexPaidFrom")'));
+    assert.ok(read("admin-report.js").includes("fundOf(range)"));
+});

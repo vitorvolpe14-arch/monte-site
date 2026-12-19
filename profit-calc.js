@@ -202,12 +202,13 @@
         });
         const byCat = {};
         Object.keys(OPERATING_CATEGORIES).forEach(k => { byCat[k] = 0; });
-        let opexC = 0, opexCount = 0;
+        let opexC = 0, opexCount = 0, opexReinvestC = 0;
         operatingCosts.forEach(o => {
             if (!inRange(dayOf(o.spent_on))) return;
             const c = cents(o.amount);
             opexC += c;
             opexCount++;
+            if (o.paid_from === "reinvestimento") opexReinvestC += c;
             const k = OPERATING_CATEGORIES[o.category] ? o.category : "outros";
             byCat[k] += c;
         });
@@ -219,9 +220,9 @@
         });
         const profitC = revenueC - feesC - freightC - cogsC - saleCostC - opexC;
         // Dinheiro do mês: o que as vendas deixaram depois das taxas, do frete, do custo por venda e
-        // dos custos operacionais. É dele que saem as retiradas. O custo das bolsas não entra: as
-        // bolsas são compradas com o reinvestimento (reinvestFund).
-        const cashC = revenueC - feesC - freightC - saleCostC - opexC;
+        // dos custos pagos pela loja. É dele que saem as retiradas. O custo das bolsas e os custos
+        // pagos com o reinvestimento não entram: saem do reinvestimento (reinvestFund).
+        const cashC = revenueC - feesC - freightC - saleCostC - (opexC - opexReinvestC);
         Object.keys(byCat).forEach(k => { byCat[k] = reais(byCat[k]); });
         const byKind = {};
         Object.keys(WITHDRAWAL_KINDS).forEach(k => { byKind[k] = 0; });
@@ -238,7 +239,7 @@
             cogs: reais(cogsC), pieces, piecesCosted, salesNoItems,
             saleCost: reais(saleCostC), saleCostSet, saleCostUnit: saleCostUnits.size === 1 ? reais([...saleCostUnits][0]) : null,
             missing: [...missing.entries()].map(([name, qty]) => ({ name, qty })).sort((a, b) => b.qty - a.qty || a.name.localeCompare(b.name, "pt-BR")),
-            opex: reais(opexC), opexCount, opexByCategory: byCat,
+            opex: reais(opexC), opexCount, opexByCategory: byCat, opexReinvest: reais(opexReinvestC),
             profit: reais(profitC), margin: revenueC ? profitC / revenueC : null,
             restockBought: reais(boughtC), restockPlanned: reais(plannedC),
             withdrawn: reais(withdrawnC), withdrawnByKind: byKind, leftover: reais(profitC - withdrawnC),
@@ -304,8 +305,9 @@
     // as bolsas do fornecedor com ele. Cada reposição (pedido feito ou recebida) sai desse dinheiro,
     // nunca do dinheiro da loja. O que sobra passa para o mês seguinte; o que faltou saiu do
     // dinheiro da loja e não vira dívida. carried = o que veio dos meses antes; left < 0 = faltou.
-    function reinvestFund({ withdrawals = [], restocks = [], from, to } = {}) {
+    function reinvestFund({ withdrawals = [], restocks = [], operatingCosts = [], from, to } = {}) {
         const events = [];
+        operatingCosts.forEach(o => { if (o && o.paid_from === "reinvestimento") events.push({ day: dayOf(o.spent_on), c: -cents(o.amount) }); });
         withdrawals.forEach(w => { if (w && w.kind === "reinvestimento") events.push({ day: dayOf(w.taken_on), c: cents(w.amount) }); });
         restocks.forEach(r => { if (r && (r.status === "bought" || r.status === "planned")) events.push({ day: dayOf(r.purchased_on), c: -cents(restockSummary(r).total) }); });
         const before = new Map();
@@ -317,5 +319,36 @@
         return { carried: reais(carriedC), added: reais(addedC), used: reais(usedC), left: reais(carriedC + addedC - usedC) };
     }
 
-    return { OPERATING_CATEGORIES, WITHDRAWAL_KINDS, parseMoney, discountFromInput, discountFromPercent, restockItems, restockSummary, costResolver, saleCostRate, monthRange, dayKey, profitReport, reinvestFund, goalsSummary };
+    // Saldos conferidos: o dono informa quanto há de verdade no dinheiro da loja (InfinitePay) e
+    // no reinvestimento; daí em diante a loja soma o líquido de cada venda e desconta retiradas e
+    // custos pagos por ela; o reinvestimento soma as retiradas de reinvestimento e desconta as
+    // reposições e os custos pagos com ele. Lançamentos só com data contam se forem de depois do
+    // dia conferido, ou do mesmo dia e lançados depois de conferir.
+    // sales: [{ time, net }]. Sem saldo conferido: null.
+    function balances({ balances: b = {}, sales = [], withdrawals = [], restocks = [], operatingCosts = [] } = {}) {
+        const after = cp => {
+            const at = Date.parse(cp.at), day = dayKey(at);
+            return (d, created) => { const x = dayOf(d); return x > day || (x === day && !!created && Date.parse(created) > at); };
+        };
+        let store = null, reinvest = null;
+        if (b && b.store) {
+            const at = Date.parse(b.store.at), late = after(b.store);
+            let salesC = 0, outC = 0;
+            sales.forEach(s => { if (Number(s.time) > at) salesC += cents(s.net); });
+            withdrawals.forEach(w => { if (w && WITHDRAWAL_KINDS[w.kind] && late(w.taken_on, w.created_at)) outC += cents(w.amount); });
+            operatingCosts.forEach(o => { if (o && o.paid_from !== "reinvestimento" && late(o.spent_on, o.created_at)) outC += cents(o.amount); });
+            store = { amount: reais(cents(b.store.amount) + salesC - outC), checked: reais(cents(b.store.amount)), at: b.store.at, sales: reais(salesC), out: reais(outC) };
+        }
+        if (b && b.reinvest) {
+            const late = after(b.reinvest);
+            let inC = 0, outC = 0;
+            withdrawals.forEach(w => { if (w && w.kind === "reinvestimento" && late(w.taken_on, w.created_at)) inC += cents(w.amount); });
+            restocks.forEach(r => { if (r && (r.status === "bought" || r.status === "planned") && late(r.purchased_on, r.created_at)) outC += cents(restockSummary(r).total); });
+            operatingCosts.forEach(o => { if (o && o.paid_from === "reinvestimento" && late(o.spent_on, o.created_at)) outC += cents(o.amount); });
+            reinvest = { amount: reais(cents(b.reinvest.amount) + inC - outC), checked: reais(cents(b.reinvest.amount)), at: b.reinvest.at, in: reais(inC), out: reais(outC) };
+        }
+        return { store, reinvest };
+    }
+
+    return { OPERATING_CATEGORIES, WITHDRAWAL_KINDS, parseMoney, discountFromInput, discountFromPercent, restockItems, restockSummary, costResolver, saleCostRate, monthRange, dayKey, profitReport, reinvestFund, balances, goalsSummary };
 });
