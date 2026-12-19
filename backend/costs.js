@@ -1,8 +1,9 @@
 /* =====================================================
    CUSTOS DA MONTÊ — conferência do que o painel manda ao servidor.
    Preço de custo de cada bolsa (product_costs), reposições (restock_purchases), custos
-   operacionais (operating_costs) e retiradas (profit_withdrawals). Tabelas em
-   backend/sql/custos-reposicao.sql e backend/sql/retiradas.sql.
+   operacionais (operating_costs), retiradas (profit_withdrawals) e objetivos do dinheiro
+   guardado (savings_goals). Tabelas em backend/sql/custos-reposicao.sql, backend/sql/retiradas.sql
+   e backend/sql/retiradas-pessoal-objetivos.sql.
    Funções puras: devolvem { value } pronto para o banco ou { error } para a tela.
 ===================================================== */
 const { OPERATING_CATEGORIES, WITHDRAWAL_KINDS, restockSummary, discountFromPercent } = require("../profit-calc.js");
@@ -198,14 +199,34 @@ function sanitizeOperatingCost(body) {
     return { value: { spent_on: b.spent_on, category: hasCategory ? b.category : null, description: text(b.description, 120), amount } };
 }
 
-// Retirada do lucro: para reinvestir ou para guardar.
+// Retirada do lucro: para reinvestir, guardar ou uso pessoal. O dinheiro guardado pode ir
+// para um objetivo (goal_id); nas outras retiradas, o objetivo fica vazio.
 function sanitizeWithdrawal(body) {
     const b = body || {};
     if (!isDay(b.taken_on)) return { error: "Informe a data da retirada." };
-    if (!Object.prototype.hasOwnProperty.call(WITHDRAWAL_KINDS, b.kind)) return { error: "Diga se a retirada é para reinvestir ou para guardar." };
+    if (!Object.prototype.hasOwnProperty.call(WITHDRAWAL_KINDS, b.kind)) return { error: "Diga se a retirada é para reinvestir, para guardar ou pessoal." };
     const amount = moneyValue(b.amount);
     if (amount === null || amount <= 0) return { error: "Informe o valor da retirada." };
-    return { value: { taken_on: b.taken_on, kind: b.kind, description: text(b.description, 120), amount } };
+    const rawGoal = b.goal_id === null || b.goal_id === undefined || b.goal_id === "" ? null : b.goal_id;
+    const goal = b.kind === "guardado" && rawGoal !== null ? rowId(rawGoal) : null;
+    if (b.kind === "guardado" && rawGoal !== null && !goal) return { error: "Objetivo inválido. Atualize a página." };
+    return { value: { taken_on: b.taken_on, kind: b.kind, description: text(b.description, 120), amount, goal_id: goal ? Number(goal) : null } };
+}
+
+// Objetivo do dinheiro guardado: nome, quanto juntar e, se quiser, até quando. done_on marca o
+// objetivo concluído (o dinheiro já foi usado).
+const MAX_GOAL = 10000000;
+function sanitizeSavingsGoal(body) {
+    const b = body || {};
+    const name = text(b.name, 60);
+    if (!name) return { error: "Dê um nome ao objetivo." };
+    const target = moneyValue(b.target_amount, MAX_GOAL);
+    if (target === null || target <= 0) return { error: "Informe quanto você quer juntar." };
+    const day = v => (v === null || v === undefined || v === "" ? null : v);
+    const date = day(b.target_date), done = day(b.done_on);
+    if (date !== null && !isDay(date)) return { error: "Data do objetivo inválida." };
+    if (done !== null && !isDay(done)) return { error: "Data de conclusão inválida." };
+    return { value: { name, target_amount: target, target_date: date, done_on: done } };
 }
 
 // Id numérico das linhas (reposição, custo operacional e retirada).
@@ -215,7 +236,7 @@ function rowId(v) {
 }
 
 module.exports = {
-    isUuid, isDay, moneyValue, sanitizeProductCost, sanitizeRestock, sanitizeOperatingCost, sanitizeWithdrawal, rowId,
+    isUuid, isDay, moneyValue, sanitizeProductCost, sanitizeRestock, sanitizeOperatingCost, sanitizeWithdrawal, sanitizeSavingsGoal, rowId,
     sameRestockItems, stockStarted, receivePending, settleInterrupted, newBagSku, newBagVariantSku,
     olistStockEntryBody, olistNewProductBody, olistErrorText
 };

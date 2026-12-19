@@ -9,7 +9,8 @@
    · No último dia do mês chega o aviso (celular e e-mail) com /admin#relatorio=AAAA-MM.
    · "Salvar em PDF": a impressão do navegador, só com o relatório (CSS de impressão).
    Usa as funções do admin.js ($, money, moneyHtml, esc, setHTML, fmtInt, plural, dashSales,
-   monthlyGoals), do admin-costs.js (costsData, profitSales, restocksForCost) e do admin-charts.js.
+   monthlyGoals), do admin-costs.js (costsData, profitSales, restocksForCost, withdrawalLabel) e do
+   admin-charts.js.
 ===================================================== */
 let reportMonth = null; // { y, m }
 let reportUid = 0;
@@ -200,7 +201,7 @@ function renderReport() {
 
     // Destino do lucro
     const dest = ReportCalc.profitDestination(r);
-    const destParts = dest.parts.map(x => ({ ...x, cls: x.key === "reinvest" ? "rp-s1" : x.key === "saved" ? "rp-gray" : "rp-hatch" }));
+    const destParts = dest.parts.map(x => ({ ...x, cls: x.key === "reinvest" ? "rp-s1" : x.key === "saved" ? "rp-gray" : x.key === "personal" ? "rp-s2" : "rp-hatch" }));
     rpDonut("rpDestination", {
         parts: destParts, center: rpShort(Math.max(0, r.profit)), centerSub: "lucro real",
         label: `Destino do lucro de ${name}`,
@@ -210,6 +211,8 @@ function renderReport() {
         const box = $("rpDestination");
         if (box) box.insertAdjacentHTML("beforeend", `<p class="field-help is-alert">Saiu ${esc(money(dest.over))} a mais que o lucro real do mês.</p>`);
     }
+
+    renderReportGoals(range, name, isCurrent);
 
     // Mais vendidas
     const top = ReportCalc.topProducts(inMonth, 8);
@@ -238,6 +241,26 @@ function renderReport() {
     }
 
     renderReportLists(range, name);
+}
+
+// Objetivos como estavam no fim do mês: só o que foi guardado até lá e o que ainda estava em aberto.
+function renderReportGoals(range, name, isCurrent) {
+    const box = $("rpGoals");
+    if (!box) return;
+    const end = isCurrent ? ProfitCalc.dayKey(new Date()) : range.to;
+    const goals = (costsData.goals || []).filter(g => String(g.created_at || "").slice(0, 10) <= end).map(g => (g.done_on && g.done_on > end ? { ...g, done_on: null } : g));
+    const wds = (costsData.withdrawals || []).filter(w => w.taken_on <= end);
+    const sum = ProfitCalc.goalsSummary(goals, wds, end);
+    const inMonth = new Map();
+    wds.forEach(w => { if (w.kind === "guardado" && w.goal_id && w.taken_on >= range.from) inMonth.set(String(w.goal_id), (inMonth.get(String(w.goal_id)) || 0) + Number(w.amount || 0)); });
+    const hint = $("rpGoalsHint");
+    if (hint) hint.textContent = `Guardado ${isCurrent ? "até hoje" : `até o fim de ${name}`}: ${money(sum.saved)}${sum.open.length ? ` (${money(sum.inGoals)} nos objetivos, ${money(sum.loose)} sem objetivo)` : ""}.`;
+    if (!sum.open.length) { setHTML(box, `<p class="field-help report-empty">Nenhum objetivo em aberto ${isCurrent ? "agora" : `em ${esc(name)}`}. Crie em Objetivos, na Visão geral.</p>`); return; }
+    setHTML(box, `<ol class="report-rank report-goals">${sum.open.map(g => {
+        const month = inMonth.get(String(g.id)) || 0;
+        return `<li><div class="rr-head"><span class="rr-name">${esc(g.name)}</span><b class="rr-value">${moneyHtml(g.saved)}</b></div><span class="rr-bar"><i data-w="${(g.share * 100).toFixed(2)}"></i></span><small class="rr-sub">${esc(`${Math.floor(g.share * 100)}% de ${money(g.target)}${g.reached ? " · alcançado" : ` · faltam ${money(g.left)}`} · guardado em ${name}: ${money(month)}`)}</small></li>`;
+    }).join("")}</ol>`);
+    chartWidths(box);
 }
 
 function renderReportKpis(r, p, prevMo, mo) {
@@ -306,7 +329,7 @@ function renderReportLists(range, name) {
     setHTML(box, [
         block("Reposições", restockTotal, ["Data", "Situação", "Peças", "Total"], restockRows, `Nenhuma reposição em ${name}.`),
         block("Custos operacionais", sum(opex, x => x.amount), ["Data", "Observação", "Valor"], opex.map(x => `<tr><td>${esc(costDayBr(x.spent_on))}</td><td>${esc(x.description || ProfitCalc.OPERATING_CATEGORIES[x.category] || "—")}</td><td>${esc(money(x.amount))}</td></tr>`), `Nenhum custo lançado em ${name}.`),
-        block("Retiradas", sum(wds, x => x.amount), ["Data", "Destino", "Valor"], wds.map(x => `<tr><td>${esc(costDayBr(x.taken_on))}</td><td>${esc((ProfitCalc.WITHDRAWAL_KINDS[x.kind] || "Retirada") + (x.description ? " · " + x.description : ""))}</td><td>${esc(money(x.amount))}</td></tr>`), `Nenhuma retirada em ${name}.`)
+        block("Retiradas", sum(wds, x => x.amount), ["Data", "Destino", "Valor"], wds.map(x => `<tr><td>${esc(costDayBr(x.taken_on))}</td><td>${esc(withdrawalLabel(x) + (x.description ? " · " + x.description : ""))}</td><td>${esc(money(x.amount))}</td></tr>`), `Nenhuma retirada em ${name}.`)
     ].join(""));
 }
 

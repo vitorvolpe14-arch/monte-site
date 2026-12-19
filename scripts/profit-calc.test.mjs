@@ -166,15 +166,53 @@ test("retiradas dividem o lucro sem mudar o lucro real", () => {
             { taken_on: "2026-12-10", kind: "guardado", amount: 300 },
             { taken_on: "2026-12-11", kind: "reinvestimento", amount: "100.50" },
             { taken_on: "2026-11-30", kind: "guardado", amount: 999 },      // outro mês
-            { taken_on: "2026-12-12", kind: "festa", amount: 77 }           // tipo que não existe
+            { taken_on: "2026-12-12", kind: "festa", amount: 77 },          // tipo que não existe
+            { taken_on: "2026-12-13", kind: "pessoal", amount: 150 }
         ],
         from: "2026-12-01", to: "2026-12-31"
     });
     assert.equal(r.profit, 900);
-    assert.equal(r.withdrawn, 400.5);
-    assert.deepEqual(r.withdrawnByKind, { reinvestimento: 100.5, guardado: 300 });
-    assert.equal(r.leftover, 499.5);
+    assert.equal(r.withdrawn, 550.5);
+    assert.deepEqual(r.withdrawnByKind, { reinvestimento: 100.5, guardado: 300, pessoal: 150 });
+    assert.equal(r.leftover, 349.5);
     const over = P.profitReport({ sales: [], withdrawals: [{ taken_on: "2026-12-10", kind: "reinvestimento", amount: 200 }], from: "2026-12-01", to: "2026-12-31" });
     assert.equal(over.profit, 0);
     assert.equal(over.leftover, -200);
+});
+
+test("objetivos: o que foi guardado, quanto falta, por mês até a data e ritmo", () => {
+    const goals = [
+        { id: 1, name: "Máquina", target_amount: 5000, target_date: "2027-05-31" },
+        { id: 2, name: "Reserva", target_amount: 1000 },
+        { id: 3, name: "Viagem", target_amount: 800, done_on: "2026-11-30" },
+        { id: 4, name: "Vitrine", target_amount: 600, target_date: "2026-10-31" },
+        { id: 5, name: "Novo", target_amount: 300 }
+    ];
+    const withdrawals = [
+        { kind: "guardado", goal_id: 1, amount: 1000, taken_on: "2026-11-05" },
+        { kind: "guardado", goal_id: "1", amount: "500", taken_on: "2026-12-05" },
+        { kind: "guardado", goal_id: null, amount: 200, taken_on: "2026-12-06" },
+        { kind: "guardado", goal_id: 99, amount: 50, taken_on: "2026-12-06" },     // objetivo apagado
+        { kind: "guardado", goal_id: 3, amount: 800, taken_on: "2026-10-01" },
+        { kind: "guardado", goal_id: 2, amount: 1000, taken_on: "2026-12-10" },
+        { kind: "guardado", goal_id: 4, amount: 100, taken_on: "2026-09-10" },
+        { kind: "pessoal", amount: 300, taken_on: "2026-12-01" },
+        { kind: "reinvestimento", amount: 900, taken_on: "2026-12-01" }
+    ];
+    const s = P.goalsSummary(goals, withdrawals, "2026-12-19");
+    const [maq, res, via, vit, novo] = s.goals;
+    assert.deepEqual([maq.saved, maq.left, maq.share, maq.reached], [1500, 3500, 0.3, false]);
+    // dez, jan, fev, mar, abr, mai: 6 meses; 3500 ÷ 6 = 583,33… arredonda para cima.
+    assert.deepEqual([maq.monthsLeft, maq.perMonth], [6, 583.34]);
+    // 1500 em 2 meses (nov e dez) = 750/mês; faltam 3500 → 5 meses → maio de 2027.
+    assert.deepEqual([maq.pace, maq.eta], [750, "2027-05"]);
+    assert.deepEqual([res.reached, res.left, res.share, res.perMonth, res.eta], [true, 0, 1, null, null]);
+    assert.equal(via.done, true);
+    assert.deepEqual([vit.late, vit.perMonth, vit.left], [true, null, 500]);
+    assert.deepEqual([novo.saved, novo.pace, novo.eta], [0, null, null]);
+    assert.deepEqual(s.open.map(g => g.id), [1, 2, 4, 5]);
+    assert.deepEqual(s.done.map(g => g.id), [3]);
+    // Guardado agora: objetivos em aberto (1500 + 1000 + 100) + sem objetivo (200 + 50); o da viagem já foi usado.
+    assert.deepEqual([s.inGoals, s.loose, s.saved, s.used], [2600, 250, 2850, 800]);
+    assert.deepEqual(P.goalsSummary([], [], "2026-12-19"), { goals: [], open: [], done: [], saved: 0, inGoals: 0, loose: 0, used: 0 });
 });

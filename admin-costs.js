@@ -7,10 +7,11 @@
      frete e custo por venda (embalagem e Uber/motoboy da entrega); mostra o custo real de cada
      bolsa. Ao receber, o servidor dá entrada no estoque da Olist e do site.
    · Custos operacionais: contador, plano da Olist, tecidos, linha… (só data, valor e observação).
-   · Retiradas: o que sai do lucro para reinvestir ou para guardar (não é custo).
+   · Retiradas: o que sai do lucro para reinvestir, guardar ou pessoal (não é custo).
+   · Objetivos: o que o dono quer alcançar com o dinheiro guardado.
    Usa as funções do admin.js ($, api, money, moneyHtml, esc, setHTML, products, dashSales).
 ===================================================== */
-let costsData = { loaded: false, error: "", productCosts: {}, restocks: [], operating: [], withdrawals: [] };
+let costsData = { loaded: false, error: "", productCosts: {}, restocks: [], operating: [], withdrawals: [], goals: [] };
 let profitMonth = null;
 let profitLast = null; // conta do Lucro real do mês na tela (as Retiradas mostram o destino dela)
 let restockEditing = null;
@@ -30,7 +31,7 @@ async function loadCosts() {
         const d = await api("/api/admin/costs");
         const map = {};
         (d.product_costs || []).forEach(r => { map[r.product_id] = Number(r.cost_price); });
-        costsData = { loaded: true, error: "", productCosts: map, restocks: d.restocks || [], operating: d.operating_costs || [], withdrawals: d.withdrawals || [] };
+        costsData = { loaded: true, error: "", productCosts: map, restocks: d.restocks || [], operating: d.operating_costs || [], withdrawals: d.withdrawals || [], goals: d.goals || [] };
     } catch (e) {
         costsData = { ...costsData, loaded: true, error: e.message };
     }
@@ -44,6 +45,7 @@ function renderCosts() {
     renderRestockList();
     renderOpex();
     renderWithdrawals();
+    renderGoals();
     if (typeof renderReport === "function") renderReport();
 }
 
@@ -154,7 +156,8 @@ function renderProfit() {
     }
     if (r.withdrawn) {
         const k = r.withdrawnByKind;
-        const parts = [k.reinvestimento ? `<strong>${esc(money(k.reinvestimento))}</strong> para reinvestir` : "", k.guardado ? `<strong>${esc(money(k.guardado))}</strong> guardados` : ""].filter(Boolean).join(" e ");
+        const list = [k.reinvestimento ? `<strong>${esc(money(k.reinvestimento))}</strong> para reinvestir` : "", k.guardado ? `<strong>${esc(money(k.guardado))}</strong> guardados` : "", k.pessoal ? `<strong>${esc(money(k.pessoal))}</strong> pessoal` : ""].filter(Boolean);
+        const parts = list.length > 1 ? list.slice(0, -1).join(", ") + " e " + list[list.length - 1] : list.join("");
         const left = profitLeft(r);
         notes.push(`<p class="profit-note">Retiradas em ${esc(month)}: ${parts}. ${left >= 0 ? `Ainda sem destino: <strong>${esc(money(left))}</strong>.` : r.profit > 0 ? `Saiu <strong>${esc(money(-left))}</strong> a mais que o lucro do mês.` : "Como o mês está sem lucro, elas saíram do caixa da loja."}</p>`);
     }
@@ -638,6 +641,7 @@ function renderWithdrawals() {
     const month = new Date(pm.y, pm.m, 1).toLocaleDateString("pt-BR", { month: "long" });
     const date = $("withdrawDate");
     if (date && !date.value) date.value = costDay(now);
+    fillWithdrawGoals();
     const r = profitLast && profitLast.key === range.key ? profitLast.report : null;
     if (split && r) {
         const k = r.withdrawnByKind, base = Math.max(r.profit, r.withdrawn, 0);
@@ -648,17 +652,37 @@ function renderWithdrawals() {
         if (r.profit <= 0 && r.withdrawn) note = `<p class="field-help is-alert">Sem lucro em ${esc(month)} até agora: as retiradas saíram do caixa da loja.</p>`;
         else if (left < 0) note = `<p class="field-help is-alert">Saiu ${esc(money(-left))} a mais que o lucro real de ${esc(month)}.</p>`;
         setHTML(split, `<div class="wd-split"><div class="wd-head"><span>Lucro real de ${esc(month)}</span><strong>${moneyHtml(r.profit)}</strong></div>
-<span class="wd-bar">${seg("is-reinvest", k.reinvestimento)}${seg("is-saved", k.guardado)}</span>
-<ul class="wd-items">${item("is-reinvest", "Reinvestimento", k.reinvestimento)}${item("is-saved", "Guardado", k.guardado)}${item("is-left", left < 0 ? "Acima do lucro" : "Ainda sem destino", Math.abs(left))}</ul>${note}</div>`);
+<span class="wd-bar">${seg("is-reinvest", k.reinvestimento)}${seg("is-saved", k.guardado)}${seg("is-personal", k.pessoal)}</span>
+<ul class="wd-items">${item("is-reinvest", "Reinvestimento", k.reinvestimento)}${item("is-saved", "Guardado", k.guardado)}${item("is-personal", "Pessoal", k.pessoal)}${item("is-left", left < 0 ? "Acima do lucro" : "Ainda sem destino", Math.abs(left))}</ul>${note}</div>`);
         split.querySelectorAll("[data-w]").forEach(el => { el.style.width = Number(el.dataset.w) + "%"; });
     } else if (split) setHTML(split, "");
     const list = costsData.withdrawals.filter(w => w.taken_on >= range.from && w.taken_on <= range.to)
         .sort((a, b) => (a.taken_on < b.taken_on ? 1 : a.taken_on > b.taken_on ? -1 : 0) || Number(b.id) - Number(a.id));
     if (!list.length) { setHTML(box, `<p class="field-help opex-empty">Nenhuma retirada lançada em ${esc(month)} de ${pm.y}.</p>`); return; }
-    const kind = w => ProfitCalc.WITHDRAWAL_KINDS[w.kind] || "Retirada";
+    const kind = withdrawalLabel;
     const del = w => `<button type="button" class="secondary small-button" data-click="deleteWithdrawal" data-args="${esc(JSON.stringify([String(w.id)]))}" aria-label="${esc(`Apagar a retirada de ${money(w.amount)} de ${costDayBr(w.taken_on)}`)}">Apagar</button>`;
     setHTML(box, `<ul class="cost-rows">${list.map(w => `<li class="cost-row"><span class="cost-row-title">${esc(w.description || kind(w))}</span><b class="cost-row-value">${esc(money(w.amount))}</b><span class="cost-row-sub">${esc(costDayBr(w.taken_on))}${w.description ? ` · ${esc(kind(w))}` : ""}</span>${del(w)}</li>`).join("")}</ul>
 <div class="table-wrap cost-wide"><table class="table opex-table"><thead><tr><th>Data</th><th>Para onde vai</th><th>Descrição</th><th>Valor</th><th></th></tr></thead><tbody>${list.map(w => `<tr><td>${esc(costDayBr(w.taken_on))}</td><td>${esc(kind(w))}</td><td>${esc(w.description || "—")}</td><td>${esc(money(w.amount))}</td><td>${del(w)}</td></tr>`).join("")}</tbody></table></div>`);
+}
+// "Guardado · Máquina de costura": o tipo da retirada e, no guardado, o objetivo.
+function withdrawalLabel(w) {
+    const base = ProfitCalc.WITHDRAWAL_KINDS[w.kind] || "Retirada";
+    const goal = w.goal_id ? costsData.goals.find(g => String(g.id) === String(w.goal_id)) : null;
+    return goal ? `${base} · ${goal.name}` : base;
+}
+// Objetivo no formulário da retirada: só no "Guardado" e só com objetivos em aberto.
+function fillWithdrawGoals(selected) {
+    const field = $("withdrawGoalField"), select = $("withdrawGoal"), form = $("withdrawForm"), kind = $("withdrawKind");
+    if (!field || !select || !kind) return;
+    const open = costsData.goals.filter(g => !g.done_on);
+    const keep = selected !== undefined ? String(selected || "") : select.value;
+    select.textContent = "";
+    select.append(new Option("Sem objetivo", ""));
+    open.forEach(g => select.append(new Option(g.name, String(g.id))));
+    select.value = open.some(g => String(g.id) === keep) ? keep : "";
+    const show = kind.value === "guardado" && open.length > 0;
+    field.hidden = !show;
+    if (form) form.classList.toggle("has-goal", show);
 }
 async function saveWithdrawal(e) {
     e.preventDefault();
@@ -669,7 +693,8 @@ async function saveWithdrawal(e) {
     err.textContent = "";
     button.disabled = true;
     try {
-        const d = await api("/api/admin/withdrawals", { method: "POST", body: JSON.stringify({ taken_on: $("withdrawDate").value, kind: $("withdrawKind").value, description: $("withdrawDescription").value.trim(), amount }) });
+        const kind = $("withdrawKind").value, goal = kind === "guardado" && $("withdrawGoal") ? $("withdrawGoal").value : "";
+        const d = await api("/api/admin/withdrawals", { method: "POST", body: JSON.stringify({ taken_on: $("withdrawDate").value, kind, description: $("withdrawDescription").value.trim(), amount, goal_id: goal || null }) });
         if (d.row) costsData.withdrawals = costsData.withdrawals.concat(d.row);
         $("withdrawDescription").value = "";
         $("withdrawAmount").value = "";
@@ -682,12 +707,144 @@ async function saveWithdrawal(e) {
 }
 async function deleteWithdrawal(id) {
     const w = costsData.withdrawals.find(x => String(x.id) === String(id));
-    if (!w || !confirm(`Apagar a retirada de ${money(w.amount)} (${ProfitCalc.WITHDRAWAL_KINDS[w.kind] || "Retirada"}) de ${costDayBr(w.taken_on)}?`)) return;
+    if (!w || !confirm(`Apagar a retirada de ${money(w.amount)} (${withdrawalLabel(w)}) de ${costDayBr(w.taken_on)}?`)) return;
     try {
         await api("/api/admin/withdrawals/" + encodeURIComponent(id), { method: "DELETE" });
         costsData.withdrawals = costsData.withdrawals.filter(x => String(x.id) !== String(id));
         renderCosts();
     } catch (ex) { $("withdrawError").textContent = ex.message; }
+}
+
+/* ---------- Objetivos do dinheiro guardado ---------- */
+let savingsGoalEditing = null;
+const goalMonthBr = key => { const [y, m] = String(key || "").split("-").map(Number); return y && m ? new Date(y, m - 1, 1).toLocaleDateString("pt-BR", { month: "long", year: "numeric" }) : ""; };
+const goalById = id => costsData.goals.find(g => String(g.id) === String(id)) || null;
+const goalSaved = id => { const x = ProfitCalc.goalsSummary(costsData.goals, costsData.withdrawals, costDay(new Date())).goals.find(g => String(g.id) === String(id)); return x ? x.saved : 0; };
+
+function renderGoals() {
+    const box = $("goalsList"), newBtn = $("goalNew");
+    if (!box) return;
+    const ready = costsData.loaded && !costsData.error;
+    if (newBtn) newBtn.hidden = !ready || !$("goalForm").hidden;
+    if (!ready) { setHTML(box, ""); return; }
+    const sum = ProfitCalc.goalsSummary(costsData.goals, costsData.withdrawals, costDay(new Date()));
+    const subs = [];
+    if (sum.open.length) subs.push(`${money(sum.inGoals)} nos objetivos`, `${money(sum.loose)} sem objetivo`);
+    if (sum.used) subs.push(`${money(sum.used)} já usados em objetivos concluídos`);
+    const head = sum.saved || sum.used || sum.goals.length
+        ? `<div class="goals-summary"><div class="opex-total"><span>Guardado agora</span><strong>${moneyHtml(sum.saved)}</strong></div>${subs.length ? `<p class="field-help">${esc(subs.join(" · "))}</p>` : ""}</div>` : "";
+    const card = g => {
+        const pct = Math.floor(g.share * 100);
+        const args = esc(JSON.stringify([String(g.id)]));
+        const chip = g.reached ? '<span class="goal-chip is-reached">Alcançado</span>' : g.late ? '<span class="goal-chip is-late">Prazo passou</span>' : "";
+        const plan = [];
+        if (g.reached) plan.push("Você já juntou o valor. Quando usar o dinheiro, toque em Concluir.");
+        else {
+            if (g.perMonth !== null) plan.push(`Para chegar até ${costDayBr(g.target_date)}, guarde ${money(g.perMonth)} por mês (${g.monthsLeft} ${plural(g.monthsLeft, "mês", "meses")}).`);
+            else if (g.late) plan.push(`A data (${costDayBr(g.target_date)}) passou e faltam ${money(g.left)}. Edite para escolher outra.`);
+            if (g.eta) plan.push(`No ritmo de ${money(g.pace)} por mês, você chega lá em ${goalMonthBr(g.eta)}.`);
+            else if (!g.saved) plan.push('Ainda sem dinheiro guardado para ele. Lance uma retirada "Guardado" e escolha este objetivo.');
+        }
+        return `<article class="goal-card${g.reached ? " is-reached" : ""}">
+<div class="goal-card-head"><h3 class="goal-title">${esc(g.name)}</h3>${chip}</div>
+<div class="goal-amounts"><strong>${moneyHtml(g.saved)}</strong><span>de ${esc(money(g.target))}</span></div>
+<span class="goal-meter" role="img" aria-label="${esc(`${pct}% juntado de ${money(g.target)}`)}"><i data-w="${(g.share * 100).toFixed(2)}"></i></span>
+<p class="goal-meta"><b>${pct}%</b>${g.reached ? "" : ` · faltam ${esc(money(g.left))}`}${g.target_date ? ` · até ${esc(costDayBr(g.target_date))}` : ""}</p>
+${plan.length ? `<p class="goal-plan">${esc(plan.join(" "))}</p>` : ""}
+<div class="goal-actions">${g.reached ? "" : `<button type="button" class="small-button" data-click="saveForGoal" data-args="${args}">Guardar para ele</button>`}<button type="button" class="secondary small-button" data-click="editGoal" data-args="${args}">Editar</button><button type="button" class="secondary small-button" data-click="finishGoal" data-args="${args}">Concluir</button></div>
+</article>`;
+    };
+    const open = sum.open.slice().sort((a, b) => Number(a.reached) - Number(b.reached) || (a.target_date || "9999").localeCompare(b.target_date || "9999") || Number(a.id) - Number(b.id));
+    const empty = sum.goals.length ? "" : '<p class="field-help opex-empty">Nenhum objetivo ainda. Toque em "Novo objetivo" para criar o primeiro: uma máquina de costura, a reserva da loja, uma viagem…</p>';
+    const doneList = sum.done.length ? `<details class="help-more goals-done"><summary>Concluídos (${fmtInt(sum.done.length)})</summary><ul class="goals-done-list">${sum.done.map(g => `<li><div><strong>${esc(g.name)}</strong><small>${esc(money(g.saved))} de ${esc(money(g.target))} · concluído em ${esc(costDayBr(g.done_on))}</small></div><button type="button" class="secondary small-button" data-click="reopenGoal" data-args="${esc(JSON.stringify([String(g.id)]))}">Reabrir</button></li>`).join("")}</ul></details>` : "";
+    setHTML(box, `${head}${open.length ? `<div class="goals-grid">${open.map(card).join("")}</div>` : sum.goals.length ? '<p class="field-help opex-empty">Todos os objetivos foram concluídos. Crie um novo quando quiser.</p>' : ""}${empty}${doneList}`);
+    box.querySelectorAll("[data-w]").forEach(el => { el.style.width = Number(el.dataset.w) + "%"; });
+}
+function openSavingsGoalForm(id) {
+    const form = $("goalForm");
+    if (!form) return;
+    const g = id ? goalById(id) : null;
+    savingsGoalEditing = g ? String(g.id) : null;
+    $("goalName").value = g ? g.name : "";
+    $("goalTarget").value = g ? moneyInput(g.target_amount) : "";
+    $("goalDate").value = g && g.target_date ? g.target_date : "";
+    $("goalError").textContent = "";
+    $("goalDelete").hidden = !g;
+    $("goalSave").textContent = g ? "Salvar objetivo" : "Criar objetivo";
+    form.hidden = false;
+    $("goalNew").hidden = true;
+    form.scrollIntoView({ block: "nearest" });
+    $("goalName").focus({ preventScroll: true });
+}
+function closeSavingsGoalForm() {
+    const form = $("goalForm");
+    if (form) form.hidden = true;
+    savingsGoalEditing = null;
+    const b = $("goalNew");
+    if (b) b.hidden = false;
+}
+async function putGoal(g, patch) {
+    const body = { name: g.name, target_amount: Number(g.target_amount), target_date: g.target_date || null, done_on: g.done_on || null, ...patch };
+    const d = await api("/api/admin/savings-goals/" + encodeURIComponent(g.id), { method: "PUT", body: JSON.stringify(body) });
+    if (d.row) costsData.goals = costsData.goals.map(x => String(x.id) === String(g.id) ? d.row : x);
+    return d;
+}
+async function saveGoal(e) {
+    e.preventDefault();
+    const err = $("goalError"), button = $("goalSave");
+    const name = $("goalName").value.trim(), target = ProfitCalc.parseMoney($("goalTarget").value);
+    if (!name) { err.textContent = "Dê um nome ao objetivo."; return; }
+    if (!target) { err.textContent = "Informe quanto você quer juntar."; return; }
+    err.textContent = "";
+    button.disabled = true;
+    try {
+        const cur = savingsGoalEditing ? goalById(savingsGoalEditing) : null;
+        const fields = { name, target_amount: target, target_date: $("goalDate").value || null };
+        if (cur) await putGoal(cur, fields);
+        else {
+            const d = await api("/api/admin/savings-goals", { method: "POST", body: JSON.stringify({ ...fields, done_on: null }) });
+            if (d.row) costsData.goals = costsData.goals.concat(d.row);
+        }
+        closeSavingsGoalForm();
+        renderCosts();
+    } catch (ex) { err.textContent = ex.message; }
+    finally { button.disabled = false; }
+}
+async function deleteGoal() {
+    const g = savingsGoalEditing ? goalById(savingsGoalEditing) : null;
+    if (!g) return;
+    const saved = goalSaved(g.id);
+    if (!confirm(`Apagar o objetivo "${g.name}"?${saved ? ` Os ${money(saved)} guardados para ele continuam como guardado, sem objetivo.` : ""}`)) return;
+    try {
+        await api("/api/admin/savings-goals/" + encodeURIComponent(g.id), { method: "DELETE" });
+        costsData.goals = costsData.goals.filter(x => String(x.id) !== String(g.id));
+        costsData.withdrawals = costsData.withdrawals.map(w => String(w.goal_id) === String(g.id) ? { ...w, goal_id: null } : w);
+        closeSavingsGoalForm();
+        renderCosts();
+    } catch (ex) { $("goalError").textContent = ex.message; }
+}
+async function finishGoal(id) {
+    const g = goalById(id);
+    if (!g) return;
+    const saved = goalSaved(id);
+    if (!confirm(`Concluir "${g.name}"? Use quando já tiver usado o dinheiro${saved ? `: os ${money(saved)} guardados para ele saem do total guardado` : ""}. Dá para reabrir depois.`)) return;
+    try { await putGoal(g, { done_on: costDay(new Date()) }); renderCosts(); }
+    catch (ex) { alert(ex.message); }
+}
+async function reopenGoal(id) {
+    const g = goalById(id);
+    if (!g) return;
+    try { await putGoal(g, { done_on: null }); renderCosts(); }
+    catch (ex) { alert(ex.message); }
+}
+// "Guardar para ele": prepara a retirada "Guardado" com o objetivo escolhido.
+function saveForGoal(id) {
+    const kind = $("withdrawKind"), form = $("withdrawForm");
+    if (!kind || !form) return;
+    kind.value = "guardado";
+    fillWithdrawGoals(String(id));
+    form.scrollIntoView({ block: "center", behavior: "smooth" });
+    $("withdrawAmount").focus({ preventScroll: true });
 }
 
 (function () {
@@ -706,6 +863,11 @@ async function deleteWithdrawal(id) {
     document.querySelectorAll(".restock-status [data-status]").forEach(b => b.addEventListener("click", () => setRestockStatus(b.dataset.status)));
     on("opexForm", "submit", saveOpex);
     on("withdrawForm", "submit", saveWithdrawal);
+    on("withdrawKind", "change", () => fillWithdrawGoals());
+    on("goalNew", "click", () => openSavingsGoalForm(null));
+    on("goalCancel", "click", closeSavingsGoalForm);
+    on("goalDelete", "click", deleteGoal);
+    on("goalForm", "submit", saveGoal);
     if (window.registerClickActions) window.registerClickActions({
         retryCosts: () => { costsData.loaded = false; renderCosts(); loadCosts(); },
         editRestock: id => openRestockForm(id),
@@ -714,6 +876,10 @@ async function deleteWithdrawal(id) {
         retryRestock: id => { if (confirm("Tentar de novo as bolsas que deram erro? Se alguma entrada foi interrompida, confira antes o estoque dela na Olist, para não entrar duas vezes.")) receiveRestock(id, true); },
         toggleRestockAll: () => { restockShowAll = !restockShowAll; renderRestockList(); },
         deleteOpex,
-        deleteWithdrawal
+        deleteWithdrawal,
+        editGoal: id => openSavingsGoalForm(id),
+        finishGoal,
+        reopenGoal,
+        saveForGoal
     });
 })();

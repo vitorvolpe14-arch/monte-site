@@ -113,14 +113,33 @@ test("custo operacional", () => {
     assert.ok(C.sanitizeOperatingCost({ spent_on: "ontem", category: "linha", amount: 5 }).error);
 });
 
-test("retirada para reinvestir ou guardar", () => {
+test("retirada para reinvestir, guardar ou pessoal", () => {
     assert.deepEqual(C.sanitizeWithdrawal({ taken_on: "2026-12-18", kind: "guardado", description: "  Reserva  de emergência ", amount: "500" }),
-        { value: { taken_on: "2026-12-18", kind: "guardado", description: "Reserva de emergência", amount: 500 } });
+        { value: { taken_on: "2026-12-18", kind: "guardado", description: "Reserva de emergência", amount: 500, goal_id: null } });
     assert.equal(C.sanitizeWithdrawal({ taken_on: "2026-12-18", kind: "reinvestimento", amount: 1200.456 }).value.amount, 1200.46);
-    assert.ok(C.sanitizeWithdrawal({ taken_on: "2026-12-18", kind: "pessoal", amount: 10 }).error);
+    assert.deepEqual(C.sanitizeWithdrawal({ taken_on: "2026-12-18", kind: "pessoal", amount: 10 }).value, { taken_on: "2026-12-18", kind: "pessoal", description: "", amount: 10, goal_id: null });
+    assert.ok(C.sanitizeWithdrawal({ taken_on: "2026-12-18", kind: "festa", amount: 10 }).error);
+    // Objetivo: só no dinheiro guardado.
+    assert.equal(C.sanitizeWithdrawal({ taken_on: "2026-12-18", kind: "guardado", amount: 10, goal_id: "7" }).value.goal_id, 7);
+    assert.equal(C.sanitizeWithdrawal({ taken_on: "2026-12-18", kind: "guardado", amount: 10, goal_id: "" }).value.goal_id, null);
+    assert.equal(C.sanitizeWithdrawal({ taken_on: "2026-12-18", kind: "pessoal", amount: 10, goal_id: 7 }).value.goal_id, null);
+    assert.ok(C.sanitizeWithdrawal({ taken_on: "2026-12-18", kind: "guardado", amount: 10, goal_id: "7;drop" }).error);
     assert.ok(C.sanitizeWithdrawal({ taken_on: "2026-12-18", kind: "guardado", amount: 0 }).error);
     assert.ok(C.sanitizeWithdrawal({ taken_on: "2026-02-30", kind: "guardado", amount: 10 }).error);
     assert.ok(C.sanitizeWithdrawal({ taken_on: "2026-12-18", kind: "guardado", amount: 2000000 }).error);
+});
+
+test("objetivo do dinheiro guardado", () => {
+    assert.deepEqual(C.sanitizeSavingsGoal({ name: "  Máquina   de costura ", target_amount: "4500.5", target_date: "2027-06-30" }),
+        { value: { name: "Máquina de costura", target_amount: 4500.5, target_date: "2027-06-30", done_on: null } });
+    assert.deepEqual(C.sanitizeSavingsGoal({ name: "Reserva", target_amount: 2000, target_date: "", done_on: "2026-12-19" }).value,
+        { name: "Reserva", target_amount: 2000, target_date: null, done_on: "2026-12-19" });
+    assert.equal(C.sanitizeSavingsGoal({ name: "x".repeat(80), target_amount: 10 }).value.name.length, 60);
+    assert.ok(C.sanitizeSavingsGoal({ name: "  ", target_amount: 10 }).error);
+    assert.ok(C.sanitizeSavingsGoal({ name: "Viagem", target_amount: 0 }).error);
+    assert.ok(C.sanitizeSavingsGoal({ name: "Viagem", target_amount: 20000000 }).error);
+    assert.ok(C.sanitizeSavingsGoal({ name: "Viagem", target_amount: 10, target_date: "2027-02-30" }).error);
+    assert.ok(C.sanitizeSavingsGoal({ name: "Viagem", target_amount: 10, done_on: "amanhã" }).error);
 });
 
 test("id das linhas", () => {
