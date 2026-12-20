@@ -16,7 +16,7 @@
 <meta name="theme-color" content="#0f0f0f">
 <script src="admin-theme.js?v=20261112-escuro"></script>
 <link rel="stylesheet" href="admin.css?v=20261116-push">
-<link rel="stylesheet" href="admin-axis.css?v=20261220-pdf">
+<link rel="stylesheet" href="admin-axis.css?v=20261220-resumo">
 </head>
 <body>
 <div id="loginView" class="auth-view">
@@ -550,6 +550,7 @@
         </div>
         <div id="reportKpis" class="report-kpis"></div>
         <div class="report-grid">
+          <section class="panel report-card report-wide report-summary" aria-labelledby="rpSummaryTitle"><div class="panel-head"><div><h2 id="rpSummaryTitle">Resumo do mês</h2><p id="rpSummaryHint" class="field-help"></p></div></div><div id="rpSummary"></div></section>
           <section class="panel report-card report-wide" aria-labelledby="rpSplitTitle"><div class="panel-head"><div><h2 id="rpSplitTitle">Para onde foi o faturamento</h2><p id="rpSplitHint" class="field-help"></p></div></div><div id="rpSplit"></div></section>
           <section class="panel report-card report-wide" aria-labelledby="rpDailyTitle"><div class="panel-head"><div><h2 id="rpDailyTitle">Faturamento por dia</h2><p id="rpDailyHint" class="field-help"></p></div></div><div id="rpDaily" class="dash-chart" tabindex="0" aria-describedby="rpDailyHint"></div><details class="help-more dash-table"><summary>Ver em tabela</summary><div id="rpDailyTable" class="table-wrap"></div></details></section>
           <section class="panel report-card" aria-labelledby="rpChannelsTitle"><div class="panel-head"><div><h2 id="rpChannelsTitle">Canais de venda</h2></div></div><div id="rpChannels"></div></section>
@@ -666,9 +667,9 @@
 <script src="admin.js?v=20261219-financeiro"></script>
 <script src="admin-charts.js?v=20261219-nomes"></script>
 <script src="admin-costs.js?v=20261219-reserva"></script>
-<script src="report-calc.js?v=20261219-nomes"></script>
-<script src="report-pdf.js?v=20261220-pdf"></script>
-<script src="admin-report.js?v=20261220-pdf"></script>
+<script src="report-calc.js?v=20261220-resumo"></script>
+<script src="report-pdf.js?v=20261220-resumo"></script>
+<script src="admin-report.js?v=20261220-resumo"></script>
 <script src="revenue-plan.js?v=20261219-semestres"></script>
 <script src="admin-plan.js?v=20261219-tabela"></script>
 <script src="admin-carousel.js?v=20261104-previa-link"></script>
