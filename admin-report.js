@@ -7,13 +7,20 @@
    · Cores das roscas (validadas para daltonismo e contraste): --rp-1…--rp-5 no admin-axis.css;
      "Outras" e "Ainda sem destino" vão hachurados. Cada parte tem nome e valor escritos.
    · No último dia do mês chega o aviso (celular e e-mail) com /admin#relatorio=AAAA-MM.
-   · "Salvar em PDF": a impressão do navegador, só com o relatório (CSS de impressão).
+   · "Salvar em PDF": o painel monta o PDF (report-pdf.js, com a pdf-lib carregada só na aba
+     Relatório) com os mesmos números da tela, guardados em rpPdf a cada desenho. No celular abre
+     o menu de compartilhar (Salvar em Arquivos, WhatsApp, Imprimir); no computador, baixa o
+     arquivo. A impressão do navegador não serve: no app instalado no iPhone ela não faz nada.
+     O Ctrl+P do computador continua imprimindo só o relatório (CSS de impressão).
    Usa as funções do admin.js ($, money, moneyHtml, esc, setHTML, fmtInt, plural, dashSales,
    monthlyGoals), do admin-costs.js (costsData, profitSales, restocksForCost, withdrawalLabel) e do
    admin-charts.js.
 ===================================================== */
 let reportMonth = null; // { y, m }
 let reportUid = 0;
+// O que o PDF precisa de cada parte do relatório (preenchido a cada renderReport).
+let rpPdf = {};
+let reportPdfBusy = false, reportPdfFile = null, reportPdfLib = null;
 
 const REPORT_ORDER = {
     channel: ["Site", "Olist · loja (PDV)", "Olist · pedido de venda", "InfinitePay · sem venda registrada"],
@@ -26,7 +33,7 @@ const rpShort = v => Math.abs(v) >= 10000 ? "R$ " + (v / 1000).toLocaleString("p
 
 function openReport(key) {
     const m = window.ReportCalc && ReportCalc.parseMonth(key);
-    if (m) reportMonth = m;
+    if (m) { reportMonth = m; reportPdfReset(); }
     if (typeof showSection === "function") showSection("report");
 }
 window.openReport = openReport;
@@ -87,9 +94,15 @@ function rpBindDonut(box, parts, center, centerSub, short = rpShort) {
     wrap.addEventListener("pointerleave", e => { if (e.pointerType !== "touch") set(null); });
     wrap.addEventListener("focusout", e => { if (!wrap.contains(e.relatedTarget)) set(null); });
 }
+const RP_PDF_COLORS = { "rp-s1": "s1", "rp-s2": "s2", "rp-s3": "s3", "rp-s4": "s4", "rp-s5": "s5", "rp-gray": "gray", "rp-hatch": "hatch" };
 function rpDonut(id, opts) {
     const box = $(id);
     if (!box) return;
+    const valueText = opts.valueText || money;
+    rpPdf[id] = {
+        type: "donut", center: opts.center, centerSub: opts.centerSub, empty: opts.empty,
+        parts: opts.parts.map(p => ({ label: p.label, sub: p.sub || "", share: p.value > 0 ? p.share : 0, pct: rpPct(p.share), valueText: valueText(p.value), color: RP_PDF_COLORS[p.cls] || "gray" }))
+    };
     setHTML(box, rpDonutHtml(opts));
     rpBindDonut(box, opts.parts, opts.center, opts.centerSub, opts.short);
 }
@@ -121,6 +134,7 @@ function rpIpStatus(range, name, Name, isCurrent) {
 /* ---------- Tela ---------- */
 function renderReport() {
     if (!reportVisible() || !window.ProfitCalc || !window.ReportCalc) return;
+    rpLoadPdfLib().catch(() => {});
     const now = new Date();
     const current = { y: now.getFullYear(), m: now.getMonth() };
     if (!reportMonth) reportMonth = current;
@@ -145,13 +159,23 @@ function renderReport() {
     const profitOf = (from, to) => ProfitCalc.profitReport({ sales: psales, operatingCosts: costsData.operating, restocks, withdrawals: costsData.withdrawals, resolver, saleCostRates: costsData.saleCost, from, to });
     const r = profitOf(range.from, range.to), p = profitOf(prevRange.from, prevTo);
 
-    const notes = [];
-    if (costsData.error) notes.push(`<p class="profit-note is-alert">Os custos não carregaram (${esc(costsData.error)}): o lucro real e as reposições ficam sem conta até atualizar a página.</p>`);
+    rpPdf = {};
+    const notes = [], pdfNotes = [];
+    if (costsData.error) {
+        notes.push(`<p class="profit-note is-alert">Os custos não carregaram (${esc(costsData.error)}): o lucro real e as reposições ficam sem conta até atualizar a página.</p>`);
+        pdfNotes.push({ alert: true, text: `Os custos não carregaram (${costsData.error}): o lucro real e as reposições ficam sem conta.` });
+    }
     if (r.missing.length) {
         const n = r.missing.reduce((t, x) => t + x.qty, 0);
         notes.push(`<p class="profit-note is-alert"><strong>${fmtInt(n)} ${plural(n, "peça vendida está", "peças vendidas estão")} sem preço de custo</strong>: o lucro real fica maior do que é até cadastrar em Produtos.</p>`);
+        pdfNotes.push({ alert: true, text: `${fmtInt(n)} ${plural(n, "peça vendida está", "peças vendidas estão")} sem preço de custo: o lucro real fica maior do que é até cadastrar em Produtos.` });
     }
-    if (isCurrent) notes.push(`<p class="profit-note">O mês ainda não acabou: números até hoje (${esc(now.toLocaleDateString("pt-BR"))}). A comparação é com ${esc(rpMonthName(prevMo))} até o mesmo dia.</p>`);
+    if (isCurrent) {
+        const t = `O mês ainda não acabou: números até hoje (${now.toLocaleDateString("pt-BR")}). A comparação é com ${rpMonthName(prevMo)} até o mesmo dia.`;
+        notes.push(`<p class="profit-note">${esc(t)}</p>`);
+        pdfNotes.push({ text: t });
+    }
+    rpPdf.notes = pdfNotes;
     setHTML(status, notes.length ? `<div class="profit-notes report-notes">${notes.join("")}</div>` : "");
 
     renderReportKpis(r, p, prevMo, mo);
@@ -178,6 +202,7 @@ function renderReport() {
     if (daily) {
         daily._report = days;
         renderReportDaily();
+        rpPdf.rpDaily = { type: "columns", items: days.map(d => ({ label: String(new Date(d.day + "T12:00:00").getDate()), value: d.value })), empty: "Sem vendas no mês." };
         const best = days.reduce((b, d) => (d.value > (b ? b.value : 0) ? d : b), null);
         const hint = $("rpDailyHint");
         if (hint) hint.textContent = best ? `Melhor dia: ${new Date(best.day + "T12:00:00").toLocaleDateString("pt-BR", { weekday: "long", day: "2-digit", month: "2-digit" })}, ${money(best.value)}.` : "Sem vendas no mês.";
@@ -199,7 +224,7 @@ function renderReport() {
     rpDonut("rpShipping", {
         parts: shipParts, center: fmtInt(inMonth.length), centerSub: plural(inMonth.length, "venda", "vendas"),
         label: `Entrega em ${name}`, empty: `Sem vendas em ${name}.`,
-        valueHtml: v => esc(salesSub(v)), short: v => fmtInt(v)
+        valueHtml: v => esc(salesSub(v)), valueText: v => salesSub(v), short: v => fmtInt(v)
     });
 
     // Destino do dinheiro do mês (as reposições saem do reinvestimento)
@@ -217,6 +242,7 @@ function renderReport() {
     if (dest.over && (bal || r.cash > 0)) {
         const box = $("rpDestination");
         if (box) box.insertAdjacentHTML("beforeend", `<p class="field-help is-alert">Saiu ${esc(money(dest.over))} a mais que o dinheiro do mês.</p>`);
+        if (rpPdf.rpDestination) rpPdf.rpDestination.after = `Saiu ${money(dest.over)} a mais que o dinheiro do mês.`;
     }
 
     renderReportGoals(range, name, isCurrent);
@@ -228,6 +254,7 @@ function renderReport() {
         ? `<ol class="report-rank">${top.map(t => `<li><div class="rr-head"><span class="rr-name">${esc(t.name)}</span><b class="rr-value">${moneyHtml(t.value)}</b></div><span class="rr-bar"><i data-w="${maxTop ? (t.value / maxTop * 100).toFixed(2) : 0}"></i></span><small class="rr-sub">${fmtInt(t.qty)} ${plural(t.qty, "peça", "peças")} · ${esc(rpPct(r.revenue ? t.value / r.revenue : 0))} do faturamento</small></li>`).join("")}</ol>`
         : `<p class="field-help report-empty">Sem peças vendidas em ${esc(name)}.</p>`);
     chartWidths($("rpTop"));
+    rpPdf.rpTop = { type: "rank", empty: `Sem peças vendidas em ${name}.`, items: top.map(t => ({ name: t.name, valueText: money(t.value), share: maxTop ? t.value / maxTop : 0, sub: `${fmtInt(t.qty)} ${plural(t.qty, "peça", "peças")} · ${rpPct(r.revenue ? t.value / r.revenue : 0)} do faturamento` })) };
 
     // Últimos 6 meses
     const months = [];
@@ -240,6 +267,7 @@ function renderReport() {
     if (monthsBox) {
         monthsBox._report = months;
         renderReportMonths();
+        rpPdf.rpMonths = { type: "columns", allLabels: true, items: months.map((x, i) => ({ label: rpMonthName(x.mo).slice(0, 3), value: x.revenue, muted: i !== months.length - 1 })) };
         const hint = $("rpMonthsHint");
         const prev = months[4];
         const ch = ReportCalc.change(months[5].revenue, prev.revenue);
@@ -262,6 +290,10 @@ function renderReportGoals(range, name, isCurrent) {
     wds.forEach(w => { if (w.kind === "guardado" && w.goal_id && w.taken_on >= range.from) inMonth.set(String(w.goal_id), (inMonth.get(String(w.goal_id)) || 0) + Number(w.amount || 0)); });
     const hint = $("rpGoalsHint");
     if (hint) hint.textContent = `Guardado ${isCurrent ? "até hoje" : `até o fim de ${name}`}: ${money(sum.saved)}.`;
+    rpPdf.rpGoals = {
+        type: "rank", empty: `Nenhum objetivo em aberto ${isCurrent ? "agora" : `em ${name}`}.`,
+        items: sum.open.map(g => ({ name: g.name, valueText: money(g.saved), share: g.share, sub: `${Math.floor(g.share * 100)}% de ${money(g.target)}${g.reached ? " · alcançado" : ` · faltam ${money(g.left)}`} · guardado em ${name}: ${money(inMonth.get(String(g.id)) || 0)}` }))
+    };
     if (!sum.open.length) { setHTML(box, `<p class="field-help report-empty">Nenhum objetivo em aberto ${isCurrent ? "agora" : `em ${esc(name)}`}. Crie em Objetivos, no Financeiro.</p>`); return; }
     setHTML(box, `<ol class="report-rank report-goals">${sum.open.map(g => {
         const month = inMonth.get(String(g.id)) || 0;
@@ -295,6 +327,21 @@ function renderReportKpis(r, p, prevMo, mo) {
     ];
     setHTML(box, tiles.join(""));
     chartWidths(box);
+    const deltaText = (cur, prev, money_) => {
+        const ch = ReportCalc.change(cur, prev);
+        if (ch === null) return { sub: `sem base em ${prevName}`, tone: null };
+        return { sub: `${ch >= 0 ? "+" : "-"}${rpPct(Math.abs(ch))} vs ${prevName}${money_ ? ` (${money_})` : ""}`, tone: ch >= 0 ? "up" : "down" };
+    };
+    rpPdf.kpis = [
+        { label: "Faturamento", value: money(r.revenue), ...deltaText(r.revenue, p.revenue, money(p.revenue)) },
+        { label: "Lucro real", value: money(r.profit), sub: r.margin === null ? "sem vendas" : `margem de ${rpPct(r.margin)}` },
+        { label: "Vendas", value: fmtInt(r.sales), ...deltaText(r.sales, p.sales) },
+        { label: "Ticket médio", value: money(ticket), ...deltaText(ticket, prevTicket) },
+        { label: "Peças vendidas", value: fmtInt(r.pieces), ...deltaText(r.pieces, p.pieces) },
+        goal
+            ? { label: "Meta do mês", value: rpPct(r.revenue / goal), sub: `de ${money(goal)}${r.revenue >= goal ? " · batida" : ` · faltam ${money(goal - r.revenue)}`}`, meter: Math.min(1, r.revenue / goal) }
+            : { label: "Meta do mês", value: "—", sub: "sem meta definida" }
+    ];
 }
 
 function renderReportDaily() {
@@ -333,6 +380,16 @@ function renderReportLists(range, name) {
         return `<tr><td>${esc(costDayBr(x.purchased_on))}</td><td>${esc(label)}</td><td>${fmtInt(s.pieces)}</td><td>${esc(money(s.total))}</td></tr>`;
     });
     const restockTotal = sum(restocks, x => ProfitCalc.restockSummary(x).total);
+    const restockState = x => { const st = typeof restockEntry === "function" ? restockEntry(x).state : x.status; return st === "planned" ? "Pedido feito" : st === "pending" ? "Recebida · entrada pendente" : st === "error" ? "Recebida · com erro" : "Recebida"; };
+    const dateCol = { label: "Data", w: 72 }, valueCol = label => ({ label, w: 100, align: "right" });
+    rpPdf.rpLists = {
+        type: "lists",
+        blocks: [
+            { title: "Reposições (reinvestimento)", totalText: money(restockTotal), empty: `Nenhuma reposição em ${name}.`, cols: [dateCol, { label: "Situação" }, { label: "Peças", w: 60, align: "right" }, valueCol("Total")], rows: restocks.map(x => { const s = ProfitCalc.restockSummary(x); return [costDayBr(x.purchased_on), restockState(x), fmtInt(s.pieces), money(s.total)]; }) },
+            { title: "Custos fixos", totalText: money(sum(opex, x => x.amount)), empty: `Nenhum custo lançado em ${name}.`, cols: [dateCol, { label: "Observação" }, valueCol("Valor")], rows: opex.map(x => [costDayBr(x.spent_on), x.description || ProfitCalc.OPERATING_CATEGORIES[x.category] || "—", money(x.amount)]) },
+            { title: "Retiradas", totalText: money(sum(wds, x => x.amount)), empty: `Nenhuma retirada em ${name}.`, cols: [dateCol, { label: "Destino" }, valueCol("Valor")], rows: wds.map(x => [costDayBr(x.taken_on), withdrawalLabel(x) + (x.description ? " · " + x.description : ""), money(x.amount)]) }
+        ]
+    };
     setHTML(box, [
         block("Reposições (reinvestimento)", restockTotal, ["Data", "Situação", "Peças", "Total"], restockRows, `Nenhuma reposição em ${name}.`),
         block("Custos fixos", sum(opex, x => x.amount), ["Data", "Observação", "Valor"], opex.map(x => `<tr><td>${esc(costDayBr(x.spent_on))}</td><td>${esc(x.description || ProfitCalc.OPERATING_CATEGORIES[x.category] || "—")}</td><td>${esc(money(x.amount))}</td></tr>`), `Nenhum custo lançado em ${name}.`),
@@ -340,16 +397,119 @@ function renderReportLists(range, name) {
     ].join(""));
 }
 
+/* ---------- Salvar em PDF ---------- */
+// pdf-lib (vendor/): carregada uma vez, ao abrir a aba Relatório, para o PDF sair logo no toque.
+function rpLoadPdfLib() {
+    if (window.PDFLib) return Promise.resolve(window.PDFLib);
+    if (!reportPdfLib) reportPdfLib = new Promise((resolve, reject) => {
+        const s = document.createElement("script");
+        s.src = "/vendor/pdf-lib-1.17.1.min.js";
+        s.onload = () => (window.PDFLib ? resolve(window.PDFLib) : reject(new Error("o gerador de PDF não carregou")));
+        s.onerror = () => { reportPdfLib = null; s.remove(); reject(new Error("o gerador de PDF não carregou; confira a internet")); };
+        document.head.append(s);
+    });
+    return reportPdfLib;
+}
+function reportPdfModel() {
+    const mo = reportMonth, now = new Date();
+    const text = id => { const el = $(id); return el ? el.textContent.trim() : ""; };
+    const section = (id, titleId, hintId) => (rpPdf[id] ? { ...rpPdf[id], title: text(titleId), hint: hintId ? text(hintId) : "" } : null);
+    const ip = text("reportIpStatus");
+    return {
+        brand: "MONTÊ",
+        title: text("reportTitle"),
+        generated: `Gerado em ${now.toLocaleDateString("pt-BR")} às ${now.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}`,
+        fileName: `relatorio-monte-${ReportCalc.monthKey(mo)}.pdf`,
+        notes: [...(rpPdf.notes || []), ...(ip ? [{ text: ip }] : [])],
+        kpis: rpPdf.kpis || [],
+        sections: [
+            section("rpSplit", "rpSplitTitle", "rpSplitHint"),
+            section("rpDaily", "rpDailyTitle", "rpDailyHint"),
+            section("rpChannels", "rpChannelsTitle"),
+            section("rpPayments", "rpPaymentsTitle"),
+            section("rpShipping", "rpShippingTitle"),
+            section("rpDestination", "rpDestTitle"),
+            section("rpGoals", "rpGoalsTitle", "rpGoalsHint"),
+            section("rpTop", "rpTopTitle"),
+            section("rpMonths", "rpMonthsTitle", "rpMonthsHint"),
+            section("rpLists", "rpListsTitle")
+        ].filter(Boolean)
+    };
+}
+function reportPdfSay(msg, isError) {
+    const el = $("reportPdfStatus");
+    if (!el) return;
+    el.textContent = msg || "";
+    el.classList.toggle("is-error", !!isError);
+}
+function reportPdfReset() {
+    reportPdfFile = null;
+    const btn = $("reportPrint");
+    if (btn && !reportPdfBusy) btn.textContent = "Salvar em PDF";
+    reportPdfSay("");
+}
+function rpDownloadPdf(file) {
+    const url = URL.createObjectURL(file), a = document.createElement("a");
+    a.href = url;
+    a.download = file.name;
+    document.body.append(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+}
+// Celular: menu de compartilhar (no iPhone: Salvar em Arquivos, WhatsApp, Imprimir…).
+const rpCanSharePdf = file => !!(window.matchMedia && window.matchMedia("(pointer: coarse)").matches && navigator.canShare && navigator.share && navigator.canShare({ files: [file] }));
+async function saveReportPdf() {
+    const btn = $("reportPrint");
+    // O PDF já está pronto (o primeiro toque passou do tempo para abrir o menu): compartilha já.
+    if (reportPdfFile) {
+        const file = reportPdfFile;
+        reportPdfReset();
+        try { await navigator.share({ files: [file], title: file.name }); }
+        catch (e) { if (e.name !== "AbortError") rpDownloadPdf(file); }
+        return;
+    }
+    if (reportPdfBusy) return;
+    if (!rpPdf.kpis || !window.ReportPdf) { reportPdfSay("Espere o relatório carregar para salvar o PDF."); return; }
+    reportPdfBusy = true;
+    if (btn) { btn.disabled = true; btn.textContent = "Gerando o PDF…"; }
+    reportPdfSay("");
+    try {
+        const lib = await rpLoadPdfLib();
+        const model = reportPdfModel();
+        const bytes = await ReportPdf.build(lib, model);
+        const file = new File([bytes], model.fileName, { type: "application/pdf" });
+        if (rpCanSharePdf(file)) {
+            try { await navigator.share({ files: [file], title: model.title }); }
+            catch (e) {
+                if (e.name === "NotAllowedError") {
+                    reportPdfFile = file;
+                    reportPdfSay("O PDF está pronto: toque em “Compartilhar o PDF” para salvar ou enviar.");
+                } else if (e.name !== "AbortError") throw e;
+            }
+        } else {
+            rpDownloadPdf(file);
+            reportPdfSay(`PDF salvo: ${model.fileName}`);
+        }
+    } catch (e) {
+        reportPdfSay("Não foi possível gerar o PDF: " + (e && e.message ? e.message : e), true);
+    } finally {
+        reportPdfBusy = false;
+        if (btn) { btn.disabled = false; btn.textContent = reportPdfFile ? "Compartilhar o PDF" : "Salvar em PDF"; }
+    }
+}
+
 (function () {
     const on = (id, ev, fn) => { const el = $(id); if (el) el.addEventListener(ev, fn); };
-    on("reportPrev", "click", () => { const n = new Date(); reportMonth = ReportCalc.shiftMonth(reportMonth || { y: n.getFullYear(), m: n.getMonth() }, -1); renderReport(); });
+    on("reportPrev", "click", () => { reportPdfReset(); const n = new Date(); reportMonth = ReportCalc.shiftMonth(reportMonth || { y: n.getFullYear(), m: n.getMonth() }, -1); renderReport(); });
     on("reportNext", "click", () => {
         const n = new Date(), cur = { y: n.getFullYear(), m: n.getMonth() }, mo = reportMonth || cur;
         if (mo.y === cur.y && mo.m === cur.m) return;
+        reportPdfReset();
         reportMonth = ReportCalc.shiftMonth(mo, 1);
         renderReport();
     });
-    on("reportPrint", "click", () => window.print());
+    on("reportPrint", "click", saveReportPdf);
     const daily = $("rpDaily"), months = $("rpMonths");
     if (typeof bindChart === "function") {
         bindChart(daily, { show: i => showColumnTip(daily, i), count: () => (daily._items || []).length, rerender: renderReportDaily });

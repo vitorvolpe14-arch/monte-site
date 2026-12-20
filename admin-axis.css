@@ -792,6 +792,10 @@ html[data-theme] .report-table td:last-child,html[data-theme] .report-table th:l
   html[data-theme] .report-grid{grid-template-columns:1fr}
 }
 /* Salvar em PDF: só o relatório, em fundo claro. */
+/* Aviso do "Salvar em PDF" do Relatório (pronto, erro ou "toque de novo para compartilhar"). */
+html[data-theme] .report-pdf-status{margin:-6px 0 14px}
+html[data-theme] .report-pdf-status:empty{display:none}
+html[data-theme] .report-pdf-status.is-error{color:var(--ax-critical)}
 @media print{
   :root,:root[data-theme]{
     color-scheme:light;
@@ -800,7 +804,7 @@ html[data-theme] .report-table td:last-child,html[data-theme] .report-table th:l
     --rp-1:#4cb91f;--rp-2:#257de0;--rp-3:#f47230;--rp-4:#6a4ce2;--rp-5:#ee7fac;
   }
   html[data-theme] body{background:#fff}
-  html[data-theme] .sidebar,html[data-theme] .topbar,html[data-theme] .section:not(#reportSection),html[data-theme] .report-tools,html[data-theme] .ip-report-button,html[data-theme] .dash-table,html[data-theme] .dc-tip,html[data-theme] #pushModal,html[data-theme] .app-install{display:none!important}
+  html[data-theme] .sidebar,html[data-theme] .topbar,html[data-theme] .section:not(#reportSection),html[data-theme] .report-tools,html[data-theme] .report-pdf-status,html[data-theme] .ip-report-button,html[data-theme] .dash-table,html[data-theme] .dc-tip,html[data-theme] #pushModal,html[data-theme] .app-install{display:none!important}
   html[data-theme] .app,html[data-theme] .main{display:block;margin:0;padding:0;min-height:0}
   html[data-theme] #reportSection{display:block!important}
   html[data-theme] .report-card,html[data-theme] .report-kpi{border:1px solid var(--ax-border);break-inside:avoid}
