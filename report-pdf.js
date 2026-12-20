@@ -8,8 +8,10 @@
      { title, brand, generated, notes: [{ text, alert }],
        kpis: [{ label, value, sub, tone: "up"|"down"|null, meter: 0…1|null }],
        sections: [{ title, hint, type, … }] }
-   Tipos de seção: "donut" (parts: [{ label, sub, valueText, share, color }], center, centerSub,
-   empty, after), "columns" (items: [{ label, value, muted }], allLabels, empty), "rank"
+   Tipos de seção: "summary" (resumo do mês: verdict "good"|"ok"|"bad"|"empty", verdictText,
+   lead, signals: [{ text, tone }], blocks: [{ title, attention, costs: [{ name, valueText, share,
+   sub }], items: [texto] }]), "donut" (parts: [{ label, sub, valueText, share, color }], center,
+   centerSub, empty, after), "columns" (items: [{ label, value, muted }], allLabels, empty), "rank"
    (items: [{ name, valueText, share, sub }], empty) e "lists" (blocks: [{ title, totalText,
    cols: [{ label, w, align }], rows: [[…]], empty }]).
    A4 em pé, fonte Helvetica (acentos do português ok; o que a fonte não tem vira "?").
@@ -23,13 +25,13 @@
     const PW = 595.28, PH = 841.89, M = 36, CW = PW - 2 * M, FOOT = 26;
     const COLORS = {
         ink: "#101010", ink2: "#555555", grid: "#e4e4de", axis: "#c9c9c2", surface: "#f0f0eb",
-        good: "#2c6a12", critical: "#c0271c", muted: "#c9c9c2",
+        good: "#2c6a12", critical: "#c0271c", muted: "#c9c9c2", goodSoft: "#e2f0d9", badSoft: "#f7e0de",
         s1: "#4cb91f", s2: "#257de0", s3: "#f47230", s4: "#6a4ce2", s5: "#ee7fac", gray: "#a3a3a3", hatch: "#cfcfc8"
     };
 
     // Texto que a Helvetica (WinAnsi) consegue escrever: troca o que dá e põe "?" no resto.
     const WIN_EXTRA = "€‚ƒ„…†‡ˆ‰Š‹ŒŽ‘’“”•–—˜™š›œžŸ";
-    const SWAP = { "\u2212": "-", "\u2010": "-", "\u2011": "-", "\u2012": "-", "\u25b2": "+", "\u25bc": "-", "\u2009": " ", "\u202f": " ", "\u2007": " ", "\u200b": "", "\t": " ", "\n": " ", "\r": " " };
+    const SWAP = { "\u2212": "-", "\u2010": "-", "\u2011": "-", "\u2012": "-", "\u25b2": "+", "\u25bc": "-", "\u2192": "->", "\u2009": " ", "\u202f": " ", "\u2007": " ", "\u200b": "", "\t": " ", "\n": " ", "\r": " " };
     const winOk = ch => { const c = ch.codePointAt(0); return (c >= 32 && c <= 126) || (c >= 160 && c <= 255) || WIN_EXTRA.includes(ch); };
     function cleanText(s) {
         let out = "";
@@ -228,20 +230,66 @@
             y = base + labelsH + 4;
         };
 
+        const rankRow = it => {
+            ensure(32);
+            const vw = width(it.valueText || "", bold, 9.5);
+            text(it.name, M, y + 10, { size: 9.5, maxW: CW - vw - 16 });
+            text(it.valueText || "", M + CW, y + 10, { size: 9.5, f: bold, align: "right" });
+            rounded(M, y + 14, CW, 5, 2.5, "grid");
+            const fw = Math.max(0, Math.min(1, it.share || 0)) * CW;
+            if (fw > 0) rounded(M, y + 14, Math.max(fw, 5), 5, 2.5, "s1");
+            if (it.sub) text(it.sub, M, y + 29, { size: 8, c: "ink2", maxW: CW });
+            y += it.sub ? 36 : 26;
+        };
         const drawRank = s => {
             const items = s.items || [];
             if (!items.length) { sectionHead(s, 18); emptyLine(s.empty || "Nada no mês."); return; }
             sectionHead(s, 32);
-            items.forEach(it => {
-                ensure(32);
-                const vw = width(it.valueText || "", bold, 9.5);
-                text(it.name, M, y + 10, { size: 9.5, maxW: CW - vw - 16 });
-                text(it.valueText || "", M + CW, y + 10, { size: 9.5, f: bold, align: "right" });
-                rounded(M, y + 14, CW, 5, 2.5, "grid");
-                const fw = Math.max(0, Math.min(1, it.share || 0)) * CW;
-                if (fw > 0) rounded(M, y + 14, Math.max(fw, 5), 5, 2.5, "s1");
-                if (it.sub) text(it.sub, M, y + 29, { size: 8, c: "ink2", maxW: CW });
-                y += it.sub ? 36 : 26;
+            items.forEach(rankRow);
+        };
+
+        // Resumo do mês: etiqueta do veredito, frase de resumo, sinais e os blocos do panorama.
+        const toneColor = t => (t === "good" ? "good" : t === "bad" ? "critical" : "gray");
+        const drawSummary = s => {
+            const leadLines = s.lead ? wrap(s.lead, font, 10.5, CW) : [];
+            sectionHead(s, 34 + Math.min(4, leadLines.length) * 15);
+            if (s.verdictText) {
+                const tone = s.verdict === "good" ? "good" : s.verdict === "bad" ? "bad" : "neutral";
+                const w = width(s.verdictText, bold, 11) + 34;
+                rounded(M, y, w, 22, 11, tone === "good" ? "goodSoft" : tone === "bad" ? "badSoft" : "surface");
+                page.drawCircle({ x: M + 13, y: PH - (y + 11), size: 3.5, color: color(toneColor(tone)) });
+                text(s.verdictText, M + 22, y + 15, { size: 11, f: bold, c: tone === "good" ? "good" : tone === "bad" ? "critical" : "ink" });
+                y += 32;
+            }
+            leadLines.forEach(l => { ensure(15); text(l, M, y + 11, { size: 10.5 }); y += 15; });
+            const signals = s.signals || [];
+            if (signals.length) {
+                y += 6;
+                ensure(22);
+                let x = M;
+                signals.forEach(g => {
+                    const w = Math.min(CW, width(g.text, font, 9) + 28);
+                    if (x > M && x + w > M + CW) { x = M; y += 24; ensure(22); }
+                    rounded(x, y, w, 19, 9.5, "surface");
+                    page.drawCircle({ x: x + 10, y: PH - (y + 9.5), size: 3, color: color(toneColor(g.tone)) });
+                    text(g.text, x + 18, y + 13, { size: 9, maxW: w - 24 });
+                    x += w + 6;
+                });
+                y += 24;
+            }
+            (s.blocks || []).forEach(b => {
+                ensure(46);
+                y += 12;
+                text(b.title, M, y + 11, { size: 10.5, f: bold, c: b.attention ? "critical" : "ink" });
+                y += 20;
+                (b.costs || []).forEach(rankRow);
+                (b.items || []).forEach(t => {
+                    const lines = wrap(t, font, 9.5, CW - 12);
+                    ensure(lines.length * 13 + 4);
+                    page.drawCircle({ x: M + 3, y: PH - (y + 6.5), size: 1.6, color: color("ink2") });
+                    lines.forEach((l, i) => text(l, M + 12, y + 10 + i * 13, { size: 9.5 }));
+                    y += lines.length * 13 + 4;
+                });
             });
         };
 
@@ -276,7 +324,7 @@
             });
         };
 
-        const draw = { donut: drawDonut, columns: drawColumns, rank: drawRank, lists: drawLists };
+        const draw = { summary: drawSummary, donut: drawDonut, columns: drawColumns, rank: drawRank, lists: drawLists };
         (m.sections || []).forEach(s => { if (draw[s.type]) draw[s.type](s); });
 
         // Rodapé de todas as páginas
