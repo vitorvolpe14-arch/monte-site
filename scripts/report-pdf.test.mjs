@@ -85,12 +85,12 @@ test("resumo do mês no PDF: veredito, sinais e blocos compridos passam de pági
     assert.equal(R.cleanText("R$ 500,00 → R$ 1.790,00"), "R$ 500,00 -> R$ 1.790,00");
 });
 
-test("painel: resumo do mês no alto do relatório e no PDF", () => {
+test("painel: resumo do mês só no PDF baixado, não na aba", () => {
     const html = read("admin.html"), report = read("admin-report.js");
-    const grid = html.indexOf('class="report-grid"'), summary = html.indexOf('id="rpSummary"'), split = html.indexOf('id="rpSplit"');
-    assert.ok(grid > 0 && grid < summary && summary < split, "o resumo é o primeiro quadro do relatório");
+    assert.ok(!html.includes("rpSummary"), "a aba Relatório não mostra o resumo");
+    assert.match(report, /rpPdf\.rpSummary = reportSummaryPdf\(/);
     assert.match(report, /ReportCalc\.monthSummary\(/);
-    assert.match(report, /sections: \[\s*section\("rpSummary", "rpSummaryTitle", "rpSummaryHint"\)/, "o resumo é a primeira seção do PDF");
+    assert.match(report, /sections: \[\s*rpPdf\.rpSummary \|\| null,/, "o resumo é a primeira seção do PDF");
 });
 
 test("painel: o botão monta o PDF (a impressão do navegador não abre no app do iPhone)", () => {

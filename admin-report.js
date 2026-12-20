@@ -2,9 +2,10 @@
    RELATÓRIO DO MÊS NO PAINEL — aba Relatório.
    · As vendas são as da Visão geral (site + Olist + InfinitePay) e o lucro é o do Lucro real:
      os números batem com o resto do painel. Contas em report-calc.js e profit-calc.js.
-   · Resumo do mês no alto: se o mês foi bom ou ruim (faturamento e lucro contra o mês anterior,
-     margem e meta), onde o dinheiro mais foi gasto e o panorama (vendas, destaques, pontos de
-     atenção). O texto sai de ReportCalc.monthSummary; vai para o PDF também.
+   · Resumo do mês só no PDF baixado (a aba não mostra), logo depois dos números do mês: se o mês
+     foi bom ou ruim (faturamento e lucro contra o mês anterior, margem e meta), onde o dinheiro
+     mais foi gasto e o panorama (vendas, destaques, pontos de atenção). O texto sai de
+     ReportCalc.monthSummary.
    · Roscas com legenda detalhada (valor, % e vendas); colunas por dia e dos últimos 6 meses
      (admin-charts.js); barras das mais vendidas; tabelas de reposições, custos e retiradas.
    · Cores das roscas (validadas para daltonismo e contraste): --rp-1…--rp-5 no admin-axis.css;
@@ -278,7 +279,7 @@ function renderReport() {
         setHTML($("rpMonthsTable"), `<table class="table"><thead><tr><th>Mês</th><th>Vendas</th><th>Faturamento</th><th>Lucro real</th></tr></thead><tbody>${months.map(x => `<tr><td>${esc(rpMonthName(x.mo))} ${x.mo.y}</td><td>${fmtInt(x.sales)}</td><td>${esc(money(x.revenue))}</td><td>${esc(money(x.profit))}</td></tr>`).join("")}</tbody></table>`);
     }
 
-    // Resumo do mês: veredito e panorama (contas em report-calc.js › monthSummary).
+    // Resumo do mês, só para o PDF: veredito e panorama (contas em report-calc.js › monthSummary).
     const inRange = d => d >= range.from && d <= range.to;
     const daysInMonth = Number(range.to.slice(8));
     // Dias corridos até agora, com as horas de hoje: a mesma previsão da Meta do mês na Visão geral.
@@ -286,7 +287,7 @@ function renderReport() {
     const bestDay = days.reduce((b, d) => (d.value > (b ? b.value : 0) ? d : b), null);
     const showLeft = !!bal || r.cash > 0;
     const leftPart = dest.parts.find(x => x.key === "left");
-    renderReportSummary({
+    rpPdf.rpSummary = reportSummaryPdf({
         monthName: name, prevName: rpMonthName(prevMo), isCurrent, day: now.getDate(), daysInMonth,
         forecast: isCurrent && elapsedDays >= 3 ? r.revenue / Math.max(1, elapsedDays) * daysInMonth : null,
         r, p, months,
@@ -303,17 +304,11 @@ function renderReport() {
     renderReportLists(range, name);
 }
 
-// Resumo do mês: se foi bom ou ruim (com os sinais que levaram a isso), onde o dinheiro mais foi
-// gasto (barras do maior para o menor, com o mês anterior) e o panorama em blocos.
-function renderReportSummary(x) {
-    const box = $("rpSummary");
-    if (!box) return;
+// Resumo do mês, só no PDF (a aba não mostra): se foi bom ou ruim (com os sinais que levaram a
+// isso), onde o dinheiro mais foi gasto (barras do maior para o menor, com o mês anterior) e o
+// panorama em blocos.
+function reportSummaryPdf(x) {
     const s = ReportCalc.monthSummary(x);
-    const title = $("rpSummaryTitle"), hint = $("rpSummaryHint");
-    if (title) title.textContent = `Resumo de ${x.monthName}`;
-    if (hint) hint.textContent = s.verdict === "empty" ? "" : `O veredito olha o faturamento e o lucro real contra ${x.prevName}${x.isCurrent ? " até o mesmo dia" : ""}, a margem e a meta do mês.`;
-    const glyph = { good: "▲", bad: "▼", neutral: "" }; // o neutro é uma bolinha desenhada no CSS
-    const cls = s.verdict === "good" ? "is-good" : s.verdict === "bad" ? "is-bad" : "is-ok";
     const costRows = list => {
         const max = list.length ? list[0].value : 0;
         return list.map(c => {
@@ -322,20 +317,14 @@ function renderReportSummary(x) {
             if (x.r.revenue > 0) parts.push(`${rpPct(c.share)} do faturamento`);
             if (ch !== null) parts.push(`${ch >= 0 ? "+" : "−"}${rpPct(Math.abs(ch))} vs ${x.prevName} (${money(c.prev)})`);
             else if (c.prev === 0) parts.push(`nada em ${x.prevName}`);
-            return { name: c.label, value: c.value, valueText: money(c.value), share: max ? c.value / max : 0, sub: parts.join(" · ") };
+            return { name: c.label, valueText: money(c.value), share: max ? c.value / max : 0, sub: parts.join(" · ") };
         });
     };
-    const blocks = s.blocks.map(b => ({ ...b, rows: b.costs ? costRows(b.costs) : [] }));
-    setHTML(box, `<div class="rs-head">
-        <span class="rs-verdict ${cls}">${esc(s.title)}</span>
-        <p class="rs-lead">${esc(s.lead)}</p>
-        ${s.signals.length ? `<ul class="rs-signals" aria-label="O que pesou no veredito">${s.signals.map(g => `<li class="is-${g.tone}"><span aria-hidden="true">${glyph[g.tone]}</span>${esc(g.text)}</li>`).join("")}</ul>` : ""}
-    </div>
-    ${blocks.length ? `<div class="rs-blocks">${blocks.map(b => `<div class="rs-block${b.key === "attention" ? " is-attention" : ""}${b.key === "money" ? " is-money" : ""}"><h3>${esc(b.title)}</h3>${b.rows.length ? `<ol class="report-rank">${b.rows.map(c => `<li><div class="rr-head"><span class="rr-name">${esc(c.name)}</span><b class="rr-value">${moneyHtml(c.value)}</b></div><span class="rr-bar"><i data-w="${(c.share * 100).toFixed(2)}"></i></span>${c.sub ? `<small class="rr-sub">${esc(c.sub)}</small>` : ""}</li>`).join("")}</ol>` : ""}${b.items.length ? `<ul class="rs-items">${b.items.map(t => `<li>${esc(t)}</li>`).join("")}</ul>` : ""}</div>`).join("")}</div>` : ""}`);
-    chartWidths(box);
-    rpPdf.rpSummary = {
-        type: "summary", verdict: s.verdict, verdictText: s.title, lead: s.lead, signals: s.signals,
-        blocks: blocks.map(b => ({ title: b.title, attention: b.key === "attention", items: b.items, costs: b.rows.map(c => ({ name: c.name, valueText: c.valueText, share: c.share, sub: c.sub })) }))
+    return {
+        type: "summary", title: `Resumo de ${x.monthName}`,
+        hint: s.verdict === "empty" ? "" : `O veredito olha o faturamento e o lucro real contra ${x.prevName}${x.isCurrent ? " até o mesmo dia" : ""}, a margem e a meta do mês.`,
+        verdict: s.verdict, verdictText: s.title, lead: s.lead, signals: s.signals,
+        blocks: s.blocks.map(b => ({ title: b.title, attention: b.key === "attention", items: b.items, costs: b.costs ? costRows(b.costs) : [] }))
     };
 }
 
@@ -484,7 +473,7 @@ function reportPdfModel() {
         notes: [...(rpPdf.notes || []), ...(ip ? [{ text: ip }] : [])],
         kpis: rpPdf.kpis || [],
         sections: [
-            section("rpSummary", "rpSummaryTitle", "rpSummaryHint"),
+            rpPdf.rpSummary || null,
             section("rpSplit", "rpSplitTitle", "rpSplitHint"),
             section("rpDaily", "rpDailyTitle", "rpDailyHint"),
             section("rpChannels", "rpChannelsTitle"),
