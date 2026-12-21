@@ -5522,6 +5522,7 @@ function sanitizeCouponPayload(body, { partial = false } = {}) {
     if (!partial || has("active")) coupon.active = b.active === undefined ? true : b.active === true;
     if (!partial || has("note")) coupon.note = safeString(b.note).slice(0, 200) || null;
     if (!partial || has("exclude_sale")) coupon.exclude_sale = b.exclude_sale === true;
+    if (!partial || has("show_on_products")) coupon.show_on_products = b.show_on_products === true;
     return { coupon };
 }
 
@@ -5551,6 +5552,7 @@ app.post("/api/admin/coupons", requireAdmin, async (req, res) => {
         const { coupon, error } = sanitizeCouponPayload(req.body);
         if (error) return res.status(400).json({ success: false, message: error });
         const saved = await supabaseRequest("coupons", { method: "POST", body: JSON.stringify(coupon) });
+        publicCache.delete("showcase_coupon");
         return res.status(201).json({ success: true, coupon: saved?.[0] || saved });
     } catch (error) {
         console.error("Admin cupons POST:", error);
@@ -5583,6 +5585,7 @@ app.patch("/api/admin/coupons/:id", requireAdmin, async (req, res) => {
             method: "PATCH",
             body: JSON.stringify({ ...coupon, updated_at: new Date().toISOString() })
         });
+        publicCache.delete("showcase_coupon");
         return res.json({ success: true, coupon: saved?.[0] || saved });
     } catch (error) {
         console.error("Admin cupons PATCH:", error);
@@ -5599,6 +5602,7 @@ app.delete("/api/admin/coupons/:id", requireAdmin, async (req, res) => {
             return res.status(409).json({ success: false, message: "Este cupom já foi usado e fica no histórico. Desative-o para ninguém mais usar." });
         }
         await supabaseRequest(`coupons?id=eq.${id}`, { method: "DELETE" });
+        publicCache.delete("showcase_coupon");
         return res.json({ success: true });
     } catch (error) {
         console.error("Admin cupons DELETE:", error);
@@ -5647,9 +5651,35 @@ function reachedPromotion(promotions, productsSubtotal, now = Date.now()) {
         .sort((a, b) => Number(b.min_subtotal) - Number(a.min_subtotal))[0] || null;
 }
 
-// Página da loja: promoções no ar agora e os benefícios fixos (frete grátis e Pix).
+// Cupom da vitrine: o cupom marcado no painel (aba Cupons, "Mostrar nas bolsas o preço com
+// este cupom") que a loja mostra abaixo do preço de cada peça. Só sai enquanto vale para
+// qualquer cliente (check_coupon: ativo, dentro da validade e com vagas); com mais de um
+// marcado, vale o mais novo. Sem nenhum, null e o site não mostra a linha.
+async function loadShowcaseCoupon() {
+    const rows = await supabaseRequest(
+        "coupons?show_on_products=eq.true&active=eq.true&select=code&order=created_at.desc&limit=5",
+        { method: "GET" }
+    );
+    for (const row of Array.isArray(rows) ? rows : []) {
+        const result = await checkCoupon(row.code);
+        if (result?.ok && result.coupon) return publicCoupon(result.coupon);
+    }
+    return null;
+}
+
+async function showcaseCoupon() {
+    try {
+        return await cachedPublic("showcase_coupon", 60 * 1000, loadShowcaseCoupon);
+    } catch (error) {
+        console.error("Cupom da vitrine:", error);
+        return null;
+    }
+}
+
+// Página da loja: promoções no ar agora, os benefícios fixos (frete grátis e Pix) e o cupom
+// da vitrine.
 app.get("/api/promocoes", async (req, res) => {
-    const [benefits, topBar] = await Promise.all([storeBenefits(), storeTopBar()]);
+    const [benefits, topBar, coupon] = await Promise.all([storeBenefits(), storeTopBar(), showcaseCoupon()]);
     try {
         const promotions = await cachedPublic("promotions", 30 * 1000, loadPromotions);
         res.setHeader("Cache-Control", "public, max-age=30");
@@ -5657,6 +5687,7 @@ app.get("/api/promocoes", async (req, res) => {
             success: true,
             benefits,
             top_bar: topBar,
+            coupon,
             promotions: promotions.filter(promotion => promotionLive(promotion)).map(promotion => ({
                 id: promotion.id,
                 name: promotion.name,
@@ -5671,7 +5702,7 @@ app.get("/api/promocoes", async (req, res) => {
         });
     } catch (error) {
         console.error("Promoções:", error);
-        return res.json({ success: true, benefits, top_bar: topBar, promotions: [] });
+        return res.json({ success: true, benefits, top_bar: topBar, coupon, promotions: [] });
     }
 });
 

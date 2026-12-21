@@ -86,6 +86,10 @@ let appliedCoupon = null;
 
 // Promoções de presente no ar (cadastradas no painel, vêm de /api/promocoes).
 let storePromotions = [];
+// Cupom da vitrine ({ code, discount_type, discount_value, exclude_sale }): o que está marcado
+// no painel para mostrar, abaixo do preço de cada peça, quanto ela sai no Pix com ele. Vem de
+// /api/promocoes só enquanto vale (ativo, dentro da validade e com vagas).
+let showcaseCoupon = null;
 const GIFT_STORAGE_KEY = "monteGifts";
 // Presentes escolhidos, um por presente ganho: [{ promotion_id, product_id, variant_id }].
 let selectedGifts = (() => {
@@ -291,11 +295,15 @@ function createProductCard(product) {
                 ${priceHTML}
             </div>
 
+            ${couponPriceSlot(product, "product-coupon-price")}
+
             ${product.presale && !isOutOfStock ? '<div class="presale-card-cta">Garanta a sua!</div>' : ""}
 
         </div>
 
     `);
+
+    refreshCouponPrices(card);
 
     const productImageFrame = card.querySelector(".product-image");
     const productImageElement = card.querySelector(".product-image img");
@@ -1045,9 +1053,12 @@ function openProductModal(productId) {
         priceHTML = '<span class="old-price">' + formatPrice(selectedProduct.oldPrice) + '</span>' +
             '<span class="sale-price">' + formatPrice(selectedProduct.price) + '</span>';
     }
-    // Parcela sem juros logo abaixo do preço (a vitrine mostra só o preço).
+    // Parcela sem juros logo abaixo do preço (só na página da bolsa).
     if (Number(selectedProduct.price) > 0) priceHTML += '<span class="modal-installments">' + installmentText(selectedProduct.price) + '</span>';
+    // E o valor no Pix com o cupom da vitrine.
+    priceHTML += couponPriceSlot(selectedProduct, "modal-coupon-price", "span");
     setHTML(document.getElementById("modalPrice"), priceHTML);
+    refreshCouponPrices(document.getElementById("modalPrice"));
 
     // Produtos da Sale não acompanham dustbag: o aviso aparece ao abrir qualquer um deles.
     const saleNotice = document.getElementById("modalSaleNotice");
@@ -1825,6 +1836,45 @@ const couponEligibleItem = (coupon, item) => !(coupon?.exclude_sale && isSaleIte
 // O cupom desconta em alguma peça da sacola.
 const couponFitsCart = coupon => cart.some(item => Number(item.quantity || 0) > 0 && couponEligibleItem(coupon, item));
 
+// Quanto uma peça sai no Pix com o cupom da vitrine, em centavos, como o checkout cobraria se
+// ela fosse sozinha na sacola (sem o frete): o desconto do Pix, o cupom sobre o que sobra e os
+// centavos da InfinitePay (mesma conta de checkoutTotals). Sem o desconto do Pix, é o preço
+// com o cupom. null quando o cupom não vale nessa peça.
+function couponShowcaseCents(price, coupon, { sale = false, pixPercent = 0 } = {}) {
+    const unitCents = Math.round(Number(price) * 100);
+    const value = Number(coupon?.discount_value);
+    if (!(unitCents > COUPON_MIN_UNIT_CENTS) || !(value > 0) || (coupon.exclude_sale && sale)) return null;
+    const couponCents = baseCents => Math.max(0, Math.min(
+        coupon.discount_type === "percent" ? Math.round(baseCents * Math.min(value, 100) / 100) : Math.round(value * 100),
+        baseCents - COUPON_MIN_UNIT_CENTS
+    ));
+    // Valor do link da InfinitePay (cartão): o cupom sobre o preço cheio.
+    const linkCents = unitCents - couponCents(unitCents);
+    if (!(pixPercent > 0)) return linkCents;
+    const pixBase = Math.round(unitCents * (100 - pixPercent) / 100);
+    return infinitePayPixTotalCents(linkCents, pixBase - couponCents(pixBase));
+}
+
+// Lugar do valor com o cupom abaixo do preço. Fica vazio (e escondido) até o cupom chegar.
+function couponPriceSlot(product, className, tag = "div") {
+    if (!(Number(product?.price) > 0)) return "";
+    return `<${tag} class="coupon-price ${className}" data-coupon-price="${Number(product.price)}"${isSaleItem(product) ? ' data-coupon-sale="1"' : ""} hidden></${tag}>`;
+}
+
+// Preenche os valores com o cupom da vitrine (ou esconde, sem cupom) dentro de "root".
+function refreshCouponPrices(root = document) {
+    root.querySelectorAll("[data-coupon-price]").forEach(el => {
+        const cents = showcaseCoupon && couponShowcaseCents(el.dataset.couponPrice, showcaseCoupon, {
+            sale: el.dataset.couponSale === "1",
+            pixPercent: PIX_DISCOUNT_PERCENT
+        });
+        el.hidden = !cents;
+        if (!cents) { el.replaceChildren(); return; }
+        setHTML(el, `<span>${formatPrice(cents / 100)}${PIX_DISCOUNT_PERCENT > 0 ? " no\u00a0Pix" : ""}</span> ` +
+            "<span>com\u00a0cupom</span>");
+    });
+}
+
 // Totais do checkout. Mesmo cálculo do servidor: desconto do Pix por unidade, arredondado em
 // centavos; o cupom vale nas peças (depois do Pix) e o frete fica integral. No Pix, o total é o
 // que a InfinitePay cobra (infinitePayPixTotalCents): os centavos de diferença entram no desconto.
@@ -2043,6 +2093,8 @@ async function loadStorePromotions() {
         const body = await response.json();
         storePromotions = Array.isArray(body?.promotions) ? body.promotions : [];
         if (body?.benefits) applyStoreBenefits(body.benefits);
+        showcaseCoupon = body?.coupon?.code ? body.coupon : null;
+        refreshCouponPrices();
         // A barra do topo anuncia os avisos escritos no painel ou, sem eles, os das promoções no ar
         // (mesma escolha do servidor, que já entrega a página com o primeiro aviso).
         const panelMessages = Array.isArray(body?.top_bar?.messages) ? body.top_bar.messages
