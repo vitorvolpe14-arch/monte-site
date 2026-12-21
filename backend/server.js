@@ -1470,13 +1470,17 @@ const METROPOLITAN_CITIES = new Set(["AQUIRAZ","CAUCAIA","EUSEBIO","GUAIUBA","IT
 // Benefícios fixos da loja, editados no painel (aba Promoções) e guardados no kv_store:
 // - frete grátis só na entrega MONTÊ (Fortaleza e região metropolitana), a partir de um
 //   valor em peças (preço de tabela, antes do Pix e do cupom; o frete não conta);
-// - desconto do Pix nas peças (o frete fica integral).
+// - desconto do Pix nas peças (o frete fica integral);
+// - desconto do site em todas as peças (SALE também), sem cupom, no Pix e no cartão, até a
+//   data de fim (opcional). No Pix, soma com o desconto do Pix: 5% + 5% = 10% das peças.
 // O script.js recebe os mesmos valores por /api/promocoes.
 const STORE_BENEFITS_KEY = "store_benefits";
 const STORE_BENEFITS_DEFAULT = {
     free_shipping: { enabled: true, min_subtotal: Number(process.env.FREE_SHIPPING_MIN || 599) },
-    pix_discount: { enabled: true, percent: 5 }
+    pix_discount: { enabled: true, percent: 5 },
+    site_discount: { enabled: false, percent: 5, ends_at: null }
 };
+const SITE_DISCOUNT_MAX_PERCENT = 40;
 const FREE_SHIPPING_OPTION_IDS = new Set(["monte-fortaleza", "monte-regiao-metropolitana"]);
 
 function normalizeStoreBenefits(value) {
@@ -1484,6 +1488,9 @@ function normalizeStoreBenefits(value) {
     const pix = value?.pix_discount || {};
     const min = Number(shipping.min_subtotal);
     const percent = Number(pix.percent);
+    const site = value?.site_discount || {};
+    const sitePercent = Number(site.percent);
+    const siteEnds = Date.parse(site.ends_at);
     return {
         free_shipping: {
             enabled: shipping.enabled !== false,
@@ -1492,6 +1499,11 @@ function normalizeStoreBenefits(value) {
         pix_discount: {
             enabled: pix.enabled !== false,
             percent: Number.isFinite(percent) && percent > 0 && percent <= 50 ? Number(percent.toFixed(2)) : STORE_BENEFITS_DEFAULT.pix_discount.percent
+        },
+        site_discount: {
+            enabled: site.enabled === true,
+            percent: Number.isFinite(sitePercent) && sitePercent > 0 && sitePercent <= SITE_DISCOUNT_MAX_PERCENT ? Number(sitePercent.toFixed(2)) : STORE_BENEFITS_DEFAULT.site_discount.percent,
+            ends_at: Number.isFinite(siteEnds) ? new Date(siteEnds).toISOString() : null
         }
     };
 }
@@ -1512,6 +1524,12 @@ async function storeBenefits() {
 }
 
 const pixPercentOf = benefits => benefits?.pix_discount?.enabled ? Number(benefits.pix_discount.percent) : 0;
+// Desconto do site valendo agora: 0 quando desligado ou depois da data de fim.
+function sitePercentOf(benefits, now = Date.now()) {
+    const site = benefits?.site_discount;
+    if (!site?.enabled || (site.ends_at && Date.parse(site.ends_at) <= now)) return 0;
+    return Number(site.percent);
+}
 
 // Avisos da barra do topo do site, escritos no painel (aba Promoções) e guardados no kv_store
 // como { messages: [...] } (antes era um só, { text }). Com mais de um, o site alterna entre eles.
@@ -5522,7 +5540,6 @@ function sanitizeCouponPayload(body, { partial = false } = {}) {
     if (!partial || has("active")) coupon.active = b.active === undefined ? true : b.active === true;
     if (!partial || has("note")) coupon.note = safeString(b.note).slice(0, 200) || null;
     if (!partial || has("exclude_sale")) coupon.exclude_sale = b.exclude_sale === true;
-    if (!partial || has("show_on_products")) coupon.show_on_products = b.show_on_products === true;
     return { coupon };
 }
 
@@ -5552,7 +5569,6 @@ app.post("/api/admin/coupons", requireAdmin, async (req, res) => {
         const { coupon, error } = sanitizeCouponPayload(req.body);
         if (error) return res.status(400).json({ success: false, message: error });
         const saved = await supabaseRequest("coupons", { method: "POST", body: JSON.stringify(coupon) });
-        publicCache.delete("showcase_coupon");
         return res.status(201).json({ success: true, coupon: saved?.[0] || saved });
     } catch (error) {
         console.error("Admin cupons POST:", error);
@@ -5585,7 +5601,6 @@ app.patch("/api/admin/coupons/:id", requireAdmin, async (req, res) => {
             method: "PATCH",
             body: JSON.stringify({ ...coupon, updated_at: new Date().toISOString() })
         });
-        publicCache.delete("showcase_coupon");
         return res.json({ success: true, coupon: saved?.[0] || saved });
     } catch (error) {
         console.error("Admin cupons PATCH:", error);
@@ -5602,7 +5617,6 @@ app.delete("/api/admin/coupons/:id", requireAdmin, async (req, res) => {
             return res.status(409).json({ success: false, message: "Este cupom já foi usado e fica no histórico. Desative-o para ninguém mais usar." });
         }
         await supabaseRequest(`coupons?id=eq.${id}`, { method: "DELETE" });
-        publicCache.delete("showcase_coupon");
         return res.json({ success: true });
     } catch (error) {
         console.error("Admin cupons DELETE:", error);
@@ -5651,35 +5665,12 @@ function reachedPromotion(promotions, productsSubtotal, now = Date.now()) {
         .sort((a, b) => Number(b.min_subtotal) - Number(a.min_subtotal))[0] || null;
 }
 
-// Cupom da vitrine: o cupom marcado no painel (aba Cupons, "Mostrar nas bolsas o preço com
-// este cupom") que a loja mostra abaixo do preço de cada peça. Só sai enquanto vale para
-// qualquer cliente (check_coupon: ativo, dentro da validade e com vagas); com mais de um
-// marcado, vale o mais novo. Sem nenhum, null e o site não mostra a linha.
-async function loadShowcaseCoupon() {
-    const rows = await supabaseRequest(
-        "coupons?show_on_products=eq.true&active=eq.true&select=code&order=created_at.desc&limit=5",
-        { method: "GET" }
-    );
-    for (const row of Array.isArray(rows) ? rows : []) {
-        const result = await checkCoupon(row.code);
-        if (result?.ok && result.coupon) return publicCoupon(result.coupon);
-    }
-    return null;
-}
-
-async function showcaseCoupon() {
-    try {
-        return await cachedPublic("showcase_coupon", 60 * 1000, loadShowcaseCoupon);
-    } catch (error) {
-        console.error("Cupom da vitrine:", error);
-        return null;
-    }
-}
-
-// Página da loja: promoções no ar agora, os benefícios fixos (frete grátis e Pix) e o cupom
-// da vitrine.
+// Página da loja: promoções no ar agora e os benefícios fixos (frete grátis, Pix e desconto
+// do site). O desconto do site sai já conferido: fora do prazo, desligado.
 app.get("/api/promocoes", async (req, res) => {
-    const [benefits, topBar, coupon] = await Promise.all([storeBenefits(), storeTopBar(), showcaseCoupon()]);
+    const [stored, topBar] = await Promise.all([storeBenefits(), storeTopBar()]);
+    const sitePercent = sitePercentOf(stored);
+    const benefits = { ...stored, site_discount: { enabled: sitePercent > 0, percent: sitePercent } };
     try {
         const promotions = await cachedPublic("promotions", 30 * 1000, loadPromotions);
         res.setHeader("Cache-Control", "public, max-age=30");
@@ -5687,7 +5678,6 @@ app.get("/api/promocoes", async (req, res) => {
             success: true,
             benefits,
             top_bar: topBar,
-            coupon,
             promotions: promotions.filter(promotion => promotionLive(promotion)).map(promotion => ({
                 id: promotion.id,
                 name: promotion.name,
@@ -5702,7 +5692,7 @@ app.get("/api/promocoes", async (req, res) => {
         });
     } catch (error) {
         console.error("Promoções:", error);
-        return res.json({ success: true, benefits, top_bar: topBar, coupon, promotions: [] });
+        return res.json({ success: true, benefits, top_bar: topBar, promotions: [] });
     }
 });
 
@@ -5820,9 +5810,19 @@ app.put("/api/admin/store-benefits", requireAdmin, async (req, res) => {
         if (!Number.isFinite(percent) || percent <= 0 || percent > 50) {
             return res.status(400).json({ success: false, message: "O desconto do Pix precisa ser de 0,01% a 50%." });
         }
+        // Painel aberto antes desta versão não manda o desconto do site: fica o que já está salvo.
+        const site = b.site_discount === undefined ? (await loadStoreBenefits()).site_discount : b.site_discount;
+        const sitePercent = Number(site?.percent);
+        if (!Number.isFinite(sitePercent) || sitePercent <= 0 || sitePercent > SITE_DISCOUNT_MAX_PERCENT) {
+            return res.status(400).json({ success: false, message: `O desconto em todas as peças precisa ser de 0,01% a ${SITE_DISCOUNT_MAX_PERCENT}%.` });
+        }
+        if (site.ends_at && !Number.isFinite(Date.parse(site.ends_at))) {
+            return res.status(400).json({ success: false, message: "Data de fim do desconto inválida." });
+        }
         const benefits = normalizeStoreBenefits({
             free_shipping: { enabled: b.free_shipping?.enabled === true, min_subtotal: min },
-            pix_discount: { enabled: b.pix_discount?.enabled === true, percent }
+            pix_discount: { enabled: b.pix_discount?.enabled === true, percent },
+            site_discount: site
         });
         await supabaseRequest("kv_store_48db9b7e?on_conflict=key", {
             method: "POST",
@@ -8048,12 +8048,13 @@ app.post(
                 (sum, item) => sum + Number(item.price) * Number(item.quantity), 0
             ).toFixed(2));
 
-            // O desconto do Pix (percentual do painel) incide somente sobre os produtos.
-            // O frete permanece integral.
+            // Os descontos (do site, no Pix e no cartão, e do Pix, percentuais do painel) incidem
+            // somente sobre os produtos, somados no Pix. O frete permanece integral.
             // Todos os valores são calculados em centavos a partir do mesmo preço
             // unitário enviado à InfinitePay. Assim o total salvo no pedido é
             // exatamente o valor cobrado e o payment_check do webhook confere.
             const pixPercent = pixPercentOf(benefits);
+            const sitePercent = sitePercentOf(benefits);
             const shippingCents = Math.round(shippingValue * 100);
             const units = productItems.reduce((sum, item) => sum + Number(item.quantity), 0);
 
@@ -8067,9 +8068,7 @@ app.post(
                 const lines = productItems.map(item => ({
                     quantity: Number(item.quantity),
                     sale: item.sale === true,
-                    unitCents: method === "pix"
-                        ? pixDiscountedUnitCents(item.price, pixPercent)
-                        : Math.round(Number(item.price) * 100)
+                    unitCents: pixDiscountedUnitCents(item.price, sitePercent + (method === "pix" ? pixPercent : 0))
                 }));
                 const couponCents = coupon ? couponDiscountCents(coupon, lines) : 0;
                 const split = coupon || pixExtraCents > 0
