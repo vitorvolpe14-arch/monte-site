@@ -8364,3 +8364,26 @@ html.section-page main#inicio .products-grid > .product-card {
         gap: 28px 10px !important;
     }
 }
+
+/* =====================================================
+   VALOR NO PIX COM O CUPOM DA VITRINE — abaixo do preço de
+   cada peça (cupom marcado no painel, aba Cupons): menor que
+   o preço, mas em preto forte para dar para ler (branco no
+   fundo preto da SALE). No cartão estreito, o "com cupom"
+   desce para a segunda linha.
+===================================================== */
+.coupon-price {
+    display: block;
+    margin-top: 5px;
+    font-size: 11px;
+    line-height: 1.45;
+    letter-spacing: .02em;
+    font-weight: 600;
+    color: #000;
+}
+.coupon-price[hidden] { display: none; }
+.coupon-price span { white-space: nowrap; }
+.sale-section .coupon-price { color: #fff; }
+
+/* Na página da bolsa, logo abaixo da parcela sem juros. */
+.modal-coupon-price { margin-top: 4px; }
