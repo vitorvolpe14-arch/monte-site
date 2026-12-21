@@ -16,7 +16,7 @@
 <meta name="theme-color" content="#0f0f0f">
 <script src="admin-theme.js?v=20261112-escuro"></script>
 <link rel="stylesheet" href="admin.css?v=20261116-push">
-<link rel="stylesheet" href="admin-axis.css?v=20261220-pdf">
+<link rel="stylesheet" href="admin-axis.css?v=20261221-custos">
 </head>
 <body>
 <div id="loginView" class="auth-view">
@@ -285,6 +285,7 @@
           <label>Fica na loja (R$)<input id="balanceStore" inputmode="decimal" placeholder="0,00"></label>
           <label>Reinvestimento (R$)<input id="balanceReinvest" inputmode="decimal" placeholder="0,00"></label>
           <div class="balance-actions"><button type="submit" id="balanceSave">Salvar saldos</button><button type="button" class="secondary" id="balanceCancel">Cancelar</button></div>
+          <p class="field-help balance-help">Reinvestimento: informe o valor que está agora no banco da loja. O painel tira dele os custos fixos da loja do mês.</p>
           <p id="balanceError" class="error" aria-live="polite"></p>
         </form>
         <div id="withdrawSplit" aria-live="polite"></div>
@@ -662,10 +663,10 @@
 <script src="dash-compare.js?v=20261105-evolucao"></script>
 <script src="chart-data.js?v=20261112-contagem-anonima"></script>
 <script src="goal-pace.js?v=20261218-meta"></script>
-<script src="profit-calc.js?v=20261221-saldos"></script>
+<script src="profit-calc.js?v=20261221-custos"></script>
 <script src="admin.js?v=20261219-financeiro"></script>
 <script src="admin-charts.js?v=20261219-nomes"></script>
-<script src="admin-costs.js?v=20261221-saldos"></script>
+<script src="admin-costs.js?v=20261221-custos"></script>
 <script src="report-calc.js?v=20261220-resumo"></script>
 <script src="report-pdf.js?v=20261220-resumo"></script>
 <script src="admin-report.js?v=20261220-resumo-pdf"></script>

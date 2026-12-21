@@ -743,17 +743,18 @@ function renderBalances(ready) {
     const when = x => { const d = new Date(x.at); return isNaN(d) ? "" : d.toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" }); };
     const card = (cls, name, x, sub) => `<div class="balance-card ${cls}"><span>${esc(name)}</span><strong>${x ? moneyHtml(x.amount) : "—"}</strong><small>${[].concat(sub).map(esc).join("<br>")}</small></div>`;
     // O que mudou desde a conferência, para o valor do cartão bater com o que foi informado.
-    const sub = (x, plus, plusLabel, minus, minusLabel) => !x ? "não conferido"
-        : [`conferido em ${when(x)}`, plus > 0 ? `+\u00a0${money(plus)} ${plusLabel}` : "", minus > 0 ? `−\u00a0${money(minus)} ${minusLabel}` : ""].filter(Boolean);
-    const storeSub = sub(b.store, b.store && b.store.sales, "de vendas", b.store && b.store.out, "de saídas");
-    const reinvestSub = sub(b.reinvest, b.reinvest && b.reinvest.in, "de retiradas", b.reinvest && b.reinvest.out, "de reposições e custos");
+    const line = (sign, v, label) => (v > 0.005 ? `${sign}\u00a0${money(v)} ${label}` : "");
+    const storeSub = !b.store ? "não conferido" : [`conferido em ${when(b.store)}`, line("+", b.store.sales, "de vendas"), line("−", b.store.out, "de saídas")].filter(Boolean);
+    // Reinvestimento: o banco conferido menos os custos fixos da loja do mês (pedido do dono).
+    const reinvestSub = !b.reinvest ? "não conferido" : [`conferido em ${when(b.reinvest)}`, line("+", b.reinvest.in, "de retiradas"), line("−", b.reinvest.fixed, "de custos fixos do mês"), line("−", b.reinvest.out - b.reinvest.fixed, "de reposições e custos")].filter(Boolean);
     setHTML(box, `<div class="balance-cards">${card("is-store", "Fica na loja", b.store, storeSub)}${card("is-reinvest", "Reinvestimento", b.reinvest, reinvestSub)}</div>
 ${balanceEditing ? "" : `<button type="button" class="secondary small-button balance-edit" data-click="editBalances">Conferir saldos</button>`}`);
 }
 function editBalances() {
     const b = balancesNow();
     $("balanceStore").value = b.store ? moneyInput(b.store.amount) : "";
-    $("balanceReinvest").value = b.reinvest ? moneyInput(b.reinvest.amount) : "";
+    // O campo pede o valor do banco: o do cartão com os custos fixos do mês de volta.
+    $("balanceReinvest").value = b.reinvest ? moneyInput(b.reinvest.amount + b.reinvest.fixed) : "";
     $("balanceError").textContent = "";
     balanceEditing = true;
     renderBalances(true);
