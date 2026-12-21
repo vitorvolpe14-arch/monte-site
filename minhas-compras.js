@@ -98,7 +98,7 @@ form.addEventListener("submit", async (event) => {
                 <div class="purchase-panel">
                     <h3>Resumo</h3>
                     <p>Subtotal <strong>${money(o.subtotal)}</strong></p>
-                    ${discount > 0 ? `<p>Desconto Pix <strong>-${money(discount)}</strong></p>` : ""}
+                    ${discount > 0 ? `<p>Desconto <strong>-${money(discount)}</strong></p>` : ""}
                     <p>Frete <strong>${money(o.shipping)}</strong></p>
                     <p class="purchase-total">Total <strong>${money(o.total)}</strong></p>
                 </div>
