@@ -326,15 +326,21 @@
     // Saldos conferidos: o dono informa quanto há de verdade no dinheiro da loja (InfinitePay) e
     // no reinvestimento; daí em diante a loja soma o líquido de cada venda e desconta retiradas e
     // custos pagos por ela; o reinvestimento soma as retiradas de reinvestimento e desconta as
-    // reposições e os custos pagos com ele. Lançamentos só com data contam se forem de depois do
-    // dia conferido, ou do mesmo dia e lançados depois de conferir.
+    // reposições e os custos pagos com ele. Contam os lançamentos com data de depois do dia
+    // conferido, ou do mesmo dia e lançados depois de conferir. O que já estava lançado quando o
+    // dono conferiu (até com data à frente, como uma retirada marcada para o fim do mês) já está no
+    // valor que ele informou: não conta de novo.
     // Cada venda nova soma o líquido (InfinitePay) e desconta o frete dos Correios e o custo por
     // venda (embalagem, Uber/motoboy), que a loja paga. As bolsas não entram: saem do reinvestimento.
     // sales: [{ time, net, freight }]. Sem saldo conferido: null.
     function balances({ balances: b = {}, sales = [], withdrawals = [], restocks = [], operatingCosts = [], saleCostRates = null } = {}) {
         const after = cp => {
             const at = Date.parse(cp.at), day = dayKey(at);
-            return (d, created) => { const x = dayOf(d); return x > day || (x === day && !!created && Date.parse(created) > at); };
+            return (d, created) => {
+                const x = dayOf(d), made = created ? Date.parse(created) : NaN;
+                if (Number.isFinite(made) && made <= at) return false;
+                return x > day || (x === day && Number.isFinite(made));
+            };
         };
         let store = null, reinvest = null;
         if (b && b.store) {

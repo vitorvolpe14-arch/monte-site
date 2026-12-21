@@ -327,6 +327,24 @@ test("saldos conferidos: a partir do valor real, soma o líquido das vendas e de
     assert.equal(P.balances({ balances: {}, sales }).store, null);
 });
 
+test("saldos conferidos: o que já estava lançado ao conferir não conta de novo (retirada marcada para o fim do mês)", () => {
+    // Conferido em 21/12 às 13:10 (Fortaleza): a retirada de R$ 1.500 para 31/12 já existia.
+    const at = "2026-12-21T16:10:51.043Z";
+    const balances = { store: { amount: 3680.94, at }, reinvest: { amount: 7328.51, at } };
+    const t = s => new Date(s).getTime();
+    const planned = { taken_on: "2026-12-31", kind: "reinvestimento", amount: 1500, created_at: "2026-12-19T02:37:06.255Z" };
+    const before = P.balances({ balances, withdrawals: [planned], sales: [{ time: t("2026-12-21T12:40:00-03:00"), net: 454.77 }], saleCostRates: { "2026-12": 17.5 } });
+    assert.equal(before.store.amount, 3680.94, "logo depois de conferir, o cartão mostra o que foi informado");
+    assert.equal(before.reinvest.amount, 7328.51);
+    // Lançada depois de conferir, a retirada do fim do mês sai da loja e entra no reinvestimento.
+    const later = P.balances({ balances, withdrawals: [planned, { ...planned, amount: 200, created_at: "2026-12-21T17:00:00Z" }, { taken_on: "2026-12-20", kind: "pessoal", amount: 90, created_at: "2026-12-21T17:05:00Z" }] });
+    assert.equal(later.store.amount, 3480.94, "só a de R$ 200 (a de 20/12, de antes do dia conferido, já estava no saldo)");
+    assert.equal(later.reinvest.amount, 7528.51);
+    // Venda depois de conferir continua somando.
+    const sale = P.balances({ balances, sales: [{ time: t("2026-12-21T15:00:00-03:00"), net: 454.77 }], saleCostRates: { "2026-12": 17.5 } });
+    assert.equal(sale.store.amount, 4118.21);
+});
+
 test("objetivos: o que foi guardado, quanto falta, por mês até a data e ritmo", () => {
     const goals = [
         { id: 1, name: "Máquina", target_amount: 5000, target_date: "2027-05-31" },
