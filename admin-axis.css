@@ -128,6 +128,8 @@ html[data-theme] .app button:focus-visible,html[data-theme] .modal button:focus-
 
 /* Animação "bolha": cresce no mouse, afunda ao tocar e solta uma onda do centro (admin-axis.js). */
 html[data-theme] .app button,html[data-theme] .modal button,html[data-theme] #loginForm button,html[data-theme] .upload-file-button{position:relative;overflow:hidden;transition:transform .5s cubic-bezier(.34,1.56,.64,1),background .2s ease,color .2s ease}
+/* O × de excluir foto continua por cima da miniatura (a regra acima o tiraria do lugar). */
+html[data-theme] .app button.image-remove,html[data-theme] .modal button.image-remove{position:absolute;width:30px;height:30px;font-size:18px;line-height:1}
 html[data-theme] .app button:not(:disabled):not(.link-button):not(.subtab):hover,html[data-theme] .modal button:not(:disabled):not(.link-button):hover,html[data-theme] #loginForm button:hover,html[data-theme] .upload-file-button:hover{transform:scale(1.04)}
 html[data-theme] .app button:not(:disabled):not(.link-button):active,html[data-theme] .modal button:not(:disabled):not(.link-button):active,html[data-theme] #loginForm button:active,html[data-theme] .upload-file-button:active{transform:scale(.94);transition-duration:.15s}
 html[data-theme] .app .todo-item:hover,html[data-theme] .app button.pipeline-step:hover,html[data-theme] .app .nav-button:hover,html[data-theme] .app .sidebar-bottom button:hover{transform:scale(1.02)}
