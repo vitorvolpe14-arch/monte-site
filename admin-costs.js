@@ -741,9 +741,12 @@ function renderBalances(ready) {
     if (form) form.hidden = !balanceEditing;
     const b = balancesNow();
     const when = x => { const d = new Date(x.at); return isNaN(d) ? "" : d.toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" }); };
-    const card = (cls, name, x, sub) => `<div class="balance-card ${cls}"><span>${esc(name)}</span><strong>${x ? moneyHtml(x.amount) : "—"}</strong><small>${esc(sub)}</small></div>`;
-    const storeSub = !b.store ? "não conferido" : b.store.sales ? `+ ${money(b.store.sales)} de vendas desde ${when(b.store)}` : `conferido em ${when(b.store)}`;
-    const reinvestSub = !b.reinvest ? "não conferido" : `conferido em ${when(b.reinvest)}`;
+    const card = (cls, name, x, sub) => `<div class="balance-card ${cls}"><span>${esc(name)}</span><strong>${x ? moneyHtml(x.amount) : "—"}</strong><small>${[].concat(sub).map(esc).join("<br>")}</small></div>`;
+    // O que mudou desde a conferência, para o valor do cartão bater com o que foi informado.
+    const sub = (x, plus, plusLabel, minus, minusLabel) => !x ? "não conferido"
+        : [`conferido em ${when(x)}`, plus > 0 ? `+\u00a0${money(plus)} ${plusLabel}` : "", minus > 0 ? `−\u00a0${money(minus)} ${minusLabel}` : ""].filter(Boolean);
+    const storeSub = sub(b.store, b.store && b.store.sales, "de vendas", b.store && b.store.out, "de saídas");
+    const reinvestSub = sub(b.reinvest, b.reinvest && b.reinvest.in, "de retiradas", b.reinvest && b.reinvest.out, "de reposições e custos");
     setHTML(box, `<div class="balance-cards">${card("is-store", "Fica na loja", b.store, storeSub)}${card("is-reinvest", "Reinvestimento", b.reinvest, reinvestSub)}</div>
 ${balanceEditing ? "" : `<button type="button" class="secondary small-button balance-edit" data-click="editBalances">Conferir saldos</button>`}`);
 }
