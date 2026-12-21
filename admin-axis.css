@@ -663,7 +663,7 @@ html[data-theme] .balance-form[hidden]{display:none}
 html[data-theme] .balance-form label{display:grid;gap:6px;min-width:0}
 html[data-theme] .balance-form input{width:100%;min-width:0}
 html[data-theme] .balance-actions{display:flex;gap:8px}
-html[data-theme] .balance-form .error{grid-column:1 / -1;margin:0}
+html[data-theme] .balance-form .error,html[data-theme] .balance-form .balance-help{grid-column:1 / -1;margin:0}
 html[data-theme] .balance-form .error:empty{display:none}
 @media (max-width:640px){
   html[data-theme] .balance-card{padding:14px}
