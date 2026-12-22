@@ -714,6 +714,7 @@
         return null;
     }
     const differentKind = (a, b) => { const x = payKind(a), y = payKind(b); return x && y && x !== y ? 1 : 0; };
+    const sameKind = (a, b) => { const x = payKind(a); return !!x && x === payKind(b); };
 
     // Liga cada transação aprovada do relatório a uma venda registrada.
     // transactions: linhas do relatório (data, hora, tipo, valor).
@@ -722,8 +723,10 @@
     // Regras, da mais forte para a mais fraca:
     //   site: mesmo valor e até 20 min de diferença; depois mesmo valor em até 2 dias.
     //   loja: mesmo valor no mesmo dia; mesmo valor em até 3 dias; até 5 centavos de diferença
-    //         em até 3 dias; e por fim uma venda da Olist paga em duas cobranças (mesmo dia ou
-    //         dia seguinte) que somam o valor dela.
+    //         em até 3 dias; até R$ 1,00 de diferença no mesmo dia e na mesma forma de pagamento;
+    //         e por fim uma venda da Olist paga em duas cobranças (mesmo dia ou dia seguinte)
+    //         que somam o valor dela, ou (só no mesmo dia e na mesma forma) o preço cheio das
+    //         bolsas (sales[j].full): a venda foi lançada com um desconto que não foi dado.
     //   Em cada regra, a venda com a mesma forma de pagamento da cobrança (Pix ou cartão, em
     //   sales[j].method) vem antes: duas vendas de mesmo valor no dia não trocam de cobrança.
     // Devolve txSale[i] (índice da venda ou -1), txKind[i] ("exato", "centavos", "dividido") e
@@ -738,7 +741,7 @@
         const pairs = [];
         transactions.forEach((tx, i) => {
             const site = isSiteTx(tx), m = bySite[site ? 1 : 0], c = cents(tx.valor), t = txTime(tx), day = dayNumber(tx.data);
-            for (let d = site ? 0 : -5; d <= (site ? 0 : 5); d++) {
+            for (let d = site ? 0 : -100; d <= (site ? 0 : 100); d++) {
                 for (const j of m.get(c + d) || []) {
                     const s = sales[j];
                     const other = differentKind(tx.meio, s.method);
@@ -750,7 +753,8 @@
                         const days = Math.abs(dayNumber(s.day) - day);
                         if (days > 3) continue;
                         if (d === 0) pairs.push([days === 0 ? 0 : 1, other, days, i, j]);
-                        else pairs.push([2, other, days * 10 + Math.abs(d), i, j]);
+                        else if (Math.abs(d) <= 5) pairs.push([2, other, days * 10 + Math.abs(d), i, j]);
+                        else if (days === 0 && sameKind(tx.meio, s.method)) pairs.push([3, other, Math.abs(d), i, j]);
                     }
                 }
             }
@@ -760,15 +764,12 @@
         for (const [tier, , , i, j] of pairs) {
             if (txSale[i] >= 0 || saleTx[j].length) continue;
             txSale[i] = j;
-            txKind[i] = tier === 2 ? "centavos" : "exato";
+            txKind[i] = tier >= 2 ? "centavos" : "exato";
             saleTx[j].push(i);
         }
         // Venda da loja paga em duas cobranças.
         const loose = transactions.map((tx, i) => i).filter(i => txSale[i] < 0 && !isSiteTx(transactions[i]));
-        sales.forEach((s, j) => {
-            if (s.site || saleTx[j].length) return;
-            const target = cents(s.amount), day = dayNumber(s.day);
-            const near = loose.filter(i => txSale[i] < 0 && Math.abs(dayNumber(transactions[i].data) - day) <= 1 && cents(transactions[i].valor) < target);
+        const split = (j, target, near) => {
             for (let a = 0; a < near.length; a++) {
                 for (let b = a + 1; b < near.length; b++) {
                     const ia = near[a], ib = near[b];
@@ -780,6 +781,17 @@
                     }
                 }
             }
+        };
+        const free = (day, days, target) => loose.filter(i => txSale[i] < 0 && Math.abs(dayNumber(transactions[i].data) - day) <= days && cents(transactions[i].valor) < target);
+        sales.forEach((s, j) => {
+            if (s.site || saleTx[j].length) return;
+            const target = cents(s.amount);
+            split(j, target, free(dayNumber(s.day), 1, target));
+        });
+        sales.forEach((s, j) => {
+            const target = cents(s.full || 0);
+            if (s.site || saleTx[j].length || target <= cents(s.amount)) return;
+            split(j, target, free(dayNumber(s.day), 0, target).filter(i => sameKind(transactions[i].meio, s.method)));
         });
         return { txSale, txKind, saleTx };
     }

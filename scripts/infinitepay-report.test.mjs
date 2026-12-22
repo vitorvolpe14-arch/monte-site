@@ -175,6 +175,40 @@ test("cruzamento: duas vendas da Olist de mesmo valor no dia, a cobrança vai pa
     assert.deepEqual(R.matchTransactions(transactions, [{ site: false, day: "2026-12-18", amount: 479.55 }]).txSale, [0]);
 });
 
+test("cruzamento: no mesmo dia e na mesma forma de pagamento, até R$ 1,00 de diferença é a mesma venda", () => {
+    // Casos reais: nº 255 (16/12, R$ 482,10 na Olist, Pix de R$ 482,00) e nº 256 (17/12, R$ 986,95, crédito de R$ 985,98).
+    const transactions = [
+        { data: "2026-12-16", hora: "15:15", meio: "Pix", tipo: "Conta Inteligente", valor: 482 },
+        { data: "2026-12-17", hora: "15:51", meio: "Crédito", tipo: "Link de Pagamento", valor: 985.98 }
+    ];
+    const sales = [
+        { site: false, day: "2026-12-16", amount: 482.1, method: "INFINITY PIX", ref: "255" },
+        { site: false, day: "2026-12-17", amount: 986.95, method: "INFINITY CREDITO-DEBITO", ref: "256" }
+    ];
+    const m = R.matchTransactions(transactions, sales);
+    assert.deepEqual(m.txSale, [0, 1]);
+    assert.deepEqual(m.txKind, ["centavos", "centavos"]);
+    const alone = (tx, sale) => R.matchTransactions([{ ...transactions[0], ...tx }], [{ ...sales[0], ...sale }]).txSale;
+    assert.deepEqual(alone({}, { day: "2026-12-17" }), [-1], "em outro dia, não");
+    assert.deepEqual(alone({}, { method: "INFINITY CREDITO-DEBITO" }), [-1], "em outra forma de pagamento, não");
+    assert.deepEqual(alone({}, { method: null }), [-1], "sem a forma de pagamento, não");
+    assert.deepEqual(alone({ valor: 481 }, {}), [-1], "mais de R$ 1,00, não");
+    // A venda de valor igual vem antes da de valor parecido.
+    assert.deepEqual(R.matchTransactions([transactions[0]], [sales[0], { ...sales[0], amount: 482 }]).txSale, [1]);
+});
+
+test("cruzamento: dois pagamentos no dia que somam o preço cheio das bolsas são a venda lançada com desconto", () => {
+    // Caso real: nº 260 (18/12, bolsa de R$ 489,00 lançada por R$ 479,55), paga em dois Pix de R$ 244,50.
+    const pix = hora => ({ data: "2026-12-18", hora, meio: "Pix", tipo: "Conta Inteligente", valor: 244.5 });
+    const sale = { site: false, day: "2026-12-18", amount: 479.55, full: 489, method: "INFINITY PIX", ref: "260" };
+    const m = R.matchTransactions([pix("19:48"), pix("19:53")], [sale]);
+    assert.deepEqual(m.txSale, [0, 0]);
+    assert.deepEqual(m.txKind, ["dividido", "dividido"]);
+    assert.deepEqual(R.matchTransactions([pix("19:48"), pix("19:53")], [{ ...sale, day: "2026-12-19" }]).txSale, [-1, -1], "só no mesmo dia");
+    assert.deepEqual(R.matchTransactions([pix("19:48"), pix("19:53")], [{ ...sale, method: "INFINITY CREDITO-DEBITO" }]).txSale, [-1, -1], "só na mesma forma");
+    assert.deepEqual(R.matchTransactions([pix("19:48")], [sale]).txSale, [-1]);
+});
+
 test("forma de pagamento: Pix, cartão ou desconhecida", () => {
     assert.equal(R.payKind("Pix"), "pix");
     assert.equal(R.payKind("INFINITY PIX"), "pix");
