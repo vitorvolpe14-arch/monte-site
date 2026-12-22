@@ -233,7 +233,21 @@ test("sino do painel: todos os elementos que admin-push.js usa existem no admin.
     assert.ok(ids.length > 8, ids.join(" "));
     for (const id of ids) assert.match(html, new RegExp('id="' + id + '"'), "falta #" + id + " no admin.html");
     const values = [...html.matchAll(/<label class="push-topic"><input type="checkbox" value="([a-z]+)"/g)].map(m => m[1]);
-    assert.deepEqual(values, ["sales", "pending", "security"]);
+    assert.deepEqual(values, ["sales", "pending", "security", "report"], "os mesmos assuntos de PUSH_TOPICS (backend/web-push.js)");
     const pushScript = html.indexOf('<script src="admin-push.js?v=');
     assert.ok(pushScript > html.indexOf('<script src="admin.js?'), "admin-push.js precisa vir depois do admin.js");
+});
+
+test("Relatório de Vendas da InfinitePay: o envio do PDF fica no Lucro real e na aba Relatório", () => {
+    // Sem o botão, o painel fica com as taxas estimadas e os valores param de bater com a conta.
+    assert.match(html, /<input type="file" id="ipReportFile" accept="application\/pdf,\.pdf" hidden>/);
+    assert.match(html, /id="ipReportStatus"/);
+    assert.match(html, /id="reportIpStatus"/);
+    const dash = html.slice(html.indexOf('id="dashboardSection"'), html.indexOf('id="productsSection"'));
+    const report = html.slice(html.indexOf('id="reportSection"'));
+    assert.match(dash, /class="[^"]*ip-report-button[^"]*"/);
+    assert.match(report, /class="[^"]*ip-report-button[^"]*"/);
+    assert.ok(html.indexOf("infinitepay-report.js") < html.indexOf("admin.js?"), "o leitor do PDF carrega antes do admin.js");
+    const js = read("admin.js");
+    assert.match(js, /querySelectorAll\("\.ip-report-button"\)\.forEach\(b=>b\.addEventListener\("click",\(\)=>input\.click\(\)\)\)/);
 });

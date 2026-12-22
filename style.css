@@ -8364,3 +8364,21 @@ html.section-page main#inicio .products-grid > .product-card {
         gap: 28px 10px !important;
     }
 }
+
+/* =====================================================
+   VALOR NO PIX — abaixo do preço de cada peça, com os
+   descontos do site e do Pix somados: menor que o preço,
+   mas em preto forte para dar para ler (branco no fundo
+   preto da SALE).
+===================================================== */
+.pix-price {
+    display: block;
+    margin-top: 5px;
+    font-size: 11px;
+    line-height: 1.45;
+    letter-spacing: .02em;
+    font-weight: 600;
+    color: #000;
+}
+.pix-price[hidden] { display: none; }
+.sale-section .pix-price { color: #fff; }

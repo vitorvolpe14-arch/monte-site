@@ -245,6 +245,18 @@
         if (hasOrder(id)) showOrder(id);
     }
 
+    /* ---------- Toque no aviso do relatório do mês: abre a aba Relatório ---------- */
+    function reportMonthFrom(url) {
+        var match = /#relatorio=(\d{4}-\d{2})\b/.exec(String(url || ""));
+        return match ? match[1] : null;
+    }
+    async function openReportFromNotification(month) {
+        for (var i = 0; i < 600 && !appVisible(); i++) await wait(500);
+        if (!appVisible()) return;
+        closeModal();
+        if (typeof window.openReport === "function") window.openReport(month);
+    }
+
     document.addEventListener("DOMContentLoaded", function () {
         var bell = el("pushButton");
         if (bell) bell.addEventListener("click", openModal);
@@ -272,6 +284,11 @@
             history.replaceState(null, "", location.pathname + location.search);
             openOrderFromNotification(id, false);
         }
+        var month = reportMonthFrom(location.hash);
+        if (month) {
+            history.replaceState(null, "", location.pathname + location.search);
+            openReportFromNotification(month);
+        }
         // App já aberto: o service worker pede para abrir o pedido.
         if ("serviceWorker" in navigator) {
             navigator.serviceWorker.addEventListener("message", function (event) {
@@ -279,6 +296,8 @@
                 if (data.type !== "monte-open") return;
                 var orderId = orderIdFrom(data.url);
                 if (orderId) openOrderFromNotification(orderId, true);
+                var reportMonth = reportMonthFrom(data.url);
+                if (reportMonth) openReportFromNotification(reportMonth);
             });
         }
     });

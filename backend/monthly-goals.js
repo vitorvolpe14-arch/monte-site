@@ -49,4 +49,20 @@ function applyMonthlyGoal(stored, body) {
     return { value: normalizeMonthlyGoals({ goals }) };
 }
 
-module.exports = { MONTHLY_GOALS_KEY, MONTHLY_GOAL_MAX, isGoalMonth, goalValue, normalizeMonthlyGoals, applyMonthlyGoal };
+// Pedido do painel { goals: { "2027-01": 16200, … } } → várias metas de uma vez (Financeiro →
+// Projeção do semestre → "Usar como meta de cada mês"). Troca só os meses enviados; os outros ficam.
+function applyMonthlyGoals(stored, body) {
+    const source = body && body.goals;
+    if (!source || typeof source !== "object" || Array.isArray(source)) return { error: "Metas inválidas." };
+    const months = Object.keys(source);
+    if (!months.length || months.length > 24) return { error: "Envie de 1 a 24 meses." };
+    const goals = { ...normalizeMonthlyGoals(stored).goals };
+    for (const month of months) {
+        const value = goalValue(source[month]);
+        if (!isGoalMonth(month) || value === null) return { error: "Mês ou valor inválido: " + String(month).slice(0, 10) + "." };
+        goals[month] = value;
+    }
+    return { value: normalizeMonthlyGoals({ goals }) };
+}
+
+module.exports = { MONTHLY_GOALS_KEY, MONTHLY_GOAL_MAX, isGoalMonth, goalValue, normalizeMonthlyGoals, applyMonthlyGoal, applyMonthlyGoals };

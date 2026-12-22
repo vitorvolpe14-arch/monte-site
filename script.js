@@ -291,11 +291,15 @@ function createProductCard(product) {
                 ${priceHTML}
             </div>
 
+            ${pixPriceSlot(product)}
+
             ${product.presale && !isOutOfStock ? '<div class="presale-card-cta">Garanta a sua!</div>' : ""}
 
         </div>
 
     `);
+
+    refreshPriceLines(card);
 
     const productImageFrame = card.querySelector(".product-image");
     const productImageElement = card.querySelector(".product-image img");
@@ -1045,9 +1049,11 @@ function openProductModal(productId) {
         priceHTML = '<span class="old-price">' + formatPrice(selectedProduct.oldPrice) + '</span>' +
             '<span class="sale-price">' + formatPrice(selectedProduct.price) + '</span>';
     }
-    // Parcela sem juros logo abaixo do preço (a vitrine mostra só o preço).
-    if (Number(selectedProduct.price) > 0) priceHTML += '<span class="modal-installments">' + installmentText(selectedProduct.price) + '</span>';
+    // Parcela sem juros logo abaixo do preço (só na página da bolsa) e o valor no Pix.
+    if (Number(selectedProduct.price) > 0) priceHTML += `<span class="modal-installments" data-installments="${Number(selectedProduct.price)}"></span>`;
+    priceHTML += pixPriceSlot(selectedProduct, "span");
     setHTML(document.getElementById("modalPrice"), priceHTML);
+    refreshPriceLines(document.getElementById("modalPrice"));
 
     // Produtos da Sale não acompanham dustbag: o aviso aparece ao abrir qualquer um deles.
     const saleNotice = document.getElementById("modalSaleNotice");
@@ -1739,18 +1745,20 @@ function getCartSubtotal() {
 }
 
 // Frete grátis só na entrega MONTÊ (Fortaleza e região metropolitana), a partir de um valor
-// em peças (preço de tabela, antes do Pix e do cupom; o frete não conta), e o desconto do
-// Pix nas peças. Os dois são editados no painel (aba Promoções) e chegam por /api/promocoes
+// em peças (preço de tabela, antes dos descontos e do cupom; o frete não conta), o desconto
+// do Pix nas peças e o desconto do site em todas as peças, sem cupom, no Pix e no cartão (no
+// Pix os dois se somam). São editados no painel (aba Promoções) e chegam por /api/promocoes
 // (applyStoreBenefits); estes são os valores até a resposta chegar. O servidor aplica as
 // mesmas regras e é ele que define o valor cobrado.
 let FREE_SHIPPING_ENABLED = true;
 let FREE_SHIPPING_MIN = 599;
 let PIX_DISCOUNT_PERCENT = 5;
+let SITE_DISCOUNT_PERCENT = 0;
 const FREE_SHIPPING_OPTION_IDS = ["monte-fortaleza", "monte-regiao-metropolitana"];
 
-// Desconto do Pix em uma unidade, em centavos (mesma conta do servidor).
-function pixUnitDiscountCents(unitCents) {
-    return PIX_DISCOUNT_PERCENT > 0 ? unitCents - Math.round(unitCents * (100 - PIX_DISCOUNT_PERCENT) / 100) : 0;
+// Preço de uma unidade com "percent" de desconto, em centavos (mesma conta do servidor).
+function discountedUnitCents(unitCents, percent) {
+    return percent > 0 ? Math.round(unitCents * (100 - percent) / 100) : unitCents;
 }
 
 // Valor do Pix que a InfinitePay cobra, em centavos (mesma conta do servidor,
@@ -1791,16 +1799,20 @@ function applyStoreBenefits(benefits) {
         FREE_SHIPPING_MIN = Number(shipping.min_subtotal) || FREE_SHIPPING_MIN;
     }
     if (pix) PIX_DISCOUNT_PERCENT = pix.enabled === false ? 0 : Number(pix.percent) || 0;
+    const site = benefits?.site_discount;
+    SITE_DISCOUNT_PERCENT = site?.enabled ? Number(site.percent) || 0 : 0;
     const pixOn = PIX_DISCOUNT_PERCENT > 0;
+    // O que a cliente vê no Pix: os dois descontos somados.
+    const pixTotalPercent = Number((PIX_DISCOUNT_PERCENT + SITE_DISCOUNT_PERCENT).toFixed(2));
     const setText = (name, text) => document.querySelectorAll(`[data-benefit="${name}"]`).forEach(el => { el.textContent = text; });
     const show = (name, visible) => document.querySelectorAll(`[data-benefit-show="${name}"]`).forEach(el => { el.hidden = !visible; });
     setText("shipping-bar", `FRETE GRÁTIS EM FORTALEZA E REGIÃO A PARTIR DE ${shortPrice(FREE_SHIPPING_MIN)}`);
     setText("shipping-benefit", FREE_SHIPPING_ENABLED ? `Frete grátis em Fortaleza e região acima de ${shortPrice(FREE_SHIPPING_MIN)}.` : "Envio com rastreio.");
-    setText("pix-bar", `${percentText(PIX_DISCOUNT_PERCENT)} OFF NO PIX`);
-    setText("pix-badge", `${percentText(PIX_DISCOUNT_PERCENT)} OFF`);
-    setText("pix-trust", `Pix com ${percentText(PIX_DISCOUNT_PERCENT)} OFF`);
+    setText("pix-bar", `${percentText(pixTotalPercent)} OFF NO PIX`);
+    setText("pix-badge", `${percentText(pixTotalPercent)} OFF`);
+    setText("pix-trust", `Pix com ${percentText(pixTotalPercent)} OFF`);
     setText("payment-hint", [
-        pixOn ? "O desconto do Pix vale para as peças." : "",
+        SITE_DISCOUNT_PERCENT > 0 ? "Os descontos valem para as peças." : pixOn ? "O desconto do Pix vale para as peças." : "",
         FREE_SHIPPING_ENABLED ? `Frete grátis em Fortaleza e região a partir de ${shortPrice(FREE_SHIPPING_MIN)}.` : ""
     ].filter(Boolean).join(" "));
     show("shipping", FREE_SHIPPING_ENABLED);
@@ -1825,8 +1837,42 @@ const couponEligibleItem = (coupon, item) => !(coupon?.exclude_sale && isSaleIte
 // O cupom desconta em alguma peça da sacola.
 const couponFitsCart = coupon => cart.some(item => Number(item.quantity || 0) > 0 && couponEligibleItem(coupon, item));
 
-// Totais do checkout. Mesmo cálculo do servidor: desconto do Pix por unidade, arredondado em
-// centavos; o cupom vale nas peças (depois do Pix) e o frete fica integral. No Pix, o total é o
+// Quanto uma peça sai no Pix, em centavos, sem cupom, como o checkout cobraria se ela fosse
+// sozinha na sacola (sem o frete): os descontos do site e do Pix somados, com os centavos da
+// InfinitePay (mesma conta de checkoutTotals). null sem desconto no Pix.
+function pixPriceCents(price) {
+    const unitCents = Math.round(Number(price) * 100);
+    if (!(unitCents > 0) || !(PIX_DISCOUNT_PERCENT > 0)) return null;
+    return infinitePayPixTotalCents(
+        discountedUnitCents(unitCents, SITE_DISCOUNT_PERCENT),
+        discountedUnitCents(unitCents, SITE_DISCOUNT_PERCENT + PIX_DISCOUNT_PERCENT)
+    );
+}
+
+// Lugar do valor no Pix abaixo do preço. Fica vazio (e escondido) sem desconto no Pix.
+function pixPriceSlot(product, tag = "div") {
+    if (!(Number(product?.price) > 0)) return "";
+    return `<${tag} class="pix-price" data-pix-price="${Number(product.price)}" hidden></${tag}>`;
+}
+
+// Preenche, dentro de "root", o valor no Pix de cada peça e a parcela da página da bolsa (no
+// cartão, com o desconto do site). Roda de novo quando os benefícios chegam do servidor.
+function refreshPriceLines(root = document) {
+    root.querySelectorAll("[data-pix-price]").forEach(el => {
+        const cents = pixPriceCents(el.dataset.pixPrice);
+        el.hidden = !cents;
+        el.textContent = cents ? `${formatPrice(cents / 100)} no\u00a0Pix` : "";
+    });
+    root.querySelectorAll("[data-installments]").forEach(el => {
+        const cardCents = discountedUnitCents(Math.round(Number(el.dataset.installments) * 100), SITE_DISCOUNT_PERCENT);
+        el.textContent = installmentText(cardCents / 100) +
+            (SITE_DISCOUNT_PERCENT > 0 ? ` com ${percentText(SITE_DISCOUNT_PERCENT)}\u00a0off` : "");
+    });
+}
+
+// Totais do checkout. Mesmo cálculo do servidor: desconto do site (e, no Pix, somado ao do
+// Pix) por unidade, arredondado em centavos; o cupom vale nas peças (depois dos descontos) e o
+// frete fica integral. No Pix, o total é o
 // que a InfinitePay cobra (infinitePayPixTotalCents): os centavos de diferença entram no desconto.
 // Com "method", calcula como se a cliente tivesse escolhido essa forma de pagamento.
 function checkoutTotals(subtotal = getCartSubtotal(), method) {
@@ -1836,15 +1882,19 @@ function checkoutTotals(subtotal = getCartSubtotal(), method) {
         selectedPaymentMethod ||
         "pix";
     const unitCents = item => Math.round(Number(item.price || 0) * 100);
-    const fullCents = cart.reduce((sum, item) => sum + unitCents(item) * Number(item.quantity || 0), 0);
+    // Preço de cada unidade no cartão (desconto do site) e no Pix (site e Pix somados).
+    const cardUnit = item => discountedUnitCents(unitCents(item), SITE_DISCOUNT_PERCENT);
+    const pixUnit = item => discountedUnitCents(unitCents(item), SITE_DISCOUNT_PERCENT + PIX_DISCOUNT_PERCENT);
+    const sumCents = unit => cart.reduce((sum, item) => sum + unit(item) * Number(item.quantity || 0), 0);
+    const fullCents = sumCents(unitCents);
+    const cardCents = sumCents(cardUnit);
     // Cupom "não vale na SALE": o desconto sai só das peças fora da SALE (mesma conta do
     // servidor, backend/coupon-discount.js).
     const couponFor = withPix => {
         if (!appliedCoupon) return 0;
         const eligible = cart.filter(item => couponEligibleItem(appliedCoupon, item));
         const baseCents = eligible.reduce((sum, item) => {
-            const cents = unitCents(item);
-            return sum + (withPix ? cents - pixUnitDiscountCents(cents) : cents) * Number(item.quantity || 0);
+            return sum + (withPix ? pixUnit(item) : cardUnit(item)) * Number(item.quantity || 0);
         }, 0);
         const units = eligible.reduce((sum, item) => sum + Number(item.quantity || 0), 0);
         if (baseCents <= 0) return 0;
@@ -1854,32 +1904,34 @@ function checkoutTotals(subtotal = getCartSubtotal(), method) {
             : Math.round(value * 100);
         return Math.max(0, Math.min(raw, baseCents - units * COUPON_MIN_UNIT_CENTS));
     };
-    let pixDiscountCents = paymentMethod === "pix"
-        ? cart.reduce((sum, item) => sum + pixUnitDiscountCents(unitCents(item)) * Number(item.quantity || 0), 0)
-        : 0;
-    const productCents = fullCents - pixDiscountCents;
+    // siteDiscount vale nas duas formas; pixDiscount é o que o Pix tira a mais.
+    const siteDiscountCents = fullCents - cardCents;
+    let pixDiscountCents = paymentMethod === "pix" ? cardCents - sumCents(pixUnit) : 0;
+    const productCents = cardCents - pixDiscountCents;
     const couponCents = couponFor(pixDiscountCents > 0);
     if (pixDiscountCents > 0) {
         const shippingCents = Math.round(Number(shipping || 0) * 100);
-        const linkCents = fullCents - couponFor(false) + shippingCents;
+        const linkCents = cardCents - couponFor(false) + shippingCents;
         const pixCents = productCents - couponCents + shippingCents;
         pixDiscountCents += pixCents - infinitePayPixTotalCents(linkCents, pixCents);
     }
+    const siteDiscount = siteDiscountCents / 100;
     const pixDiscount = pixDiscountCents / 100;
     const couponDiscount = couponCents / 100;
     return {
         subtotal,
         shipping,
+        siteDiscount,
         pixDiscount,
         couponDiscount,
-        total: Number((subtotal - pixDiscount - couponDiscount + shipping).toFixed(2)),
+        total: Number((subtotal - siteDiscount - pixDiscount - couponDiscount + shipping).toFixed(2)),
         paymentMethod
     };
 }
 
 function updatePaymentSummary(subtotal = getCartSubtotal()) {
     const totals = checkoutTotals(subtotal);
-    const { shipping, pixDiscount, couponDiscount, paymentMethod } = totals;
+    const { shipping, siteDiscount, pixDiscount, couponDiscount, paymentMethod } = totals;
     const checkoutTotal = totals.total;
 
     selectedPaymentMethod = paymentMethod;
@@ -1887,20 +1939,21 @@ function updatePaymentSummary(subtotal = getCartSubtotal()) {
     const checkoutElement = document.getElementById("checkoutTotal");
     if (checkoutElement) checkoutElement.textContent = formatPrice(checkoutTotal);
 
-    // Opção Cartão: a parcela sem juros do total no cartão (sem o desconto do Pix).
+    // Opção Cartão: a parcela sem juros do total no cartão (só com o desconto do site).
     const cardInstallments = document.getElementById("cardInstallments");
     if (cardInstallments) {
         const cardTotal = checkoutTotals(subtotal, "credit_card").total;
         cardInstallments.textContent = (cardTotal > 0 ? installmentText(cardTotal) : `${INTEREST_FREE_INSTALLMENTS}x sem juros`) +
-            ` · até ${MAX_INSTALLMENTS}x`;
+            ` · até ${MAX_INSTALLMENTS}x` + (SITE_DISCOUNT_PERCENT > 0 ? ` · ${percentText(SITE_DISCOUNT_PERCENT)} off` : "");
     }
 
     const discountElement = document.getElementById("checkoutDiscount");
     if (discountElement) {
-        discountElement.textContent = pixDiscount > 0
-            ? `Desconto Pix: -${formatPrice(pixDiscount)}`
+        const discount = Number((siteDiscount + pixDiscount).toFixed(2));
+        discountElement.textContent = discount > 0
+            ? `${pixDiscount > 0 ? "Desconto Pix" : "Desconto"}: -${formatPrice(discount)}`
             : "";
-        discountElement.style.display = pixDiscount > 0 ? "block" : "none";
+        discountElement.style.display = discount > 0 ? "block" : "none";
     }
 
     // O frete pode virar grátis (ou deixar de ser) quando a sacola muda.
@@ -1925,7 +1978,7 @@ function updatePaymentSummary(subtotal = getCartSubtotal()) {
 
     renderCouponStatus(couponDiscount);
     renderCheckoutNote(totals);
-    renderCheckoutExtras({ subtotal, shipping, pixDiscount, couponDiscount, paymentMethod });
+    renderCheckoutExtras({ subtotal, shipping, siteDiscount, pixDiscount, couponDiscount, paymentMethod });
 }
 
 function couponLabel(coupon) {
@@ -2043,6 +2096,7 @@ async function loadStorePromotions() {
         const body = await response.json();
         storePromotions = Array.isArray(body?.promotions) ? body.promotions : [];
         if (body?.benefits) applyStoreBenefits(body.benefits);
+        refreshPriceLines();
         // A barra do topo anuncia os avisos escritos no painel ou, sem eles, os das promoções no ar
         // (mesma escolha do servidor, que já entrega a página com o primeiro aviso).
         const panelMessages = Array.isArray(body?.top_bar?.messages) ? body.top_bar.messages
@@ -3965,16 +4019,18 @@ function renderCheckoutNote(summary) {
 
     setNoteText("noteSubtotal", cart.length ? formatPrice(totals.subtotal) : "");
     setNoteText("noteShipping", selectedShippingOption ? `${selectedShippingOption.name} · ${shippingPriceLabel(selectedShippingOption)}` : "");
+    const discount = Number((totals.siteDiscount + totals.pixDiscount).toFixed(2));
     const discountRow = document.getElementById("noteDiscountRow");
-    if (discountRow) discountRow.hidden = !(totals.pixDiscount > 0);
-    setNoteText("noteDiscount", totals.pixDiscount > 0 ? "-" + formatPrice(totals.pixDiscount) : "");
+    if (discountRow) discountRow.hidden = !(discount > 0);
+    setNoteText("noteDiscountLabel", totals.pixDiscount > 0 ? "Desconto Pix" : "Desconto");
+    setNoteText("noteDiscount", discount > 0 ? "-" + formatPrice(discount) : "");
     const couponRow = document.getElementById("noteCouponRow");
     if (couponRow) couponRow.hidden = !(totals.couponDiscount > 0);
     setNoteText("noteCouponLabel", appliedCoupon ? "Cupom " + appliedCoupon.code : "Cupom");
     setNoteText("noteCoupon", totals.couponDiscount > 0 ? "-" + formatPrice(totals.couponDiscount) : "");
-    setNoteText("notePayment", totals.paymentMethod === "pix"
-        ? (PIX_DISCOUNT_PERCENT > 0 ? `Pix · ${percentText(PIX_DISCOUNT_PERCENT)} off nas peças` : "Pix")
-        : "Cartão de crédito");
+    const offPercent = Number((SITE_DISCOUNT_PERCENT + (totals.paymentMethod === "pix" ? PIX_DISCOUNT_PERCENT : 0)).toFixed(2));
+    setNoteText("notePayment", (totals.paymentMethod === "pix" ? "Pix" : "Cartão de crédito") +
+        (offPercent > 0 ? ` · ${percentText(offPercent)} off nas peças` : ""));
     setNoteText("noteTotal", formatPrice(totals.total));
 
     const signature = [noteValue("customerName"), noteValue("customerCpf"), address, cart.length, totals.total].join("|");
@@ -4186,8 +4242,8 @@ function updateCheckoutProgress() {
     });
 }
 
-function renderCheckoutExtras({ subtotal, shipping, pixDiscount, couponDiscount = 0, paymentMethod }) {
-    // O mesmo desconto que aparece no total quando o Pix está escolhido.
+function renderCheckoutExtras({ subtotal, shipping, siteDiscount = 0, pixDiscount, couponDiscount = 0, paymentMethod }) {
+    // O que o Pix tira a mais que o cartão; com o Pix escolhido, mostra o desconto inteiro.
     const potential = checkoutTotals(subtotal, "pix").pixDiscount;
 
     const perk = document.getElementById("pixPerk");
@@ -4197,8 +4253,8 @@ function renderCheckoutExtras({ subtotal, shipping, pixDiscount, couponDiscount 
         perk.hidden = !(cart.length && potential > 0);
         perk.classList.toggle("is-active", paymentMethod === "pix");
         setHTML(perkText, paymentMethod === "pix"
-            ? `Pix selecionado: você economiza <strong>${formatPrice(potential)}</strong>`
-            : `Pagando no Pix você economiza <strong>${formatPrice(potential)}</strong>`);
+            ? `Pix selecionado: você economiza <strong>${formatPrice(Number((siteDiscount + pixDiscount).toFixed(2)))}</strong>`
+            : `Pagando no Pix você economiza ${siteDiscount > 0 ? "mais " : ""}<strong>${formatPrice(potential)}</strong>`);
         if (perkButton) perkButton.hidden = paymentMethod === "pix";
     }
 

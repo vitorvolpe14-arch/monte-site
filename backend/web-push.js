@@ -17,7 +17,7 @@ const randomBytes = n => {
     return bytes;
 };
 
-const PUSH_TOPICS = ["sales", "pending", "security"];
+const PUSH_TOPICS = ["sales", "pending", "security", "report"];
 const RECORD_SIZE = 4096;
 const VAPID_EXPIRES_SECONDS = 12 * 60 * 60;
 const MAX_ENDPOINT_LENGTH = 1000;
@@ -189,8 +189,21 @@ function securityPushMessage(subject, message) {
     return { title: clip("Segurança: " + subject, 80), body: clip(message), url: "/admin", tag: "seguranca" };
 }
 
+// Último dia do mês: o toque abre a aba Relatório do painel nesse mês ("AAAA-MM").
+const MONTHS = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
+function reportPushMessage(month) {
+    const m = /^(\d{4})-(\d{2})$/.exec(String(month || ""));
+    const label = m ? MONTHS[Number(m[2]) - 1] + " de " + m[1] : "este mês";
+    return {
+        title: "Relatório de " + label,
+        body: "O mês da MONTÊ está fechando. Toque para ver vendas, lucro, reposições e custos em gráficos.",
+        url: "/admin#relatorio=" + (m ? m[0] : ""),
+        tag: "relatorio-" + (m ? m[0] : "mes")
+    };
+}
+
 module.exports = {
     PUSH_TOPICS, b64url, fromB64url, isAllowedPushEndpoint, cleanSubscription, cleanTopics,
     encryptPayload, generateVapidKeys, vapidAuthorization, sendWebPush,
-    salePushMessage, pendingPushMessage, securityPushMessage
+    salePushMessage, pendingPushMessage, securityPushMessage, reportPushMessage, MONTHS
 };

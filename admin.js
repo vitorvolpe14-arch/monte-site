@@ -73,7 +73,7 @@ function showLogin(){$("loginView").classList.remove("hidden");$("appView").clas
 async function login(e){e.preventDefault();$("loginError").textContent="";try{await enterApp(await api("/api/admin/login",{method:"POST",body:JSON.stringify({email:$("loginEmail").value.trim(),password:$("loginPassword").value})}))}catch(e){$("loginError").textContent=e.message}}
 async function logout(){try{await api("/api/admin/logout",{method:"POST"})}catch{}products=[];orders=[];showLogin();$("loginPassword").value=""}
 async function enterApp(s){$("loginView").classList.add("hidden");$("appView").classList.remove("hidden");$("adminEmail").textContent=s.email||"Administrador";if(typeof window.ensureCarouselSharePreview==="function")window.ensureCarouselSharePreview();loadOlistSales().then(()=>{if(olistSalesEnabled)syncOlistSalesNow()});loadInfinitePayReport();loadMonthlyGoals();if(typeof loadCosts==="function")loadCosts();try{await Promise.all([loadProducts(),loadOrders(),loadStockMovements()]);renderDashboard()}catch(e){console.error("Falha ao carregar dados do painel:",e);$("loginError").textContent="Login realizado, mas houve um erro ao carregar os dados. Atualize a página e tente novamente.";renderDashboard()}}
-function showSection(s){document.querySelectorAll(".section").forEach(x=>x.classList.add("hidden"));$(s+"Section").classList.remove("hidden");document.querySelectorAll(".nav-button").forEach(b=>{const on=b.dataset.section===s;b.classList.toggle("active",on);if(on&&window.matchMedia&&window.matchMedia("(max-width:800px)").matches)b.scrollIntoView({block:"nearest",inline:"center"})});window.scrollTo(0,0);$("pageTitle").textContent={dashboard:"Visão geral",products:"Produtos",carousel:"Banners",orders:"Pedidos",coupons:"Cupons",promotions:"Promoções",stock:"Estoque",analytics:"Analytics & Financeiro",sms:"SMS"}[s];if(s==="analytics")loadAnalytics();if(s==="products")renderProducts();if(s==="carousel"&&typeof window.loadCarousel==="function")window.loadCarousel();if(s==="orders")renderOrders();if(s==="coupons")loadCoupons();if(s==="promotions")loadPromotions();if(s==="sms"&&typeof window.loadSms==="function")window.loadSms();if(s==="stock"){renderStock();loadStockSyncStatus()}}
+function showSection(s){document.querySelectorAll(".section").forEach(x=>x.classList.add("hidden"));$(s+"Section").classList.remove("hidden");document.querySelectorAll(".nav-button").forEach(b=>{const on=b.dataset.section===s;b.classList.toggle("active",on);if(on&&window.matchMedia&&window.matchMedia("(max-width:800px)").matches)b.scrollIntoView({block:"nearest",inline:"center"})});window.scrollTo(0,0);$("pageTitle").textContent={dashboard:"Visão geral",products:"Produtos",carousel:"Banners",orders:"Pedidos",coupons:"Cupons",promotions:"Promoções",stock:"Estoque",analytics:"Analytics",finance:"Financeiro",sms:"SMS",report:"Relatório"}[s];if(s==="report"&&typeof window.renderReport==="function")window.renderReport();if(s==="finance"&&typeof window.renderPlan==="function")window.renderPlan();if(s==="analytics")loadAnalytics();if(s==="products")renderProducts();if(s==="carousel"&&typeof window.loadCarousel==="function")window.loadCarousel();if(s==="orders")renderOrders();if(s==="coupons")loadCoupons();if(s==="promotions")loadPromotions();if(s==="sms"&&typeof window.loadSms==="function")window.loadSms();if(s==="stock"){renderStock();loadStockSyncStatus()}}
 async function loadProducts(){const d=await api("/api/admin/products");products=d.products||[];renderProducts();renderStock();renderDashboard();renderPhotoOptimizerInfo()}
 async function loadStockMovements(){try{const d=await api("/api/admin/stock/movements");renderStockMovements(d.movements||[])}catch(e){setHTML($("stockMovements"), '<p>'+esc(e.message)+'</p>')}}
 async function loadOrders(){const d=await api("/api/admin/orders");orders=d.orders||[];infinitePayFees=d.infinitepay_fees||null;renderOrders();renderDashboard()}
@@ -119,11 +119,10 @@ function closeOrder(){$("orderModal").classList.add("hidden")}
 // Pedido de teste: fora da Visão geral e do Analytics. Dá para marcar e desmarcar aqui.
 function testCard(o){return isTestOrder(o)?`<div class="detail-card test-card"><div><h3>Pedido de teste</h3><p>Não entra no faturamento nem nas contas do painel e fica escondido na lista de pedidos.</p></div><button type="button" class="secondary" data-click="setOrderTest" data-args="${esc(JSON.stringify([o.id,false]))}">NÃO É TESTE</button></div>`:`<div class="test-line"><button type="button" class="link-button test-link" data-click="setOrderTest" data-args="${esc(JSON.stringify([o.id,true]))}">Este pedido foi um teste? Marcar como teste</button></div>`}
 async function setOrderTest(id,isTest){if(isTest&&!window.confirm("Marcar este pedido como teste?\n\nEle sai do faturamento e das contas do painel e fica escondido na lista de pedidos. Nada é apagado e dá para desfazer."))return;try{await api(`/api/admin/orders/${encodeURIComponent(id)}/test`,{method:"PATCH",body:JSON.stringify({is_test:isTest})});await loadOrders();if(isTest&&!showTestOrders)closeOrder();else openOrder(id);if($("analyticsSection")&&!$("analyticsSection").classList.contains("hidden"))loadAnalytics()}catch(e){window.alert(e.message)}}
-// Desconto do Pix no resumo do pedido: o que falta para peças + frete − cupom chegar no total.
+// Desconto do site e do Pix no resumo do pedido: o que falta para peças + frete − cupom chegar no total.
 function pixDiscountLine(o){
-  if(String(o.payment_method||"").toLowerCase()!=="pix")return "";
   const c=v=>Math.round(Number(v||0)*100),off=c(o.subtotal)+c(o.shipping)-(o.coupon_code?c(o.coupon_discount):0)-c(o.total);
-  return off>0?`<p>Desconto do Pix: -${money(off/100)}</p>`:"";
+  return off>0?`<p>${String(o.payment_method||"").toLowerCase()==="pix"?"Desconto no Pix":"Desconto"}: -${money(off/100)}</p>`:"";
 }
 function orderDetail(o){const a=o.customer_address||{},p=(o.payments||[])[0]||{},items=o.order_items||[];const presaleIds=new Set((Array.isArray(o.items)?o.items:[]).filter(x=>x&&x.presale===true).map(x=>String(x.variant_id||x.id)));const giftItems=(Array.isArray(o.items)?o.items:[]).filter(x=>x&&x.gift===true);const address=[a.street&&a.number?`${a.street}, ${a.number}`:a.street||"",a.complement||"",a.neighborhood||"",a.cep||"",a.city&&a.state?`${a.city} - ${a.state}`:a.city||a.state||""].filter(Boolean).join(" · ");return `${testCard(o)}${decisionCard(o)}<div class="order-summary-grid"><div class="detail-card"><h3>Cliente</h3><p><strong>${esc(o.customer_name||"—")}</strong></p><p>${esc(o.customer_email||"—")}</p><p>Telefone: ${esc(o.customer_phone||"—")}</p><p>WhatsApp rastreio: <strong>${esc(o.customer_whatsapp||"—")}</strong></p><p>CPF: ${esc(o.customer_cpf||"—")}</p></div><div class="detail-card"><h3>Entrega</h3><p>Forma de envio: <strong class="shipping-method">${esc(shippingMethod(o))}</strong></p>${shippingDays(o)?`<p>Prazo informado à cliente: ${esc(shippingDays(o))}</p>`:""}<p>${esc(address||"—")}</p><p>Frete: ${Number(o.shipping)>0?money(o.shipping):"grátis"}</p></div><div class="detail-card"><h3>Pagamento</h3><p>Status: <strong>${esc(statusLabel(o.status))}</strong></p><p>Transação: ${esc(o.transaction_nsu||p.transaction_nsu||"—")}</p>${String(o.capture_method||p.capture_method||o.payment_method||"").toLowerCase()==="pix"?"<p>Forma de pagamento: <strong>Pix</strong></p>":`<p>Parcelas: ${esc(o.installments||p.installments||"—")}</p>`}${netLines(o)}<p>Pago em: ${date(o.paid_at||p.created_at)}</p>${reminderLine(o)}${o.receipt_url||p.receipt_url?`<a href="${esc(o.receipt_url||p.receipt_url)}" target="_blank" rel="noopener">Abrir comprovante</a>`:""}</div><div class="detail-card"><h3>Resumo</h3><p>Subtotal: ${money(o.subtotal)}</p><p>Frete (${esc(shippingMethod(o))}): ${money(o.shipping)}</p>${pixDiscountLine(o)}${o.coupon_code?`<p>Cupom ${esc(o.coupon_code)}: -${money(o.coupon_discount)}</p>`:""}<p class="total-line">Total: ${money(o.total)}</p></div></div><div class="detail-card"><h3>Produtos</h3><div class="order-items">${items.length?items.map(i=>`<div class="order-item"><div><strong>${esc(i.product_name)}${presaleIds.has(String(i.variant_id))||presaleIds.has(String(i.product_id))?' <span class="chip chip-presale">PRÉ-VENDA · ENTREGA EM 10 DIAS ÚTEIS</span>':""}${Number(i.total_price)===0&&giftItems.some(g=>String(g.variant_id)===String(i.variant_id))?' <span class="chip chip-gift">PRESENTE · '+esc(giftItems.find(g=>String(g.variant_id)===String(i.variant_id)).promotion_name||"promoção")+'</span>':""}</strong><span>${esc(i.variant_color||"Sem cor")} · SKU ${esc(i.sku||"—")}</span></div><div>${i.quantity} × ${money(i.unit_price)}<br><strong>${money(i.total_price)}</strong></div></div>`).join(""):"<p>Nenhum item registrado.</p>"}</div></div><div class="detail-card"><h3>Expedição</h3><div class="status-actions"><label>Status<select id="orderStatus">${[...(["pending","expired"].includes(o.status)?[o.status]:[]),"paid","processing","shipped","delivered"].map(s=>`<option value="${s}" ${o.status===s?"selected":""}>${statusLabel(s)}</option>`).join("")}</select></label><label>Transportadora<input id="shippingCarrier" value="${esc(o.shipping_carrier||"")}" placeholder="Ex.: Correios"></label><label>Código de rastreio<input id="trackingCode" value="${esc(o.tracking_code||"")}" placeholder="Código"></label><label>Link de rastreio<input id="trackingUrl" value="${esc(o.tracking_url||"")}" placeholder="https://..."></label></div><p class="whatsapp-admin-status">WhatsApp: <strong>${o.whatsapp_tracking_sent_at?"enviado":"automático"}</strong>${o.whatsapp_tracking_sent_at?" · enviado em "+date(o.whatsapp_tracking_sent_at):""}</p><p class="whatsapp-admin-status">E-mail de atualização: <strong>${esc(o.tracking_email_status||"não enviado")}</strong>${o.tracking_email_sent_at?" · enviado em "+date(o.tracking_email_sent_at):""}</p><div id="orderUpdateError" class="error"></div><div class="modal-actions"><button class="secondary" data-click="closeOrder">FECHAR</button><button class="secondary" data-click="sendTrackingWhatsApp" data-args="${esc(JSON.stringify([o.id]))}">ENVIAR WHATSAPP</button><button class="secondary" data-click="sendTrackingEmail" data-args="${esc(JSON.stringify([o.id]))}">ENVIAR E-MAIL</button>${o.status==="paid"||(o.status==="processing"&&o.olist_sync_status!=="completed") ? '<button class="secondary" data-click="syncPaidOrderOlist" data-args="'+esc(JSON.stringify([o.id]))+'">SINCRONIZAR OLIST</button>' : ''}<button data-click="saveOrderStatus" data-args="${esc(JSON.stringify([o.id]))}">SALVAR STATUS</button></div></div>`}
 async function sendTrackingEmail(id){
@@ -563,7 +562,7 @@ function renderTopBarList(messages){
 function addTopBarMessage(){const current=topBarInputs().map(i=>i.value);if(current.length>=TOP_BAR_MAX_MESSAGES)return;current.push("");renderTopBarList(current);const inputs=topBarInputs();inputs[inputs.length-1].focus()}
 function renderTopBar(t){if(!t)return;renderTopBarList(Array.isArray(t.messages)?t.messages:(t.text?[t.text]:[]));$("topBarMessage").textContent=""}
 // Sem avisos do painel, o site mostra os das promoções no ar ou o frete grátis e o Pix.
-function topBarAutomatic(){const now=Date.now();const banners=[...new Set(promotions.filter(x=>x.active&&x.banner_text&&Date.parse(x.starts_at)<=now&&now<Date.parse(x.ends_at)).sort((a,b)=>Number(a.min_subtotal)-Number(b.min_subtotal)).map(x=>x.banner_text.trim()))];if(banners.length)return{texts:banners,note:`Como aparece no site (automático: ${banners.length>1?"avisos das promoções no ar":"aviso da promoção no ar"})`};const b=storeBenefitsData,parts=[];if(b?.free_shipping?.enabled)parts.push(`FRETE GRÁTIS EM FORTALEZA E REGIÃO A PARTIR DE ${money(b.free_shipping.min_subtotal).replace(",00","")}`);if(b?.pix_discount?.enabled)parts.push(`${String(Number(b.pix_discount.percent)).replace(".",",")}% OFF NO PIX`);return{texts:[parts.join(" · ")],note:parts.length?"Como aparece no site (automático: frete grátis e Pix)":"Como aparece no site (automático: barra vazia)"}}
+function topBarAutomatic(){const now=Date.now();const banners=[...new Set(promotions.filter(x=>x.active&&x.banner_text&&Date.parse(x.starts_at)<=now&&now<Date.parse(x.ends_at)).sort((a,b)=>Number(a.min_subtotal)-Number(b.min_subtotal)).map(x=>x.banner_text.trim()))];if(banners.length)return{texts:banners,note:`Como aparece no site (automático: ${banners.length>1?"avisos das promoções no ar":"aviso da promoção no ar"})`};const b=storeBenefitsData,parts=[];if(b?.free_shipping?.enabled)parts.push(`FRETE GRÁTIS EM FORTALEZA E REGIÃO A PARTIR DE ${money(b.free_shipping.min_subtotal).replace(",00","")}`);const site=b?.site_discount,siteOff=site?.enabled&&!(site.ends_at&&Date.parse(site.ends_at)<=now)?Number(site.percent):0;if(b?.pix_discount?.enabled)parts.push(`${String(Number((Number(b.pix_discount.percent)+siteOff).toFixed(2))).replace(".",",")}% OFF NO PIX`);return{texts:[parts.join(" · ")],note:parts.length?"Como aparece no site (automático: frete grátis e Pix)":"Como aparece no site (automático: barra vazia)"}}
 function updateTopBarPreview(){
   if(!$("topBarList"))return;
   const typed=topBarTypedMessages(),auto=typed.length?null:topBarAutomatic(),texts=typed.length?typed:auto.texts;
@@ -578,8 +577,8 @@ function updateTopBarPreview(){
 async function saveTopBar(e){e?.preventDefault();const button=$("saveTopBarButton");button.disabled=true;$("clearTopBarButton").disabled=true;$("topBarMessage").textContent="";try{const d=await api("/api/admin/top-bar",{method:"PUT",body:JSON.stringify({messages:topBarTypedMessages()})});renderTopBar(d.top_bar);const n=d.top_bar?.messages?.length||0;$("topBarMessage").textContent=n?`Salvo (${n} aviso${n>1?"s":""}). O site atualiza em até 1 minuto.`:"Salvo: a barra voltou ao automático. O site atualiza em até 1 minuto."}catch(err){$("topBarMessage").textContent=err.message}finally{button.disabled=false;$("clearTopBarButton").disabled=false}}
 function clearTopBar(){renderTopBarList([]);saveTopBar()}
 // Frete grátis e desconto do Pix: valem o tempo todo, até desligar.
-function renderBenefits(b){if(!b)return;storeBenefitsData=b;updateTopBarPreview();$("benefitShippingOn").checked=!!b.free_shipping?.enabled;$("benefitShippingMin").value=Number(b.free_shipping?.min_subtotal||0);$("benefitPixOn").checked=!!b.pix_discount?.enabled;$("benefitPixPercent").value=Number(b.pix_discount?.percent||0);$("benefitsMessage").textContent=""}
-async function saveBenefits(e){e.preventDefault();const button=$("saveBenefitsButton");button.disabled=true;$("benefitsMessage").textContent="";try{const d=await api("/api/admin/store-benefits",{method:"PUT",body:JSON.stringify({free_shipping:{enabled:$("benefitShippingOn").checked,min_subtotal:Number(String($("benefitShippingMin").value).replace(",","."))},pix_discount:{enabled:$("benefitPixOn").checked,percent:Number(String($("benefitPixPercent").value).replace(",","."))}})});renderBenefits(d.benefits);$("benefitsMessage").textContent="Salvo. O site atualiza em até 1 minuto."}catch(err){$("benefitsMessage").textContent=err.message}finally{button.disabled=false}}
+function renderBenefits(b){if(!b)return;storeBenefitsData=b;updateTopBarPreview();$("benefitShippingOn").checked=!!b.free_shipping?.enabled;$("benefitShippingMin").value=Number(b.free_shipping?.min_subtotal||0);$("benefitPixOn").checked=!!b.pix_discount?.enabled;$("benefitPixPercent").value=Number(b.pix_discount?.percent||0);$("benefitSiteOn").checked=!!b.site_discount?.enabled;$("benefitSitePercent").value=Number(b.site_discount?.percent||5);$("benefitSiteEnds").value=couponLocalInput(b.site_discount?.ends_at);$("benefitsMessage").textContent=""}
+async function saveBenefits(e){e.preventDefault();const button=$("saveBenefitsButton");button.disabled=true;$("benefitsMessage").textContent="";try{const d=await api("/api/admin/store-benefits",{method:"PUT",body:JSON.stringify({free_shipping:{enabled:$("benefitShippingOn").checked,min_subtotal:Number(String($("benefitShippingMin").value).replace(",","."))},pix_discount:{enabled:$("benefitPixOn").checked,percent:Number(String($("benefitPixPercent").value).replace(",","."))},site_discount:{enabled:$("benefitSiteOn").checked,percent:Number(String($("benefitSitePercent").value).replace(",",".")),ends_at:couponIso($("benefitSiteEnds").value)}})});renderBenefits(d.benefits);$("benefitsMessage").textContent="Salvo. O site atualiza em até 1 minuto."}catch(err){$("benefitsMessage").textContent=err.message}finally{button.disabled=false}}
 function renderPromotions(){
   const box=$("promotionsList");if(!box)return;
   if(!promotions.length){setHTML(box,`<div class="panel"><p>${promotionsLoaded?"Nenhuma promoção cadastrada ainda.":"Carregando promoções…"}</p></div>`);return}
@@ -808,7 +807,7 @@ function dashSales(source=dashSource){
   base.forEach(s=>{
     const list=M.saleTxs.get(saleKey(s));
     if(list&&list.length)out.push({...s,time:Math.min(...list.map(t=>t.time)),total:list.reduce((n,t)=>n+Math.round(t.valor*100),0)/100,txs:list});
-    else if(!ipCovered(s.time,s.source==="site"))out.push(s);
+    else if(!saleCovered(s))out.push(s);
   });
   const used=new Set();M.saleTxs.forEach(l=>l.forEach(t=>used.add(t)));
   ipReport.transactions.forEach(t=>{
@@ -869,6 +868,7 @@ function renderDashboard(){
   renderDashboardPeriod(sales);
   renderDashboardPipeline();
   if(typeof renderCosts==="function")renderCosts();
+  if(typeof renderPlan==="function")renderPlan();
 }
 // "Vendas de" e a situação da leitura da Olist.
 function renderDashboardSource(){
@@ -926,7 +926,7 @@ function renderDashboardGoal(sales){
   const now=new Date(),key=window.GoalPace.monthInfo(now).key,goal=monthlyGoals[key]||0,name=goalMonthName();
   const title=$("dashGoalTitle"),hint=$("dashGoalHint"),edit=$("dashGoalEdit"),form=$("dashGoalForm"),chart=$("dashGoalChart"),table=$("dashGoalTableWrap");
   if(title)title.textContent="Meta de "+name;
-  if(hint)hint.textContent="Faturamento do site e da Olist somados"+(dashSource==="all"?".":", mesmo com outro filtro em “Vendas de”.");
+  if(hint)hint.textContent="";
   if(form)form.hidden=!goalEditing;
   if(edit){edit.hidden=goalEditing||!monthlyGoalsLoaded||!!monthlyGoalsError;edit.textContent=goal?"Alterar meta":"Definir meta";edit.classList.toggle("secondary",!!goal)}
   const hideChart=()=>{if(chart){chart.hidden=true;chart._goal=null}if(table)table.hidden=true;const h=$("dashGoalChartHint");if(h)h.textContent=""};
@@ -1035,7 +1035,7 @@ function renderRevenueChart(bins){
   const box=$("dashRevenueChart");if(!box)return;
   box._bins=bins;
   const total=bins.reduce((n,b)=>n+b.revenue,0),count=bins.reduce((n,b)=>n+b.count,0),withSales=bins.filter(b=>b.count),both=dashSource==="all";
-  if($("dashChartHint"))$("dashChartHint").textContent=count?`${money(total)} em ${count} ${plural(count,"venda","vendas")} no período (${DASH_SOURCES[dashSource].toLowerCase()}). ${window.matchMedia&&window.matchMedia("(hover: none)").matches?"Toque em uma coluna":"Passe o mouse ou use as setas do teclado"} para ver cada ${bins[0]&&bins[0].week?"semana":"dia"}.`:"Nenhuma venda no período.";
+  if($("dashChartHint"))$("dashChartHint").textContent=count?`${money(total)} em ${count} ${plural(count,"venda","vendas")}.`:"Nenhuma venda no período.";
   box.setAttribute("aria-label","Gráfico de colunas do faturamento por "+(bins[0]&&bins[0].week?"semana":"dia")+": "+money(total)+" no período.");
   const W=Math.round(box.clientWidth);
   if(!W){box._pending=true;return}
@@ -1159,7 +1159,7 @@ function netTotals(range){
   // Venda já ligada a uma cobrança do relatório entra pela cobrança (txs), nunca também pelo calculado:
   // a venda da Olist do último dia do relatório fica fora da cobertura (só tem o dia), mas pode já estar nele.
   const M=ipReport.coverage.length&&window.InfinitePayReport?ipMatches():null,charged=s=>M&&M.saleTxs.has(saleKey(s));
-  const txs=ipTxIn(range.start,range.end,dashSource),calc=pay.filter(s=>!charged(s)&&!ipCovered(s.time,s.source==="site")),bal=balancePayments(range.start,range.end);
+  const txs=ipTxIn(range.start,range.end,dashSource),calc=pay.filter(s=>!charged(s)&&!saleCovered(s)),bal=balancePayments(range.start,range.end);
   return{rows,pay,txs,calc,bal,sold:sumTotal(rows),sale:sumPay(pay,"sale"),interest:sumPay(pay,"interest"),
     charged:(sum(txs,t=>t.valor)+sum(calc,s=>s.pay.paid))/100,fee:(sum(txs,t=>t.taxa)+sum(calc,s=>s.pay.fee))/100,net:(sum(txs,t=>t.liquido)+sum(calc,s=>s.pay.net)-cents(bal.paid))/100};
 }
@@ -1236,13 +1236,13 @@ function renderDashboardNetCalc(r){
 }
 /* =====================================================
    RELATÓRIO DE VENDAS DA INFINITEPAY
-   O dono baixa o relatório em PDF no app da InfinitePay e envia na Visão geral; o painel lê
+   O dono baixa o relatório em PDF no app da InfinitePay e envia no Financeiro (Lucro real); o painel lê
    o PDF aqui mesmo (infinitepay-report.js) e grava as transações. Nos dias que o relatório
    cobre, o líquido é o dele, igual ao da conta, também nas vendas da loja (link de
    pagamento, Pix na conta, InfiniteTap). Cada cobrança é ligada à venda registrada (pedido
    do site ou venda da Olist) para mostrar o que não bate.
 ===================================================== */
-let ipReport={transactions:[],coverage:[],last:null,statement:{ranges:[],last:null,moves:[]},loaded:false,error:""},ipImportMessage="",ipMatchCache=null;
+let ipReport={transactions:[],coverage:[],last:null,statement:{ranges:[],last:null,moves:[]},loaded:false,error:""},ipImportMessage="",ipMatchCache=null,ipImporting=false,ipImportFailed=false;
 const IP_TYPES={"Link Integrado":"Site","Link de Pagamento":"Link de pagamento","Conta Inteligente":"Conta","InfiniteTap":"InfiniteTap","Cobrança":"Cobrança"};
 function ipPrep(t){const v={...t,valor:Number(t.valor||0),liquido:Number(t.liquido||0),taxa:Number(t.taxa||0),parcelas:Number(t.parcelas||1),taxa_percentual:t.taxa_percentual==null?null:Number(t.taxa_percentual)};v.time=window.InfinitePayReport.txTime(v);v.site=window.InfinitePayReport.isSiteTx(v);return v}
 async function loadInfinitePayReport(){
@@ -1257,10 +1257,13 @@ async function loadInfinitePayReport(){
 }
 function ymdBr(v){const m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(String(v||""));return m?`${m[3]}/${m[2]}/${m[1]}`:String(v||"")}
 // O relatório cobre este momento? Nos pedidos do site vale a hora; nas vendas da Olist, o dia.
-// Nas vendas da Olist, o último dia do relatório só conta como coberto se ele foi gerado no fim do
-// dia: a venda lançada depois da hora do relatório ainda não está nele.
-function ipCovered(t,precise){const d=ymd(t);return ipReport.coverage.some(c=>{if(d<c.from||d>c.to)return false;if(d<c.to||!c.until)return true;const u=Date.parse(c.until);if(!Number.isFinite(u))return true;
-  if(precise)return t<=u;const e=fromYmd(d);return u>=new Date(e.getFullYear(),e.getMonth(),e.getDate(),23,59).getTime()})}
+// Nas vendas da Olist, o último dia do relatório conta como coberto se ele foi gerado no fim do
+// dia ou se o painel já conhecia a venda antes dele (knownAt: quando leu a venda na Olist). Só a
+// venda lançada depois da hora do relatório ainda não está nele.
+function ipCovered(t,precise,knownAt){const d=ymd(t);return ipReport.coverage.some(c=>{if(d<c.from||d>c.to)return false;if(d<c.to||!c.until)return true;const u=Date.parse(c.until);if(!Number.isFinite(u))return true;
+  if(precise)return t<=u;if(knownAt&&knownAt<=u)return true;const e=fromYmd(d);return u>=new Date(e.getFullYear(),e.getMonth(),e.getDate(),23,59).getTime()})}
+// A venda está num período do relatório? Na Olist, detail_at é quando o painel leu a venda: ela já existia.
+function saleCovered(s){const site=s.source==="site",k=!site&&s.olist&&s.olist.detail_at?Date.parse(s.olist.detail_at):0;return ipCovered(s.time,site,Number.isFinite(k)?k:0)}
 function ipCoversRange(r){return ipReport.coverage.some(c=>c.from<=r.to&&c.to>=r.from)}
 function ipTxIn(start,end,src){return ipReport.transactions.filter(t=>t.time>=start&&t.time<=end&&(src==="all"||(src==="site")===t.site))}
 // "até 04/11/2026 às 19:57" (a hora em que o relatório foi gerado, quando é no último dia).
@@ -1272,12 +1275,13 @@ function ipFormLabel(t){
   return [IP_TYPES[t.tipo]||t.tipo||"InfinitePay",meio].filter(Boolean).join(" · ");
 }
 // Liga as cobranças às vendas registradas (refeito quando pedidos, Olist ou relatório mudam).
+// A forma de pagamento desempata vendas de mesmo valor no dia (Pix numa, cartão na outra).
 function ipMatches(){
   const c=ipMatchCache;
   if(c&&c.orders===orders&&c.olist===olistSales&&c.tx===ipReport.transactions)return c;
   const ok=new Set(olistSaleSituations.map(Number));
-  const sales=orders.filter(o=>o.infinitepay&&Number(o.infinitepay.paid)>0&&(o.paid_at||o.created_at)).map(o=>({site:true,time:saleTime(o),amount:Number(o.infinitepay.paid),order:o}))
-    .concat(olistSales.filter(s=>ok.has(Number(s.situacao))&&s.data).map(s=>({site:false,day:String(s.data).slice(0,10),amount:Number(s.total||0),olist:s})));
+  const sales=orders.filter(o=>o.infinitepay&&Number(o.infinitepay.paid)>0&&(o.paid_at||o.created_at)).map(o=>({site:true,time:saleTime(o),amount:Number(o.infinitepay.paid),method:o.payment_method||null,order:o}))
+    .concat(olistSales.filter(s=>ok.has(Number(s.situacao))&&s.data).map(s=>({site:false,day:String(s.data).slice(0,10),amount:Number(s.total||0),method:s.pagamento||(s.pagamento_info&&s.pagamento_info.forma)||null,olist:s})));
   const m=window.InfinitePayReport.matchTransactions(ipReport.transactions,sales);
   const byTx=new Map(),orderIds=new Set(),olistIds=new Set(),saleTxs=new Map();
   ipReport.transactions.forEach((t,i)=>{if(m.txSale[i]>=0)byTx.set(t,{sale:sales[m.txSale[i]],kind:m.txKind[i]})});
@@ -1300,7 +1304,7 @@ function renderDashboardNetReport(r){
   const rows=T.rows;
   const calc=T.calc.slice().sort((a,b)=>b.time-a.time);
   // Vendas registradas nos dias do relatório que não aparecem nele.
-  const missing=rows.filter(s=>ipCovered(s.time,s.source==="site")&&!(s.source==="site"?M.orderIds.has(s.order.id):M.olistIds.has(s.olist.id))).sort((a,b)=>b.time-a.time);
+  const missing=rows.filter(s=>saleCovered(s)&&!(s.source==="site"?M.orderIds.has(s.order.id):M.olistIds.has(s.olist.id))).sort((a,b)=>b.time-a.time);
   const cents=v=>Math.round(Number(v||0)*100),sum=(list,f)=>list.reduce((n,x)=>n+cents(f(x)),0)/100;
   const charged=T.charged,fee=T.fee,net=T.net;
   const estFee=sum(calc.filter(s=>s.pay.estimated),s=>s.pay.fee),approx=estFee?"≈ ":"";
@@ -1346,31 +1350,27 @@ function renderDashboardNetReport(r){
   setHTML($("dashNetNotes"),notes.map(t=>`<p class="field-help">${esc(t)}</p>`).join("")+(tables.length?`<details class="help-more"><summary>Taxas usadas na conta</summary>${tables.join("")}</details>`:""));
 }
 // Situação do relatório e o botão para enviar um novo.
+// O botão de envio fica no Lucro real (Financeiro) e na aba Relatório; enquanto o PDF é lido e
+// gravado, as duas mensagens mostram o andamento.
 function renderIpImport(){
-  const box=$("ipReportStatus");if(!box)return;
+  const box=$("ipReportStatus");if(!box||ipImporting)return;
   const cov=ipLastCoverage(null),last=ipReport.last;
   let text;
   if(!ipReport.loaded)text="Carregando o relatório da InfinitePay…";
   else if(ipReport.error)text="Relatório da InfinitePay: "+ipReport.error;
-  else if(!cov)text="Envie o Relatório de Vendas em PDF que você baixa no app da InfinitePay. Com ele, o líquido do painel fica igual ao da sua conta, também nas vendas da loja.";
+  else if(!cov)text="Nenhum relatório enviado.";
   else{
     const first=ipReport.transactions.length?ipReport.transactions[ipReport.transactions.length-1].data:cov.from;
-    text=`Conferido com o relatório da InfinitePay de ${ymdBr(first)} até ${ipUntilText(cov)}${last&&last.imported_at?` (enviado em ${new Date(last.imported_at).toLocaleDateString("pt-BR")})`:""}. Para atualizar, envie um relatório novo: pode ser só dos últimos dias.`;
-  }
-  // Extrato (Relatório de movimentações): o mesmo botão aceita os dois PDFs.
-  if(ipReport.loaded&&!ipReport.error){
-    const sts=ipReport.statement.ranges,sc=sts.slice().sort((a,b)=>a.to<b.to?1:-1)[0];
-    text+=sc?` Extrato da conta conferido de ${ymdBr(sts.reduce((a,x)=>x.from<a?x.from:a,sc.from))} até ${ipUntilText(sc)}.`
-      :" Envie também o Relatório de movimentações (extrato): o líquido desconta a fatura do cartão e o que mais for pago com o saldo.";
+    text=`Conferido de ${ymdBr(first)} até ${ipUntilText(cov)}.`;
   }
   box.textContent=(ipImportMessage?ipImportMessage+" ":"")+text;
-  box.classList.toggle("is-error",!!ipReport.error);
+  box.classList.toggle("is-error",!!ipReport.error||ipImportFailed);
 }
 async function importInfinitePayReport(file){
-  const box=$("ipReportStatus"),button=$("ipReportButton"),input=$("ipReportFile");
-  if(!file||!button||button.disabled)return;
-  const say=t=>{if(box){box.textContent=t;box.classList.remove("is-error")}};
-  button.disabled=true;ipImportMessage="";
+  const boxes=[...document.querySelectorAll(".ip-report-status")],buttons=[...document.querySelectorAll(".ip-report-button")],input=$("ipReportFile");
+  if(!file||ipImporting)return;
+  const say=(t,err)=>boxes.forEach(b=>{b.textContent=t;b.classList.toggle("is-error",!!err)});
+  ipImporting=true;ipImportFailed=false;buttons.forEach(b=>{b.disabled=true});ipImportMessage="";
   try{
     if(!window.InfinitePayReport)throw new Error("Não foi possível abrir o leitor do relatório. Atualize a página.");
     if(file.size>20*1024*1024)throw new Error("O arquivo é grande demais para um relatório (máximo de 20 MB).");
@@ -1391,8 +1391,8 @@ async function importInfinitePayReport(file){
     }
     ipImportMessage=`Relatório gravado: ${fmtInt(rep.check.approved)} ${plural(rep.check.approved,"venda aprovada","vendas aprovadas")}, ${money(rep.check.got.net)} a receber no período, igual ao total do relatório.`;
     await loadInfinitePayReport();
-  }catch(e){ipImportMessage="";if(box){box.textContent=e.message;box.classList.add("is-error")}}
-  finally{button.disabled=false;if(input)input.value=""}
+  }catch(e){ipImportMessage=e.message;ipImportFailed=true;say(e.message,true)}
+  finally{ipImporting=false;buttons.forEach(b=>{b.disabled=false});if(input)input.value="";renderIpImport();if(typeof renderReport==="function")renderReport()}
 }
 // Relatório de movimentações (extrato): grava as movimentações, sem os nomes. O que foi pago
 // com o saldo (fatura do cartão, boleto...) sai do líquido.
@@ -1407,8 +1407,9 @@ async function importInfinitePayStatement(rep,say){
   await loadInfinitePayReport();
 }
 (function(){
-  const button=$("ipReportButton"),input=$("ipReportFile");
-  if(button&&input){button.addEventListener("click",()=>input.click());input.addEventListener("change",()=>importInfinitePayReport(input.files&&input.files[0]))}
+  const input=$("ipReportFile");if(!input)return;
+  document.querySelectorAll(".ip-report-button").forEach(b=>b.addEventListener("click",()=>input.click()));
+  input.addEventListener("change",()=>importInfinitePayReport(input.files&&input.files[0]));
 })();
 function groupSales(list,keyFn){
   const map=new Map();list.forEach(s=>{const k=keyFn(s),x=map.get(k)||{name:k,revenue:0,count:0};x.revenue+=Number(s.total||0);x.count++;map.set(k,x)});
