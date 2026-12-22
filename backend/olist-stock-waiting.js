@@ -36,4 +36,33 @@ function olistWaitingSales({ sold, available, reserved = 0, prev = null } = {}) 
     return Math.min(waiting, Math.max(0, total - count(reserved)));
 }
 
-module.exports = { olistWaitingSales };
+// Como cada venda paga do site entra na conta do estoque (sincronização Olist → site):
+// - "unsent": o pedido não chegou à Olist (o envio falhou e a loja já mudou o status, por
+//   exemplo para enviado ou entregue). A Olist não baixou a peça, então a venda é descontada
+//   sempre, até o pedido chegar lá ou passar UNSENT_DAYS. Foi o que deixou a Bag Paris vinho
+//   à venda de novo em 12/12/2026 (pedido 0104 recusado pela Olist com limite de chamadas,
+//   depois marcado como entregue: o site voltou a mostrar a peça que a Olist ainda contava).
+// - "waiting": pedido pago ou em preparação dos últimos RECENT_DAYS, ou que acabou de chegar
+//   à Olist (até JUST_SENT_HOURS). Passa por olistWaitingSales, que para de descontar quando
+//   a Olist baixa a peça.
+// - null: não entra na conta (a Olist já tem o pedido e o estoque dela já vale).
+const DAY_MS = 24 * 60 * 60 * 1000;
+const SALE_STATUSES = ["paid", "processing", "shipped", "delivered"];
+const RECENT_DAYS = 7;
+const UNSENT_DAYS = 30;
+const JUST_SENT_HOURS = 2;
+
+function siteSaleKind(order, now = Date.now()) {
+    if (!order || order.stock_decremented !== true) return null;
+    const status = String(order.status || "").toLowerCase();
+    if (!SALE_STATUSES.includes(status)) return null;
+    const age = now - Date.parse(order.created_at || "");
+    if (!Number.isFinite(age)) return null;
+    if (!known(order.olist_order_id)) return age <= UNSENT_DAYS * DAY_MS ? "unsent" : null;
+    if ((status === "paid" || status === "processing") && age <= RECENT_DAYS * DAY_MS) return "waiting";
+    const sentAgo = now - Date.parse(order.olist_synced_at || "");
+    if (Number.isFinite(sentAgo) && sentAgo <= JUST_SENT_HOURS * 60 * 60 * 1000) return "waiting";
+    return null;
+}
+
+module.exports = { olistWaitingSales, siteSaleKind, SALE_STATUSES, UNSENT_DAYS };
