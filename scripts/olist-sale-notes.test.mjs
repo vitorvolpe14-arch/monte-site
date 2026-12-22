@@ -1,7 +1,7 @@
 // Avisos da Visão geral sobre as vendas lançadas há pouco na Olist (olistSaleNotes, em admin.js).
-// Caso real (22/12/2026): a loja lançou na Olist, em 22/12, a venda nº 262 (R$ 489,05), paga em
-// 21/12 às 12:40. O painel ligou as duas e contou a venda em 21/12, sem dizer nada: em 22/12
-// parecia que a venda lançada não tinha chegado.
+// Caso real (22/12/2026): a loja vendeu R$ 489,05 em 21/12 (3x, sem lançar na Olist) e de novo em
+// 22/12 (à vista, nº 262). O painel ligou a 262 à cobrança de 21/12 e a venda do dia 22 sumiu das
+// contas até o relatório novo, sem dizer nada.
 // Rodar: TZ=America/Sao_Paulo node --test scripts/*.test.mjs
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -21,10 +21,10 @@ function fn(name) {
 }
 const NOW = Date.parse("2026-12-22T12:20:00-03:00");
 const charge = (data, hora, valor) => {
-    const t = { data, hora, valor, liquido: valor, meio: "Crédito", tipo: "Link de Pagamento", identificador: data + hora };
+    const t = { data, hora, valor, liquido: valor, parcelas: 3, meio: "Crédito", tipo: "Link de Pagamento", identificador: data + hora };
     return { ...t, time: R.txTime(t), site: false };
 };
-const sale = (numero, data, total) => ({ id: numero, numero, data, total, situacao: 1, origem: 1, itens: [{ sku: "X", descricao: "Bag", valor: total, quantidade: 1 }], pagamento: "INFINITY CREDITO-DEBITO", detail_at: data + "T18:00:00.000Z" });
+const sale = (numero, data, total, parcelas = 3) => ({ pagamento_info: { parcelas }, id: numero, numero, data, total, situacao: 1, origem: 1, itens: [{ sku: "X", descricao: "Bag", valor: total, quantidade: 1 }], pagamento: "INFINITY CREDITO-DEBITO", detail_at: data + "T18:00:00.000Z" });
 
 function load({ transactions = [], olistSales = [], until = "2026-12-21T15:53:25.000Z", to = "2026-12-21", dashSource = "all" }) {
     const ctx = {
@@ -49,6 +49,13 @@ test("venda lançada na Olist um dia depois do pagamento: conta uma vez só, no 
     assert.match(notes[0], /nº 262/);
     assert.match(notes[0], /R\$ 489,05/);
     assert.match(notes[0], /21\/12\/2026, às 12:40/);
+});
+
+test("venda nova de mesmo valor, com outras parcelas, conta no dia dela mesmo antes do relatório novo", () => {
+    const ctx = load({ transactions: [charge("2026-12-21", "12:40", 489.05)], olistSales: [sale(262, "2026-12-22", 489.05, 1)] });
+    const rows = ctx.dashSales("all");
+    assert.deepEqual(Array.from(rows, s => [ctx.ymd(s.time), s.source, s.total]).sort(), [["2026-12-21", "infinitepay", 489.05], ["2026-12-22", "olist", 489.05]]);
+    assert.equal(ctx.olistSaleNotes(NOW).length, 0);
 });
 
 test("outra venda do mesmo valor: o relatório novo separa as duas e o aviso some", () => {

@@ -209,6 +209,24 @@ test("cruzamento: dois pagamentos no dia que somam o preço cheio das bolsas sã
     assert.deepEqual(R.matchTransactions([pix("19:48")], [sale]).txSale, [-1]);
 });
 
+test("cruzamento: em outro dia, cartão com outro número de parcelas é outra venda", () => {
+    // Caso real: em 21/12 a loja vendeu R$ 489,05 em 3x (sem lançar na Olist) e, em 22/12, vendeu de novo
+    // R$ 489,05, à vista (nº 262). Sem o relatório do dia 22, a 262 foi ligada à cobrança do dia 21 e sumiu.
+    const charge = { data: "2026-12-21", hora: "12:40", meio: "Crédito", tipo: "Link de Pagamento", valor: 489.05, parcelas: 3 };
+    const sale = { site: false, day: "2026-12-22", amount: 489.05, method: "INFINITY CREDITO-DEBITO", installments: 1, ref: "262" };
+    assert.deepEqual(R.matchTransactions([charge], [sale]).txSale, [-1]);
+    assert.deepEqual(R.matchTransactions([charge], [{ ...sale, amount: 489.07 }]).txSale, [-1], "nem com centavos de diferença");
+    // Com as mesmas parcelas, é a venda lançada no dia seguinte (nº 236, de 04/12 lançada em 05/12).
+    assert.deepEqual(R.matchTransactions([charge], [{ ...sale, installments: 3 }]).txSale, [0]);
+    // No mesmo dia as parcelas não separam: a loja lança como à vista o que foi parcelado (nº 232).
+    assert.deepEqual(R.matchTransactions([charge], [{ ...sale, day: "2026-12-21" }]).txSale, [0]);
+    // Sem saber as parcelas, como antes.
+    assert.deepEqual(R.matchTransactions([charge], [{ ...sale, installments: null }]).txSale, [0]);
+    // Com o relatório do dia 22, cada cobrança fica com a sua venda.
+    const today = { ...charge, data: "2026-12-22", hora: "11:14", parcelas: 1 };
+    assert.deepEqual(R.matchTransactions([charge, today], [sale]).txSale, [-1, 0]);
+});
+
 test("forma de pagamento: Pix, cartão ou desconhecida", () => {
     assert.equal(R.payKind("Pix"), "pix");
     assert.equal(R.payKind("INFINITY PIX"), "pix");
