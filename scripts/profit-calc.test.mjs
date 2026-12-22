@@ -322,8 +322,9 @@ test("saldos conferidos: a partir do valor real, soma o líquido das vendas e de
     const b = P.balances({ balances, sales, withdrawals, restocks, operatingCosts, saleCostRates: { "2026-12": 15 } });
     // Loja: 2.363,22 + 470,30 + 412,80 − 50 (guardado) − 300 (reinvestimento) − 25 (frete) − 2 × 15 (custo por venda) = 2.841,32
     assert.deepEqual(b.store, { amount: 2841.32, checked: 2363.22, at, sales: 883.1, out: 405, refunds: 0 });
-    // Reinvestimento: 5.244,51 + 300 − 200 (reposição) − 80 − 60 e 389 (custos fixos da loja do mês conferido) = 4.815,51
-    assert.deepEqual(b.reinvest, { amount: 4815.51, checked: 5244.51, at, in: 300, out: 729, fixed: 449 });
+    // Reinvestimento: 5.244,51 + 300 − 200 (reposição) − 80 − 60 (custo fixo da loja) = 5.204,51. O de
+    // 08/12, de antes do dia conferido, já tinha saído do banco.
+    assert.deepEqual(b.reinvest, { amount: 5204.51, checked: 5244.51, at, in: 300, out: 340, fixed: 60 });
     assert.equal(P.balances({ balances: {}, sales }).store, null);
 });
 
@@ -340,8 +341,8 @@ test("saldos conferidos: o que já estava lançado ao conferir não conta de nov
     const later = P.balances({ balances, withdrawals: [planned, { ...planned, amount: 200, created_at: "2026-12-21T17:00:00Z" }, { taken_on: "2026-12-20", kind: "pessoal", amount: 90, created_at: "2026-12-21T17:05:00Z" }] });
     assert.equal(later.store.amount, 3480.94, "só a de R$ 200 (a de 20/12, de antes do dia conferido, já estava no saldo)");
     assert.equal(later.reinvest.amount, 7528.51);
-    // Custos fixos: os da loja no mês conferido saem do reinvestimento (o banco já sem eles); os
-    // pagos com o reinvestimento lançados antes de conferir já estão no valor informado.
+    // Custos fixos lançados antes de conferir já saíram do banco: o cartão mostra o valor informado, que
+    // é o que há para reinvestir (pedido do dono, 22/12). Só os lançados depois são descontados.
     const operatingCosts = [
         { spent_on: "2026-12-08", amount: 593.93, paid_from: "loja", created_at: "2026-12-18T21:30:05Z" },
         { spent_on: "2026-12-08", amount: 389, paid_from: "loja", created_at: "2026-12-18T21:34:34Z" },
@@ -354,8 +355,11 @@ test("saldos conferidos: o que já estava lançado ao conferir não conta de nov
         { spent_on: "2026-11-08", amount: 700, paid_from: "loja", created_at: "2026-11-20T10:00:00Z" }
     ];
     const costs = P.balances({ balances, withdrawals: [planned], operatingCosts });
-    assert.equal(costs.reinvest.amount, 5169.29, "R$ 7.328,51 do banco − R$ 2.159,22 de custos fixos da loja de dezembro");
-    assert.equal(costs.reinvest.fixed, 2159.22);
+    assert.equal(costs.reinvest.amount, 7328.51, "o valor do banco, sem descontar de novo os custos de dezembro já pagos");
+    assert.equal(costs.reinvest.fixed, 0);
+    const paid = P.balances({ balances, operatingCosts: [...operatingCosts, { spent_on: "2026-12-22", amount: 80, paid_from: "loja", created_at: "2026-12-22T12:00:00Z" }] });
+    assert.equal(paid.reinvest.amount, 7248.51, "o custo fixo lançado depois de conferir sai");
+    assert.equal(paid.reinvest.fixed, 80);
     assert.equal(costs.store.amount, 3680.94, "o Fica na loja não muda");
     const jan = P.balances({ balances, operatingCosts: [{ spent_on: "2027-01-08", amount: 400, paid_from: "loja", created_at: "2027-01-08T12:00:00Z" }] });
     assert.equal(jan.reinvest.amount, 6928.51, "custo fixo do mês seguinte também sai do reinvestimento");
