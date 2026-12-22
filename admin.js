@@ -124,7 +124,7 @@ function pixDiscountLine(o){
   const c=v=>Math.round(Number(v||0)*100),off=c(o.subtotal)+c(o.shipping)-(o.coupon_code?c(o.coupon_discount):0)-c(o.total);
   return off>0?`<p>${String(o.payment_method||"").toLowerCase()==="pix"?"Desconto no Pix":"Desconto"}: -${money(off/100)}</p>`:"";
 }
-function orderDetail(o){const a=o.customer_address||{},p=(o.payments||[])[0]||{},items=o.order_items||[];const presaleIds=new Set((Array.isArray(o.items)?o.items:[]).filter(x=>x&&x.presale===true).map(x=>String(x.variant_id||x.id)));const giftItems=(Array.isArray(o.items)?o.items:[]).filter(x=>x&&x.gift===true);const address=[a.street&&a.number?`${a.street}, ${a.number}`:a.street||"",a.complement||"",a.neighborhood||"",a.cep||"",a.city&&a.state?`${a.city} - ${a.state}`:a.city||a.state||""].filter(Boolean).join(" · ");return `${testCard(o)}${decisionCard(o)}<div class="order-summary-grid"><div class="detail-card"><h3>Cliente</h3><p><strong>${esc(o.customer_name||"—")}</strong></p><p>${esc(o.customer_email||"—")}</p><p>Telefone: ${esc(o.customer_phone||"—")}</p><p>WhatsApp rastreio: <strong>${esc(o.customer_whatsapp||"—")}</strong></p><p>CPF: ${esc(o.customer_cpf||"—")}</p></div><div class="detail-card"><h3>Entrega</h3><p>Forma de envio: <strong class="shipping-method">${esc(shippingMethod(o))}</strong></p>${shippingDays(o)?`<p>Prazo informado à cliente: ${esc(shippingDays(o))}</p>`:""}<p>${esc(address||"—")}</p><p>Frete: ${Number(o.shipping)>0?money(o.shipping):"grátis"}</p></div><div class="detail-card"><h3>Pagamento</h3><p>Status: <strong>${esc(statusLabel(o.status))}</strong></p><p>Transação: ${esc(o.transaction_nsu||p.transaction_nsu||"—")}</p>${String(o.capture_method||p.capture_method||o.payment_method||"").toLowerCase()==="pix"?"<p>Forma de pagamento: <strong>Pix</strong></p>":`<p>Parcelas: ${esc(o.installments||p.installments||"—")}</p>`}${netLines(o)}<p>Pago em: ${date(o.paid_at||p.created_at)}</p>${reminderLine(o)}${o.receipt_url||p.receipt_url?`<a href="${esc(o.receipt_url||p.receipt_url)}" target="_blank" rel="noopener">Abrir comprovante</a>`:""}</div><div class="detail-card"><h3>Resumo</h3><p>Subtotal: ${money(o.subtotal)}</p><p>Frete (${esc(shippingMethod(o))}): ${money(o.shipping)}</p>${pixDiscountLine(o)}${o.coupon_code?`<p>Cupom ${esc(o.coupon_code)}: -${money(o.coupon_discount)}</p>`:""}<p class="total-line">Total: ${money(o.total)}</p></div></div><div class="detail-card"><h3>Produtos</h3><div class="order-items">${items.length?items.map(i=>`<div class="order-item"><div><strong>${esc(i.product_name)}${presaleIds.has(String(i.variant_id))||presaleIds.has(String(i.product_id))?' <span class="chip chip-presale">PRÉ-VENDA · ENTREGA EM 10 DIAS ÚTEIS</span>':""}${Number(i.total_price)===0&&giftItems.some(g=>String(g.variant_id)===String(i.variant_id))?' <span class="chip chip-gift">PRESENTE · '+esc(giftItems.find(g=>String(g.variant_id)===String(i.variant_id)).promotion_name||"promoção")+'</span>':""}</strong><span>${esc(i.variant_color||"Sem cor")} · SKU ${esc(i.sku||"—")}</span></div><div>${i.quantity} × ${money(i.unit_price)}<br><strong>${money(i.total_price)}</strong></div></div>`).join(""):"<p>Nenhum item registrado.</p>"}</div></div><div class="detail-card"><h3>Expedição</h3><div class="status-actions"><label>Status<select id="orderStatus">${[...(["pending","expired"].includes(o.status)?[o.status]:[]),"paid","processing","shipped","delivered"].map(s=>`<option value="${s}" ${o.status===s?"selected":""}>${statusLabel(s)}</option>`).join("")}</select></label><label>Transportadora<input id="shippingCarrier" value="${esc(o.shipping_carrier||"")}" placeholder="Ex.: Correios"></label><label>Código de rastreio<input id="trackingCode" value="${esc(o.tracking_code||"")}" placeholder="Código"></label><label>Link de rastreio<input id="trackingUrl" value="${esc(o.tracking_url||"")}" placeholder="https://..."></label></div><p class="whatsapp-admin-status">WhatsApp: <strong>${o.whatsapp_tracking_sent_at?"enviado":"automático"}</strong>${o.whatsapp_tracking_sent_at?" · enviado em "+date(o.whatsapp_tracking_sent_at):""}</p><p class="whatsapp-admin-status">E-mail de atualização: <strong>${esc(o.tracking_email_status||"não enviado")}</strong>${o.tracking_email_sent_at?" · enviado em "+date(o.tracking_email_sent_at):""}</p><div id="orderUpdateError" class="error"></div><div class="modal-actions"><button class="secondary" data-click="closeOrder">FECHAR</button><button class="secondary" data-click="sendTrackingWhatsApp" data-args="${esc(JSON.stringify([o.id]))}">ENVIAR WHATSAPP</button><button class="secondary" data-click="sendTrackingEmail" data-args="${esc(JSON.stringify([o.id]))}">ENVIAR E-MAIL</button>${o.status==="paid"||(o.status==="processing"&&o.olist_sync_status!=="completed") ? '<button class="secondary" data-click="syncPaidOrderOlist" data-args="'+esc(JSON.stringify([o.id]))+'">SINCRONIZAR OLIST</button>' : ''}<button data-click="saveOrderStatus" data-args="${esc(JSON.stringify([o.id]))}">SALVAR STATUS</button></div></div>`}
+function orderDetail(o){const a=o.customer_address||{},p=(o.payments||[])[0]||{},items=o.order_items||[];const presaleIds=new Set((Array.isArray(o.items)?o.items:[]).filter(x=>x&&x.presale===true).map(x=>String(x.variant_id||x.id)));const giftItems=(Array.isArray(o.items)?o.items:[]).filter(x=>x&&x.gift===true);const address=[a.street&&a.number?`${a.street}, ${a.number}`:a.street||"",a.complement||"",a.neighborhood||"",a.cep||"",a.city&&a.state?`${a.city} - ${a.state}`:a.city||a.state||""].filter(Boolean).join(" · ");return `${testCard(o)}${decisionCard(o)}<div class="order-summary-grid"><div class="detail-card"><h3>Cliente</h3><p><strong>${esc(o.customer_name||"—")}</strong></p><p>${esc(o.customer_email||"—")}</p><p>Telefone: ${esc(o.customer_phone||"—")}</p><p>WhatsApp rastreio: <strong>${esc(o.customer_whatsapp||"—")}</strong></p><p>CPF: ${esc(o.customer_cpf||"—")}</p></div><div class="detail-card"><h3>Entrega</h3><p>Forma de envio: <strong class="shipping-method">${esc(shippingMethod(o))}</strong></p>${shippingDays(o)?`<p>Prazo informado à cliente: ${esc(shippingDays(o))}</p>`:""}<p>${esc(address||"—")}</p><p>Frete: ${Number(o.shipping)>0?money(o.shipping):"grátis"}</p></div><div class="detail-card"><h3>Pagamento</h3><p>Status: <strong>${esc(statusLabel(o.status))}</strong></p><p>Transação: ${esc(o.transaction_nsu||p.transaction_nsu||"—")}</p>${String(o.capture_method||p.capture_method||o.payment_method||"").toLowerCase()==="pix"?"<p>Forma de pagamento: <strong>Pix</strong></p>":`<p>Parcelas: ${esc(o.installments||p.installments||"—")}</p>`}${netLines(o)}<p>Pago em: ${date(o.paid_at||p.created_at)}</p>${reminderLine(o)}${o.receipt_url||p.receipt_url?`<a href="${esc(o.receipt_url||p.receipt_url)}" target="_blank" rel="noopener">Abrir comprovante</a>`:""}</div><div class="detail-card"><h3>Resumo</h3><p>Subtotal: ${money(o.subtotal)}</p><p>Frete (${esc(shippingMethod(o))}): ${money(o.shipping)}</p>${pixDiscountLine(o)}${o.coupon_code?`<p>Cupom ${esc(o.coupon_code)}: -${money(o.coupon_discount)}</p>`:""}<p class="total-line">Total: ${money(o.total)}</p></div></div><div class="detail-card"><h3>Produtos</h3><div class="order-items">${items.length?items.map(i=>`<div class="order-item"><div><strong>${esc(i.product_name)}${presaleIds.has(String(i.variant_id))||presaleIds.has(String(i.product_id))?' <span class="chip chip-presale">PRÉ-VENDA · ENTREGA EM 10 DIAS ÚTEIS</span>':""}${Number(i.total_price)===0&&giftItems.some(g=>String(g.variant_id)===String(i.variant_id))?' <span class="chip chip-gift">PRESENTE · '+esc(giftItems.find(g=>String(g.variant_id)===String(i.variant_id)).promotion_name||"promoção")+'</span>':""}</strong><span>${esc(i.variant_color||"Sem cor")} · SKU ${esc(i.sku||"—")}</span></div><div>${i.quantity} × ${money(i.unit_price)}<br><strong>${money(i.total_price)}</strong></div></div>`).join(""):"<p>Nenhum item registrado.</p>"}</div></div><div class="detail-card"><h3>Expedição</h3><div class="status-actions"><label>Status<select id="orderStatus">${[...(["pending","expired"].includes(o.status)?[o.status]:[]),"paid","processing","shipped","delivered"].map(s=>`<option value="${s}" ${o.status===s?"selected":""}>${statusLabel(s)}</option>`).join("")}</select></label><label>Transportadora<input id="shippingCarrier" value="${esc(o.shipping_carrier||"")}" placeholder="Ex.: Correios"></label><label>Código de rastreio<input id="trackingCode" value="${esc(o.tracking_code||"")}" placeholder="Código"></label><label>Link de rastreio<input id="trackingUrl" value="${esc(o.tracking_url||"")}" placeholder="https://..."></label></div><p class="whatsapp-admin-status">WhatsApp: <strong>${o.whatsapp_tracking_sent_at?"enviado":"automático"}</strong>${o.whatsapp_tracking_sent_at?" · enviado em "+date(o.whatsapp_tracking_sent_at):""}</p><p class="whatsapp-admin-status">E-mail de atualização: <strong>${esc(o.tracking_email_status||"não enviado")}</strong>${o.tracking_email_sent_at?" · enviado em "+date(o.tracking_email_sent_at):""}</p><div id="orderUpdateError" class="error"></div><div class="modal-actions"><button class="secondary" data-click="closeOrder">FECHAR</button><button class="secondary" data-click="sendTrackingWhatsApp" data-args="${esc(JSON.stringify([o.id]))}">ENVIAR WHATSAPP</button><button class="secondary" data-click="sendTrackingEmail" data-args="${esc(JSON.stringify([o.id]))}">ENVIAR E-MAIL</button>${o.status==="paid"||(o.status==="processing"&&o.olist_sync_status!=="completed")||olistLateOrder(o) ? '<button class="secondary" data-click="syncPaidOrderOlist" data-args="'+esc(JSON.stringify([o.id]))+'">SINCRONIZAR OLIST</button>' : ''}<button data-click="saveOrderStatus" data-args="${esc(JSON.stringify([o.id]))}">SALVAR STATUS</button></div></div>`}
 async function sendTrackingEmail(id){
     const status=$("orderStatus")?.value;
     if(status==="shipped" && !$("trackingCode")?.value.trim()){
@@ -269,16 +269,20 @@ function money(v){return new Intl.NumberFormat("pt-BR",{style:"currency",currenc
 function date(v){return v?new Date(v).toLocaleString("pt-BR",{dateStyle:"short",timeStyle:"short"}):"—"}
 function esc(v){return String(v??"").replace(/[&<>"']/g,m=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#039;"}[m]))}
 
+// Pedido enviado ou entregue que nunca chegou à Olist (o envio automático falhou): só vai se a loja
+// mandar, porque ela pode já ter lançado a venda à mão ou acertado o estoque na Olist.
+function olistLateOrder(o){return ["shipped","delivered"].includes(o.status)&&!!o.paid_at&&!o.olist_order_id&&o.olist_sync_status==="error"}
 async function syncPaidOrderOlist(id){
   id = id || window.currentOrderId;
   const errorBox=$("orderUpdateError");
   if(errorBox) errorBox.textContent="";
   const o=orders.find(x=>String(x.id)===String(id));
-  if(!o||!["paid","processing"].includes(o.status)){if(errorBox)errorBox.textContent="Somente pedidos pagos ou em separação podem ser sincronizados com a Olist.";return}
-  if(!window.confirm("Sincronizar este pedido pago com a Olist?\n\nNenhuma nova cobrança será feita."))return;
+  const late=!!o&&olistLateOrder(o);
+  if(!o||!(late||["paid","processing"].includes(o.status))){if(errorBox)errorBox.textContent="Somente pedidos pagos ou em separação podem ser sincronizados com a Olist.";return}
+  if(!window.confirm(late?"Este pedido já foi enviado e não está na Olist. Lançar agora?\n\nA Olist vai baixar as peças do estoque. Se você já lançou esta venda à mão ou já acertou o estoque na Olist, não lance de novo.\n\nNenhuma nova cobrança será feita.":"Sincronizar este pedido pago com a Olist?\n\nNenhuma nova cobrança será feita."))return;
   try{
     if(errorBox)errorBox.textContent="Sincronizando com a Olist...";
-    const d=await api("/api/admin/olist/sync-paid-order",{method:"POST",body:JSON.stringify({order_id:id,order_nsu:o.order_nsu||null})});
+    const d=await api("/api/admin/olist/sync-paid-order",{method:"POST",body:JSON.stringify({order_id:id,order_nsu:o.order_nsu||null,late})});
     await loadOrders();
     openOrder(id);
     const result=d.olist_sync||{};
@@ -862,6 +866,7 @@ function setTrend(el,cur,prev){if(!el)return;const dir=window.DashCompare.trend(
 function renderDashboard(){
   const sales=dashSales();
   renderDashboardSource();
+  renderOlistSaleNotes();
   renderDashboardHero(sales);
   renderDashboardGoal(dashSource==="all"?sales:dashSales("all"));
   renderDashboardTodo();
@@ -887,6 +892,27 @@ function renderDashboardSource(){
   box.textContent=text;
   box.classList.toggle("is-error",!!(olistSalesError||(st.last_error&&!st.rate_limited)));
   if(button)button.hidden=!olistSalesEnabled;
+}
+// Vendas lançadas na Olist nos últimos 7 dias que não aparecem no dia em que foram lançadas: a que
+// o painel ligou a um pagamento de outro dia (conta nesse dia, uma vez só) e a que não tem
+// cobrança no relatório da InfinitePay (não entra). Sem o aviso, parecia que a venda não chegou.
+function olistSaleNotes(now=Date.now()){
+  if(dashSource==="site"||!ipReport.coverage.length||!window.InfinitePayReport)return [];
+  const M=ipMatches(),since=ymd(now-7*DAY_MS),notes=[];
+  olistSaleRows().forEach(s=>{
+    const day=String(s.olist.data).slice(0,10);if(day<since)return;
+    const txs=M.saleTxs.get(saleKey(s)),name=`Venda nº ${s.olist.numero||"—"} da Olist (${ymdBr(day)}, ${money(s.total)})`;
+    if(txs&&txs.length){
+      const t=txs.reduce((a,b)=>b.time<a.time?b:a);
+      if(t.data!==day)notes.push(`${name}: já está nas contas, em ${ymdBr(t.data)}${t.hora?", às "+t.hora:""}, quando foi paga na InfinitePay. Se for outra venda do mesmo valor, envie o relatório novo da InfinitePay e o painel separa as duas.`);
+    }else if(saleCovered(s))notes.push(`${name}: não entrou nas contas, porque o relatório da InfinitePay não tem uma cobrança desse valor. Se foi paga com outro valor, acerte o valor na Olist.`);
+  });
+  return notes;
+}
+function renderOlistSaleNotes(){
+  const box=$("olistSaleNotes");if(!box)return;
+  const notes=olistSalesLoaded?olistSaleNotes():[];
+  box.hidden=!notes.length;setHTML(box,notes.map(t=>`<p>${esc(t)}</p>`).join(""));
 }
 function renderDashboardHero(sales){
   const now=new Date(),day=now.getDate();
@@ -1281,7 +1307,7 @@ function ipMatches(){
   if(c&&c.orders===orders&&c.olist===olistSales&&c.tx===ipReport.transactions)return c;
   const ok=new Set(olistSaleSituations.map(Number));
   const sales=orders.filter(o=>o.infinitepay&&Number(o.infinitepay.paid)>0&&(o.paid_at||o.created_at)).map(o=>({site:true,time:saleTime(o),amount:Number(o.infinitepay.paid),method:o.payment_method||null,order:o}))
-    .concat(olistSales.filter(s=>ok.has(Number(s.situacao))&&s.data).map(s=>({site:false,day:String(s.data).slice(0,10),amount:Number(s.total||0),method:s.pagamento||(s.pagamento_info&&s.pagamento_info.forma)||null,olist:s})));
+    .concat(olistSales.filter(s=>ok.has(Number(s.situacao))&&s.data).map(s=>({site:false,day:String(s.data).slice(0,10),amount:Number(s.total||0),full:(Array.isArray(s.itens)?s.itens:[]).reduce((n,i)=>n+Number(i.valor||0)*Number(i.quantidade||1),0),method:s.pagamento||(s.pagamento_info&&s.pagamento_info.forma)||null,olist:s})));
   const m=window.InfinitePayReport.matchTransactions(ipReport.transactions,sales);
   const byTx=new Map(),orderIds=new Set(),olistIds=new Set(),saleTxs=new Map();
   ipReport.transactions.forEach((t,i)=>{if(m.txSale[i]>=0)byTx.set(t,{sale:sales[m.txSale[i]],kind:m.txKind[i]})});
@@ -1342,7 +1368,7 @@ function renderDashboardNetReport(r){
   if(missStore.length)notes.push(`${fmtInt(missStore.length)} ${plural(missStore.length,"venda da Olist não tem","vendas da Olist não têm")} cobrança igual no relatório (${money(sumTotal(missStore))}): paga em dinheiro ou outra maquininha, ou com valor na Olist diferente do cobrado. ${plural(missStore.length,"Ela não entra","Elas não entram")} no líquido.`);
   if(missSite.length)notes.push(`${fmtInt(missSite.length)} ${plural(missSite.length,"pedido pago no site não aparece","pedidos pagos no site não aparecem")} no relatório (${money(sumTotal(missSite))}).`);
   const cents2=txs.filter(t=>{const m=M.byTx.get(t);return m&&m.kind==="centavos"});
-  if(cents2.length)notes.push(`${fmtInt(cents2.length)} ${plural(cents2.length,"venda tem","vendas têm")} centavos de diferença entre a Olist e a InfinitePay: vale o valor cobrado na InfinitePay.`);
+  if(cents2.length)notes.push(`${fmtInt(cents2.length)} ${plural(cents2.length,"venda tem","vendas têm")} até R$ 1,00 de diferença entre a Olist e a InfinitePay: vale o valor cobrado na InfinitePay.`);
   const tests=txs.filter(t=>{const m=M.byTx.get(t);return m&&m.sale.order&&isTestOrder(m.sale.order)});
   if(tests.length)notes.push(`Inclui ${fmtInt(tests.length)} ${plural(tests.length,"pedido de teste","pedidos de teste")} do site (${money(sum(tests,t=>t.liquido))} de líquido), porque ${plural(tests.length,"ele também entrou","eles também entraram")} na conta da InfinitePay.`);
   const f=infinitePayFees,tables=[];
