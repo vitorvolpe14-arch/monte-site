@@ -567,8 +567,9 @@
     // ---------- Relatório de movimentações (extrato da conta) ----------
     // O extrato mostra o que entrou e saiu do saldo: depósitos das vendas no cartão, Pix
     // recebidos e enviados, fatura do cartão de crédito, boletos... Daí sai o que fica na conta
-    // depois dos pagamentos feitos com o saldo. A coluna "Nome" (quem pagou ou recebeu) não é
-    // lida: só data, hora, tipo, detalhe e valor.
+    // depois dos pagamentos feitos com o saldo. O que sai daqui é só data, hora, tipo, detalhe e
+    // valor: a coluna "Nome" serve, durante a leitura, para achar o Pix devolvido à mesma pessoa
+    // que pagou (markReturned) e é descartada.
 
     const MONTH_DATE = /(\d{2}) (Jan|Fev|Mar|Abr|Mai|Jun|Jul|Ago|Set|Out|Nov|Dez),? (\d{4})/i;
     const ymdOf = m => `${m[3]}-${String(MONTHS[m[2].toLowerCase()]).padStart(2, "0")}-${m[1]}`;
@@ -582,7 +583,7 @@
     const isStatement = extracted => extracted.pages.some(runs => runs.some(r => clean(r.s) === "Relatório de movimentações"));
 
     function parseStatement(extracted) {
-        const rows = [];
+        const rows = [], names = [];
         const summary = { from: null, to: null, created: pdfDate(extracted.created), opening: null, inflow: null, outflow: null, closing: null };
         const unread = [];
         let day = null;
@@ -651,9 +652,66 @@
                 if (!day) { unread.push({ page: pi + 1, error: "sem data", text: tipo }); continue; }
                 if (!tipo) { unread.push({ page: pi + 1, error: "sem tipo", text: g.anchor.s }); continue; }
                 rows.push({ data: day, hora: t ? `${t[1]}:${t[2]}` : null, tipo, detalhe: detalhe || null, valor: statementAmount(g.anchor.s) });
+                names.push(inCol(cx.nome, cx.detalhe).join(" "));
             }
         });
+        markReturned(rows, names);
         return { rows, summary, unread };
+    }
+
+    // Pix devolvido à cliente. O Relatório de Vendas continua mostrando o pagamento como aprovado; só o
+    // extrato mostra a volta: "Devolvido" ou um "Enviado" para a mesma pessoa, no valor exato de um a
+    // três pagamentos dela dos últimos 90 dias (a venda pode ter sido paga em partes). Marca cada
+    // pagamento devolvido: "Recebido e devolvido em 22/12/2026 09:32". Valor diferente (devolução de
+    // uma parte, retirada do dono) não marca nada.
+    const isPix = r => /^pix$/i.test(String(r.tipo || "").trim());
+    const RETURN_DAYS = 90;
+    function markReturned(rows, names) {
+        const who = names.map(n => String(n || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toUpperCase().replace(/^PIX\s+/, "").replace(/\s+/g, " ").trim());
+        const c = v => Math.abs(Math.round(Number(v) * 100)), when = r => txTime(r), used = new Set();
+        const order = rows.map((r, i) => i).sort((a, b) => when(rows[a]) - when(rows[b]) || a - b);
+        order.forEach((i, pos) => {
+            const out = rows[i];
+            if (!(out.valor < 0) || !isPix(out) || !/devolvid|enviad/i.test(String(out.detalhe || "")) || !who[i]) return;
+            // Do pagamento mais novo para o mais antigo.
+            const paid = order.slice(0, pos).reverse().filter(k => rows[k].valor > 0 && isPix(rows[k]) && !used.has(k) && who[k] === who[i] && when(out) - when(rows[k]) <= RETURN_DAYS * 86400000).slice(0, 12);
+            const pick = (left, from, size) => {
+                if (!size) return left === 0 ? [] : null;
+                for (let k = from; k < paid.length; k++) {
+                    const rest = left - c(rows[paid[k]].valor);
+                    if (rest < 0) continue;
+                    const more = pick(rest, k + 1, size - 1);
+                    if (more) return [paid[k], ...more];
+                }
+                return null;
+            };
+            const found = pick(c(out.valor), 0, 1) || pick(c(out.valor), 0, 2) || pick(c(out.valor), 0, 3);
+            if (!found) return;
+            const [y, m, d] = out.data.split("-");
+            found.forEach(k => { used.add(k); rows[k].detalhe = `Recebido e devolvido em ${d}/${m}/${y}${out.hora ? " " + out.hora : ""}`; });
+        });
+    }
+    // Quando o pagamento foi devolvido (ms), pela marca acima; null se não foi.
+    function returnedAt(move) {
+        const m = /devolvido em (\d{2})\/(\d{2})\/(\d{4})(?: (\d{2}:\d{2}))?/i.exec(String(move && move.detalhe || ""));
+        return m && Number(move.valor) > 0 ? txTime({ data: `${m[3]}-${m[2]}-${m[1]}`, hora: m[4] || null }) : null;
+    }
+    // As cobranças do Relatório de Vendas que voltaram para a cliente: Pix do mesmo dia e valor, com até
+    // 2 minutos de diferença na hora. Devolve Map(índice da cobrança → quando voltou).
+    function returnedCharges(transactions, moves) {
+        const out = new Map(), c = v => Math.round(Number(v) * 100);
+        (moves || []).forEach(m => {
+            const at = returnedAt(m);
+            if (at === null) return;
+            let best = -1, bestD = Infinity;
+            transactions.forEach((t, i) => {
+                if (out.has(i) || t.data !== m.data || c(t.valor) !== c(m.valor) || payKind(t.meio) !== "pix") return;
+                const d = t.hora && m.hora ? Math.abs(txTime(t) - txTime(m)) : 0;
+                if (d <= 120000 && d < bestD) { best = i; bestD = d; }
+            });
+            if (best >= 0) out.set(best, at);
+        });
+        return out;
     }
 
     // Confere a leitura com os totais do extrato: entradas, saídas e saldo final.
@@ -673,12 +731,14 @@
 
     // O que cada movimentação é para o painel:
     //   sale: depósito das vendas no cartão ou Pix recebido (já estão no líquido das vendas);
+    //   refund: venda no cartão cancelada: já saiu do Relatório de Vendas, não desconta de novo;
     //   payment: pago com o saldo (fatura do cartão, boleto, tarifa...): sai do que fica na conta;
     //   withdrawal: Pix ou transferência enviada (retirada para outra conta): não entra na conta;
     //   other: outra entrada (rendimento, estorno, TED recebida...): só aparece na lista.
     function statementKind(move) {
         const tipo = String(move.tipo || ""), detalhe = String(move.detalhe || ""), v = Number(move.valor);
         if (v > 0) return /dep[oó]sito de vendas/i.test(tipo) || (/\bpix\b/i.test(tipo) && /receb/i.test(detalhe)) ? "sale" : "other";
+        if (/cancelamento de venda/i.test(tipo) || /estorno/i.test(detalhe)) return "refund";
         return /\bpix\b|transfer|\bted\b|\bdoc\b|saque/i.test(tipo) ? "withdrawal" : "payment";
     }
 
@@ -714,6 +774,10 @@
         return null;
     }
     const differentKind = (a, b) => { const x = payKind(a), y = payKind(b); return x && y && x !== y ? 1 : 0; };
+    // Cartão com outro número de parcelas (só quando as duas são conhecidas).
+    const otherInstallments = (tx, s) => payKind(tx.meio) === "card" && payKind(s.method) === "card" &&
+        Number(tx.parcelas) > 0 && Number(s.installments) > 0 && Number(tx.parcelas) !== Number(s.installments);
+    const sameKind = (a, b) => { const x = payKind(a); return !!x && x === payKind(b); };
 
     // Liga cada transação aprovada do relatório a uma venda registrada.
     // transactions: linhas do relatório (data, hora, tipo, valor).
@@ -722,10 +786,14 @@
     // Regras, da mais forte para a mais fraca:
     //   site: mesmo valor e até 20 min de diferença; depois mesmo valor em até 2 dias.
     //   loja: mesmo valor no mesmo dia; mesmo valor em até 3 dias; até 5 centavos de diferença
-    //         em até 3 dias; e por fim uma venda da Olist paga em duas cobranças (mesmo dia ou
-    //         dia seguinte) que somam o valor dela.
+    //         em até 3 dias; até R$ 1,00 de diferença no mesmo dia e na mesma forma de pagamento;
+    //         e por fim uma venda da Olist paga em duas cobranças (mesmo dia ou dia seguinte)
+    //         que somam o valor dela, ou (só no mesmo dia e na mesma forma) o preço cheio das
+    //         bolsas (sales[j].full): a venda foi lançada com um desconto que não foi dado.
     //   Em cada regra, a venda com a mesma forma de pagamento da cobrança (Pix ou cartão, em
     //   sales[j].method) vem antes: duas vendas de mesmo valor no dia não trocam de cobrança.
+    //   Em outro dia, cartão com outro número de parcelas (sales[j].installments) é outra venda: a loja
+    //   vende várias bolsas do mesmo preço. No mesmo dia não separa: há venda parcelada lançada como à vista.
     // Devolve txSale[i] (índice da venda ou -1), txKind[i] ("exato", "centavos", "dividido") e
     // saleTx[j] (lista de transações da venda j).
     function matchTransactions(transactions, sales) {
@@ -738,7 +806,7 @@
         const pairs = [];
         transactions.forEach((tx, i) => {
             const site = isSiteTx(tx), m = bySite[site ? 1 : 0], c = cents(tx.valor), t = txTime(tx), day = dayNumber(tx.data);
-            for (let d = site ? 0 : -5; d <= (site ? 0 : 5); d++) {
+            for (let d = site ? 0 : -100; d <= (site ? 0 : 100); d++) {
                 for (const j of m.get(c + d) || []) {
                     const s = sales[j];
                     const other = differentKind(tx.meio, s.method);
@@ -749,8 +817,10 @@
                     } else {
                         const days = Math.abs(dayNumber(s.day) - day);
                         if (days > 3) continue;
+                        if (days > 0 && otherInstallments(tx, s)) continue;
                         if (d === 0) pairs.push([days === 0 ? 0 : 1, other, days, i, j]);
-                        else pairs.push([2, other, days * 10 + Math.abs(d), i, j]);
+                        else if (Math.abs(d) <= 5) pairs.push([2, other, days * 10 + Math.abs(d), i, j]);
+                        else if (days === 0 && sameKind(tx.meio, s.method)) pairs.push([3, other, Math.abs(d), i, j]);
                     }
                 }
             }
@@ -760,15 +830,12 @@
         for (const [tier, , , i, j] of pairs) {
             if (txSale[i] >= 0 || saleTx[j].length) continue;
             txSale[i] = j;
-            txKind[i] = tier === 2 ? "centavos" : "exato";
+            txKind[i] = tier >= 2 ? "centavos" : "exato";
             saleTx[j].push(i);
         }
         // Venda da loja paga em duas cobranças.
         const loose = transactions.map((tx, i) => i).filter(i => txSale[i] < 0 && !isSiteTx(transactions[i]));
-        sales.forEach((s, j) => {
-            if (s.site || saleTx[j].length) return;
-            const target = cents(s.amount), day = dayNumber(s.day);
-            const near = loose.filter(i => txSale[i] < 0 && Math.abs(dayNumber(transactions[i].data) - day) <= 1 && cents(transactions[i].valor) < target);
+        const split = (j, target, near) => {
             for (let a = 0; a < near.length; a++) {
                 for (let b = a + 1; b < near.length; b++) {
                     const ia = near[a], ib = near[b];
@@ -780,12 +847,23 @@
                     }
                 }
             }
+        };
+        const free = (day, days, target) => loose.filter(i => txSale[i] < 0 && Math.abs(dayNumber(transactions[i].data) - day) <= days && cents(transactions[i].valor) < target);
+        sales.forEach((s, j) => {
+            if (s.site || saleTx[j].length) return;
+            const target = cents(s.amount);
+            split(j, target, free(dayNumber(s.day), 1, target));
+        });
+        sales.forEach((s, j) => {
+            const target = cents(s.full || 0);
+            if (s.site || saleTx[j].length || target <= cents(s.amount)) return;
+            split(j, target, free(dayNumber(s.day), 0, target).filter(i => sameKind(transactions[i].meio, s.method)));
         });
         return { txSale, txKind, saleTx };
     }
 
     const api = { extractText, parseReport, checkReport, readInfinitePayReport, numberRows, matchTransactions, payKind, isSiteTx, txTime, pdfDate, parseCMap,
-        parseStatement, checkStatement, statementKind, readInfinitePayPdf };
+        parseStatement, checkStatement, statementKind, returnedCharges, readInfinitePayPdf };
     if (typeof module === "object" && module.exports) module.exports = api;
     else root.InfinitePayReport = api;
 })(typeof self !== "undefined" ? self : this);

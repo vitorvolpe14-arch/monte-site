@@ -2181,6 +2181,9 @@ label{font-size:12.5px;color:var(--ad-ink-2);font-weight:500;gap:7px}
 .dash-olist{display:flex;align-items:center;flex-wrap:wrap;gap:6px 12px;min-width:0}
 .dash-olist-status{font-size:12.5px;color:var(--ad-muted)}
 .dash-olist-status.is-error{color:var(--ad-danger)}
+.dash-olist-notes{margin:0 0 16px;padding:10px 14px;border-left:3px solid var(--ad-muted);font-size:13px;line-height:1.5}
+.dash-olist-notes p{margin:0}
+.dash-olist-notes p+p{margin-top:8px}
 .dash-olist .text-button{min-height:34px;padding:0 14px;font-size:11px;letter-spacing:.12em}
 .dc-tip-split{color:rgba(255,255,255,.68)}
 .dash-grid-two:has(#dashChannelsPanel:not([hidden])){grid-template-columns:repeat(3,minmax(0,1fr))}

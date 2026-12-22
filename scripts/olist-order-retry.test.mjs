@@ -68,7 +68,7 @@ globalThis.fetch = async (input, options = {}) => {
     return realFetch(input, options);
 };
 
-const { runPendingOlistSync } = require("../backend/server.js");
+const { runPendingOlistSync, syncPaidOrderToOlist } = require("../backend/server.js");
 
 const HOUR_AGO = new Date(Date.now() - 60 * 60 * 1000).toISOString();
 
@@ -118,4 +118,31 @@ test("pedido já enviado ou entregue não é reenviado sozinho (a loja pode ter 
 
     assert.equal(olistPosts.length, 0);
     assert.deepEqual(db.orders.map(o => o.olist_sync_status), ["error", "error"]);
+});
+
+test("pedido entregue que falhou: só vai para a Olist quando a loja manda", async () => {
+    db.orders = [stuckOrder(203, "delivered")];
+    db.olist_sales = [];
+    olistPosts.length = 0;
+
+    await assert.rejects(syncPaidOrderToOlist(db.orders[0]), /OLIST_ORDER_NOT_PAID/);
+    assert.equal(olistPosts.length, 0);
+
+    await syncPaidOrderToOlist(db.orders[0], { late: true });
+    assert.equal(olistPosts.length, 1);
+    assert.equal(db.orders[0].olist_sync_status, "completed");
+    assert.equal(db.orders[0].status, "delivered");
+
+    // Já está na Olist: mandar de novo não cria outro.
+    await assert.rejects(syncPaidOrderToOlist(db.orders[0], { late: true }), /OLIST_ORDER_NOT_PAID/);
+    assert.equal(olistPosts.length, 1);
+});
+
+test("pedido entregue com uma venda igual lançada à mão na Olist não é lançado de novo", async () => {
+    db.orders = [stuckOrder(204, "delivered")];
+    db.olist_sales = [{ numero: 175, total: 508.05 }];
+    olistPosts.length = 0;
+
+    await assert.rejects(syncPaidOrderToOlist(db.orders[0], { late: true }), /nº 175/);
+    assert.equal(olistPosts.length, 0);
 });

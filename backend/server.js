@@ -6,7 +6,7 @@ const path = require("path");
 const cors = require("cors");
 const { pixLinkDiscountPercent, infinitePayPixQuote, isExpectedPixAmount, paidPriceKey } = require("./pix-discount.js");
 const { PROMOTION_GIFTS_CEILING, promotionGiftCount } = require("./gift-promotion.js");
-const { OLIST_SALE_SITUATIONS, olistSaleSummary, olistSaleDetail, olistSalesListNow } = require("./olist-sales.js");
+const { OLIST_SALE_SITUATIONS, olistSaleSummary, olistSaleDetail, olistSalesListNow, olistPageRange } = require("./olist-sales.js");
 const { olistWaitingSales, siteSaleKind, SALE_STATUSES: OLIST_SALE_ORDER_STATUSES, UNSENT_DAYS: OLIST_UNSENT_SALE_DAYS } = require("./olist-stock-waiting.js");
 const { olistPriceSourceChange } = require("./olist-price-source.js");
 const olistNewProducts = require("./olist-new-products.js");
@@ -597,11 +597,32 @@ async function createOrGetOlistOrder(order) {
 const OLIST_SENDABLE_STATUSES = ["paid", "processing"];
 const olistSendable = order => OLIST_SENDABLE_STATUSES.includes(safeString(order?.status).toLowerCase());
 
-async function syncPaidOrderToOlist(order) {
+// Pedido pago, já enviado ou entregue, cujo envio à Olist falhou e que não está lá. Só vai quando
+// a loja manda (botão no pedido): a Olist baixa as peças do estoque, que a loja pode já ter acertado.
+const olistLateOrder = order => ["shipped", "delivered"].includes(safeString(order?.status).toLowerCase()) &&
+    !!order.paid_at && !order.olist_order_id && order.olist_sync_status === "error";
+
+// Venda igual lançada à mão na Olist perto do dia do pagamento (mesmo valor, até 3 dias).
+async function findManualOlistSale(order) {
+    const paid = Date.parse(order.paid_at);
+    const day = offset => new Date(paid + offset * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+    const rows = await supabaseRequest(
+        "olist_sales?select=numero&from_site=eq.false&situacao=in.(" + OLIST_SALE_SITUATIONS.join(",") + ")&total=eq." + Number(order.total || 0).toFixed(2) +
+        "&data=gte." + day(-3) + "&data=lte." + day(3) + "&limit=1",
+        {method:"GET"}
+    );
+    return Array.isArray(rows) && rows[0] ? rows[0] : null;
+}
+
+async function syncPaidOrderToOlist(order, {late = false} = {}) {
     if (!OLIST_SYNC_ENABLED) throw new Error("OLIST_SYNC_DISABLED");
     if (!order) throw new Error("OLIST_ORDER_MISSING");
-    if (!olistSendable(order)) {
+    if (!olistSendable(order) && !(late && olistLateOrder(order))) {
         throw new Error("OLIST_ORDER_NOT_PAID");
+    }
+    if (late) {
+        const manual = await findManualOlistSale(order);
+        if (manual) throw new Error("A Olist já tem a venda nº " + (manual.numero || "—") + " com o mesmo valor, perto do dia deste pagamento. O pedido não foi lançado de novo.");
     }
 
     let result;
@@ -880,7 +901,8 @@ app.post("/api/admin/olist/sync-paid-order", requireAdmin, async (req, res) => {
             });
         }
 
-        if (!olistSendable(order)) {
+        const late = req.body?.late === true && olistLateOrder(order);
+        if (!olistSendable(order) && !late) {
             return res.status(409).json({
                 success:false,
                 message:"Só pedidos pagos ou em separação vão para a Olist.",
@@ -899,7 +921,7 @@ app.post("/api/admin/olist/sync-paid-order", requireAdmin, async (req, res) => {
             const result = await syncPaidOrderToOlist({
                 ...order,
                 payment_method: order.payment_method || "credit_card"
-            });
+            }, {late});
 
             return res.json({
                 success:true,
@@ -4609,6 +4631,32 @@ async function syncOlistSales({ calls = 18, due = false, fresh = false } = {}) {
             next.cursor = offset;
         }
         if (listed.length) { budget.use(); await upsertOlistSales(listed); }
+
+        // Venda excluída na Olist some da lista: a que está guardada na faixa lida e não veio é
+        // conferida uma a uma e, se não existe mais, fica como cancelada (deixa de contar). Se ela
+        // voltar para a lista, a situação é atualizada na leitura seguinte.
+        const range = olistPageRange(listed, state.cursor == null);
+        if (range && budget.has(4)) {
+            budget.use();
+            const kept = await supabaseRequest(
+                "olist_sales?select=id&from_site=eq.false&situacao=in.(" + OLIST_SALE_SITUATIONS.join(",") + ")&id=gte." + range.from +
+                (range.to ? "&id=lte." + range.to : "") + "&order=id.desc&limit=1000",
+                { method: "GET" }
+            );
+            const seen = new Set(listed.map(o => Number(o.id))), changed = [];
+            for (const { id } of (Array.isArray(kept) ? kept : []).filter(r => !seen.has(Number(r.id))).slice(0, 3)) {
+                if (!budget.has(2)) break;
+                budget.use();
+                try {
+                    const situacao = Number((await olistRequest("/pedidos/" + encodeURIComponent(id)))?.situacao);
+                    if (Number.isInteger(situacao)) changed.push({ id: Number(id), situacao, updated_at: new Date().toISOString() });
+                } catch (error) {
+                    if (error?.status === 429) throw error;
+                    if (error?.status === 404 || error?.status === 400) changed.push({ id: Number(id), situacao: 2, updated_at: new Date().toISOString() });
+                }
+            }
+            if (changed.length) { budget.use(); await upsertOlistSales(changed); }
+        }
 
         // 2) Detalhes (itens e pagamento) das vendas de fora do site que ainda não têm.
         if (budget.has(3)) {
@@ -10390,4 +10438,4 @@ app.use((error, req, res, next) => {
 // "node server.js" (Render) sobe o servidor; o Worker importa o app (backend/worker.js).
 if (!IS_WORKERS && require.main === module) startNodeServer();
 
-module.exports = { app, runScheduledTask, runCustomerUpkeep, setSiteAssets, setBackgroundRunner, serveMediaRequest, syncOlistSales, runPendingOlistSync };
+module.exports = { app, runScheduledTask, runCustomerUpkeep, setSiteAssets, setBackgroundRunner, serveMediaRequest, syncOlistSales, runPendingOlistSync, syncPaidOrderToOlist };

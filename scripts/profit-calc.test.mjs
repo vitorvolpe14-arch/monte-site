@@ -321,7 +321,7 @@ test("saldos conferidos: a partir do valor real, soma o líquido das vendas e de
     ];
     const b = P.balances({ balances, sales, withdrawals, restocks, operatingCosts, saleCostRates: { "2026-12": 15 } });
     // Loja: 2.363,22 + 470,30 + 412,80 − 50 (guardado) − 300 (reinvestimento) − 25 (frete) − 2 × 15 (custo por venda) = 2.841,32
-    assert.deepEqual(b.store, { amount: 2841.32, checked: 2363.22, at, sales: 883.1, out: 405 });
+    assert.deepEqual(b.store, { amount: 2841.32, checked: 2363.22, at, sales: 883.1, out: 405, refunds: 0 });
     // Reinvestimento: 5.244,51 + 300 − 200 (reposição) − 80 − 60 e 389 (custos fixos da loja do mês conferido) = 4.815,51
     assert.deepEqual(b.reinvest, { amount: 4815.51, checked: 5244.51, at, in: 300, out: 729, fixed: 449 });
     assert.equal(P.balances({ balances: {}, sales }).store, null);
@@ -399,4 +399,21 @@ test("objetivos: o que foi guardado, quanto falta, por mês até a data e ritmo"
     // Guardado agora: objetivos em aberto (1500 + 1000 + 100) + sem objetivo (200 + 50); o da viagem já foi usado.
     assert.deepEqual([s.inGoals, s.loose, s.saved, s.used], [2600, 250, 2850, 800]);
     assert.deepEqual(P.goalsSummary([], [], "2026-12-19"), { goals: [], open: [], done: [], saved: 0, inGoals: 0, loose: 0, used: 0 });
+});
+
+test("saldos: Pix devolvido depois de conferir sai do Fica na loja, uma vez só", () => {
+    const at = "2026-12-21T16:10:51.043Z", ms = Date.parse, balances = { store: { amount: 3680.94, at } };
+    const back = ms("2026-12-22T09:32:00-03:00");
+    const refunds = [
+        { paid: ms("2026-12-10T15:43:00-03:00"), time: back, net: 247.28 },
+        { paid: ms("2026-12-18T19:48:00-03:00"), time: back, net: 244.5 },
+        // Devolvido antes de conferir: já estava no valor informado.
+        { paid: ms("2026-12-18T19:53:00-03:00"), time: ms("2026-12-18T19:56:00-03:00"), net: 244.5 },
+        // Pago e devolvido depois de conferir: a venda nem entrou.
+        { paid: ms("2026-12-22T08:00:00-03:00"), time: back, net: 100 }
+    ];
+    const b = P.balances({ balances, refunds });
+    assert.equal(b.store.amount, 3189.16);
+    assert.equal(b.store.refunds, 491.78);
+    assert.equal(P.balances({ balances }).store.refunds, 0);
 });

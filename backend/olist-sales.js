@@ -98,4 +98,13 @@ function olistSalesListNow({ listedAt = null, now = Date.now(), fresh = false, f
     return now - (Date.parse(listedAt || "") || 0) >= OLIST_SALES_LIST_EVERY_MS;
 }
 
-module.exports = { OLIST_SALE_SITUATIONS, OLIST_SALES_LIST_EVERY_MS, olistSaleDate, olistMoney, olistSaleSummary, olistSaleDetail, olistSalesListNow };
+// Faixa de pedidos (pelo id, que cresce a cada pedido) que as páginas lidas cobrem: uma venda guardada
+// nessa faixa e fora da lista pode ter sido excluída na Olist. A leitura que começa na primeira página
+// (fromFirst) cobre também os pedidos mais novos que o primeiro da lista. Lista vazia: não diz nada.
+function olistPageRange(listed, fromFirst) {
+    const ids = listed.map(o => Number(o.id)).filter(id => id > 0);
+    if (!ids.length) return null;
+    return { from: Math.min(...ids), to: fromFirst ? null : Math.max(...ids) };
+}
+
+module.exports = { OLIST_SALE_SITUATIONS, OLIST_SALES_LIST_EVERY_MS, olistSaleDate, olistMoney, olistSaleSummary, olistSaleDetail, olistSalesListNow, olistPageRange };
