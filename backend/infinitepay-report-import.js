@@ -143,8 +143,16 @@ function statementMatches(summary, rows) {
 }
 
 // Junta o extrato novo ao que já estava gravado: as movimentações do período dele trocam as antigas.
+// O pagamento já marcado como devolvido à cliente continua marcado: um extrato que não alcança todos
+// os pagamentos (ou a devolução) não consegue achar a marca de novo.
 function mergeStatement(state, summary, rows, now) {
     const old = Array.isArray(state && state.moves) ? state.moves : [];
+    const back = m => Number(m.valor) > 0 && /devolvido em \d/i.test(String(m.detalhe || ""));
+    const key = m => [m.data, m.hora || "", Math.round(Number(m.valor) * 100)].join("|");
+    const kept = new Map();
+    old.filter(m => m && back(m)).forEach(m => kept.set(key(m), [...(kept.get(key(m)) || []), m.detalhe]));
+    rows.filter(back).forEach(m => { const l = kept.get(key(m)); if (l) l.shift(); });
+    rows = rows.map(m => { const l = back(m) ? null : kept.get(key(m)); return l && l.length ? { ...m, detalhe: l.shift() } : m; });
     const moves = old.filter(m => m && (m.data < summary.from || m.data > summary.to)).concat(rows)
         .sort((a, b) => a.data.localeCompare(b.data) || String(a.hora || "").localeCompare(String(b.hora || "")))
         .slice(-MAX_STATEMENT_MOVES);

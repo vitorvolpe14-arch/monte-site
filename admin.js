@@ -905,7 +905,8 @@ function olistSaleNotes(now=Date.now()){
     if(txs&&txs.length){
       const t=txs.reduce((a,b)=>b.time<a.time?b:a);
       if(t.data!==day)notes.push(`${name}: já está nas contas, em ${ymdBr(t.data)}${t.hora?", às "+t.hora:""}, quando foi paga na InfinitePay. Se for outra venda do mesmo valor, envie o relatório novo da InfinitePay e o painel separa as duas.`);
-    }else if(saleCovered(s))notes.push(`${name}: não entrou nas contas, porque o relatório da InfinitePay não tem uma cobrança desse valor. Se foi paga com outro valor, acerte o valor na Olist.`);
+    }else if(M.returned.has(saleKey(s)))notes.push(`${name}: não conta, porque o pagamento foi devolvido à cliente em ${ymdBr(ymd(M.returned.get(saleKey(s))))}. Cancele a venda na Olist para a bolsa voltar ao estoque.`);
+    else if(saleCovered(s))notes.push(`${name}: não entrou nas contas, porque o relatório da InfinitePay não tem uma cobrança desse valor. Se foi paga com outro valor, acerte o valor na Olist.`);
   });
   return notes;
 }
@@ -1268,7 +1269,7 @@ function renderDashboardNetCalc(r){
    pagamento, Pix na conta, InfiniteTap). Cada cobrança é ligada à venda registrada (pedido
    do site ou venda da Olist) para mostrar o que não bate.
 ===================================================== */
-let ipReport={transactions:[],coverage:[],last:null,statement:{ranges:[],last:null,moves:[]},loaded:false,error:""},ipImportMessage="",ipMatchCache=null,ipImporting=false,ipImportFailed=false;
+let ipReport={transactions:[],returned:[],coverage:[],last:null,statement:{ranges:[],last:null,moves:[]},loaded:false,error:""},ipImportMessage="",ipMatchCache=null,ipImporting=false,ipImportFailed=false;
 const IP_TYPES={"Link Integrado":"Site","Link de Pagamento":"Link de pagamento","Conta Inteligente":"Conta","InfiniteTap":"InfiniteTap","Cobrança":"Cobrança"};
 function ipPrep(t){const v={...t,valor:Number(t.valor||0),liquido:Number(t.liquido||0),taxa:Number(t.taxa||0),parcelas:Number(t.parcelas||1),taxa_percentual:t.taxa_percentual==null?null:Number(t.taxa_percentual)};v.time=window.InfinitePayReport.txTime(v);v.site=window.InfinitePayReport.isSiteTx(v);return v}
 async function loadInfinitePayReport(){
@@ -1276,7 +1277,9 @@ async function loadInfinitePayReport(){
     if(!window.InfinitePayReport)throw new Error("Não foi possível abrir o leitor do relatório. Atualize a página.");
     const d=await api("/api/admin/infinitepay/report");
     const st=d.statement||{};
-    ipReport={transactions:(Array.isArray(d.transactions)?d.transactions:[]).map(ipPrep).sort((a,b)=>b.time-a.time),coverage:Array.isArray(d.coverage)?d.coverage:[],last:d.last||null,
+    // Pix devolvido à cliente (marcado no extrato) não é venda: sai das cobranças e fica em "returned".
+    const all=(Array.isArray(d.transactions)?d.transactions:[]).map(ipPrep).sort((a,b)=>b.time-a.time),back=window.InfinitePayReport.returnedCharges(all,Array.isArray(st.moves)?st.moves:[]);
+    ipReport={transactions:all.filter((t,i)=>!back.has(i)),returned:[...back].map(([i,at])=>({...all[i],returned:at})),coverage:Array.isArray(d.coverage)?d.coverage:[],last:d.last||null,
       statement:{ranges:Array.isArray(st.ranges)?st.ranges:[],last:st.last||null,moves:(Array.isArray(st.moves)?st.moves:[]).map(m=>({...m,valor:Number(m.valor||0),time:window.InfinitePayReport.txTime(m),kind:window.InfinitePayReport.statementKind(m)}))},loaded:true,error:""};
   }catch(e){ipReport={...ipReport,loaded:true,error:e.message}}
   ipMatchCache=null;renderDashboard();
@@ -1312,7 +1315,10 @@ function ipMatches(){
   const byTx=new Map(),orderIds=new Set(),olistIds=new Set(),saleTxs=new Map();
   ipReport.transactions.forEach((t,i)=>{if(m.txSale[i]>=0)byTx.set(t,{sale:sales[m.txSale[i]],kind:m.txKind[i]})});
   sales.forEach((s,j)=>{if(m.saleTx[j].length){if(s.order)orderIds.add(s.order.id);else olistIds.add(s.olist.id);saleTxs.set(saleKey(s),m.saleTx[j].map(i=>ipReport.transactions[i]))}});
-  return ipMatchCache={orders,olist:olistSales,tx:ipReport.transactions,byTx,orderIds,olistIds,saleTxs};
+  // Vendas sem cobrança cujo pagamento foi devolvido à cliente (para dizer o motivo).
+  const left=sales.filter((s,j)=>!m.saleTx[j].length),gone=ipReport.returned||[],returned=new Map();
+  if(gone.length&&left.length){const g=window.InfinitePayReport.matchTransactions(gone,left);left.forEach((s,j)=>{if(g.saleTx[j].length)returned.set(saleKey(s),Math.max(...g.saleTx[j].map(i=>gone[i].returned)))})}
+  return ipMatchCache={orders,olist:olistSales,tx:ipReport.transactions,byTx,orderIds,olistIds,saleTxs,returned};
 }
 function renderDashboardNet(r){
   const panel=$("dashNetPanel");if(!panel)return;
@@ -1369,6 +1375,8 @@ function renderDashboardNetReport(r){
   if(missSite.length)notes.push(`${fmtInt(missSite.length)} ${plural(missSite.length,"pedido pago no site não aparece","pedidos pagos no site não aparecem")} no relatório (${money(sumTotal(missSite))}).`);
   const cents2=txs.filter(t=>{const m=M.byTx.get(t);return m&&m.kind==="centavos"});
   if(cents2.length)notes.push(`${fmtInt(cents2.length)} ${plural(cents2.length,"venda tem","vendas têm")} até R$ 1,00 de diferença entre a Olist e a InfinitePay: vale o valor cobrado na InfinitePay.`);
+  const gone=(ipReport.returned||[]).filter(t=>t.time>=r.start&&t.time<=r.end&&(src==="all"||(src==="site")===t.site));
+  if(gone.length)notes.push(`${fmtInt(gone.length)} ${plural(gone.length,"pagamento por Pix foi devolvido","pagamentos por Pix foram devolvidos")} à cliente (${money(sum(gone,t=>t.valor))}) e não ${plural(gone.length,"conta","contam")}.`);
   const tests=txs.filter(t=>{const m=M.byTx.get(t);return m&&m.sale.order&&isTestOrder(m.sale.order)});
   if(tests.length)notes.push(`Inclui ${fmtInt(tests.length)} ${plural(tests.length,"pedido de teste","pedidos de teste")} do site (${money(sum(tests,t=>t.liquido))} de líquido), porque ${plural(tests.length,"ele também entrou","eles também entraram")} na conta da InfinitePay.`);
   const f=infinitePayFees,tables=[];

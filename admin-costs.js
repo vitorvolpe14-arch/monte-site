@@ -33,7 +33,12 @@ const capFirst = t => t.charAt(0).toUpperCase() + t.slice(1);
 function fundOf(range) { return ProfitCalc.reinvestFund({ withdrawals: costsData.withdrawals, restocks: costsData.restocks, operatingCosts: costsData.operating, from: range.from, to: range.to }); }
 // Saldos de agora, a partir dos valores conferidos pelo dono (Retiradas › Conferir saldos).
 function balancesNow() {
-    return ProfitCalc.balances({ balances: costsData.balances, sales: profitSales(), withdrawals: costsData.withdrawals, restocks: costsData.restocks, operatingCosts: costsData.operating, saleCostRates: costsData.saleCost });
+    return ProfitCalc.balances({ balances: costsData.balances, sales: profitSales(), refunds: returnedPayments(), withdrawals: costsData.withdrawals, restocks: costsData.restocks, operatingCosts: costsData.operating, saleCostRates: costsData.saleCost });
+}
+// Pix devolvido às clientes, pelo extrato da InfinitePay (ipReport.returned, em admin.js).
+function returnedPayments() {
+    const list = typeof ipReport === "object" && ipReport ? ipReport.returned || [] : [];
+    return list.map(t => ({ paid: Number(t.time), time: Number(t.returned), net: Number(t.liquido || 0) }));
 }
 
 async function loadCosts() {
@@ -744,7 +749,7 @@ function renderBalances(ready) {
     const card = (cls, name, x, sub) => `<div class="balance-card ${cls}"><span>${esc(name)}</span><strong>${x ? moneyHtml(x.amount) : "—"}</strong><small>${[].concat(sub).map(esc).join("<br>")}</small></div>`;
     // O que mudou desde a conferência, para o valor do cartão bater com o que foi informado.
     const line = (sign, v, label) => (v > 0.005 ? `${sign}\u00a0${money(v)} ${label}` : "");
-    const storeSub = !b.store ? "não conferido" : [`conferido em ${when(b.store)}`, line("+", b.store.sales, "de vendas"), line("−", b.store.out, "de saídas")].filter(Boolean);
+    const storeSub = !b.store ? "não conferido" : [`conferido em ${when(b.store)}`, line("+", b.store.sales, "de vendas"), line("−", b.store.out, "de saídas"), line("−", b.store.refunds, "devolvidos a clientes")].filter(Boolean);
     // Reinvestimento: o banco conferido menos os custos fixos da loja do mês (pedido do dono).
     const reinvestSub = !b.reinvest ? "não conferido" : [`conferido em ${when(b.reinvest)}`, line("+", b.reinvest.in, "de retiradas"), line("−", b.reinvest.fixed, "de custos fixos do mês"), line("−", b.reinvest.out - b.reinvest.fixed, "de reposições e custos")].filter(Boolean);
     setHTML(box, `<div class="balance-cards">${card("is-store", "Fica na loja", b.store, storeSub)}${card("is-reinvest", "Reinvestimento", b.reinvest, reinvestSub)}</div>

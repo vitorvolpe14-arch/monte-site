@@ -338,7 +338,9 @@
     // Cada venda nova soma o líquido (InfinitePay) e desconta o frete dos Correios e o custo por
     // venda (embalagem, Uber/motoboy), que a loja paga. As bolsas não entram: saem do reinvestimento.
     // sales: [{ time, net, freight }]. Sem saldo conferido: null.
-    function balances({ balances: b = {}, sales = [], withdrawals = [], restocks = [], operatingCosts = [], saleCostRates = null } = {}) {
+    // refunds: [{ paid, time, net }], Pix devolvido à cliente. A venda sai das contas; o dinheiro dela só
+    // sai do "Fica na loja" se já estava no valor conferido (paga antes de conferir, devolvida depois).
+    function balances({ balances: b = {}, sales = [], refunds = [], withdrawals = [], restocks = [], operatingCosts = [], saleCostRates = null } = {}) {
         const after = cp => {
             const at = Date.parse(cp.at), day = dayKey(at);
             return (d, created) => {
@@ -350,7 +352,7 @@
         let store = null, reinvest = null;
         if (b && b.store) {
             const at = Date.parse(b.store.at), late = after(b.store);
-            let salesC = 0, outC = 0;
+            let salesC = 0, outC = 0, backC = 0;
             sales.forEach(s => {
                 if (!(Number(s.time) > at)) return;
                 salesC += cents(s.net);
@@ -359,7 +361,8 @@
                 if (rate !== null) outC += cents(rate);
             });
             withdrawals.forEach(w => { if (w && WITHDRAWAL_KINDS[w.kind] && late(w.taken_on, w.created_at)) outC += cents(w.amount); });
-            store = { amount: reais(cents(b.store.amount) + salesC - outC), checked: reais(cents(b.store.amount)), at: b.store.at, sales: reais(salesC), out: reais(outC) };
+            refunds.forEach(f => { if (f && Number(f.paid) <= at && Number(f.time) > at) backC += cents(f.net); });
+            store = { amount: reais(cents(b.store.amount) + salesC - outC - backC), checked: reais(cents(b.store.amount)), at: b.store.at, sales: reais(salesC), out: reais(outC), refunds: reais(backC) };
         }
         if (b && b.reinvest) {
             const late = after(b.reinvest), monthStart = dayKey(Date.parse(b.reinvest.at)).slice(0, 8) + "01";
