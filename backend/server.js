@@ -6,7 +6,7 @@ const path = require("path");
 const cors = require("cors");
 const { pixLinkDiscountPercent, infinitePayPixQuote, isExpectedPixAmount, paidPriceKey } = require("./pix-discount.js");
 const { PROMOTION_GIFTS_CEILING, promotionGiftCount } = require("./gift-promotion.js");
-const { OLIST_SALE_SITUATIONS, olistSaleSummary, olistSaleDetail, olistSalesListNow } = require("./olist-sales.js");
+const { OLIST_SALE_SITUATIONS, olistSaleSummary, olistSaleDetail, olistSalesListNow, olistPageRange } = require("./olist-sales.js");
 const { olistWaitingSales } = require("./olist-stock-waiting.js");
 const { olistPriceSourceChange } = require("./olist-price-source.js");
 const olistNewProducts = require("./olist-new-products.js");
@@ -4620,6 +4620,32 @@ async function syncOlistSales({ calls = 18, due = false, fresh = false } = {}) {
             next.cursor = offset;
         }
         if (listed.length) { budget.use(); await upsertOlistSales(listed); }
+
+        // Venda excluída na Olist some da lista: a que está guardada na faixa lida e não veio é
+        // conferida uma a uma e, se não existe mais, fica como cancelada (deixa de contar). Se ela
+        // voltar para a lista, a situação é atualizada na leitura seguinte.
+        const range = olistPageRange(listed, state.cursor == null);
+        if (range && budget.has(4)) {
+            budget.use();
+            const kept = await supabaseRequest(
+                "olist_sales?select=id&from_site=eq.false&situacao=in.(" + OLIST_SALE_SITUATIONS.join(",") + ")&id=gte." + range.from +
+                (range.to ? "&id=lte." + range.to : "") + "&order=id.desc&limit=1000",
+                { method: "GET" }
+            );
+            const seen = new Set(listed.map(o => Number(o.id))), changed = [];
+            for (const { id } of (Array.isArray(kept) ? kept : []).filter(r => !seen.has(Number(r.id))).slice(0, 3)) {
+                if (!budget.has(2)) break;
+                budget.use();
+                try {
+                    const situacao = Number((await olistRequest("/pedidos/" + encodeURIComponent(id)))?.situacao);
+                    if (Number.isInteger(situacao)) changed.push({ id: Number(id), situacao, updated_at: new Date().toISOString() });
+                } catch (error) {
+                    if (error?.status === 429) throw error;
+                    if (error?.status === 404 || error?.status === 400) changed.push({ id: Number(id), situacao: 2, updated_at: new Date().toISOString() });
+                }
+            }
+            if (changed.length) { budget.use(); await upsertOlistSales(changed); }
+        }
 
         // 2) Detalhes (itens e pagamento) das vendas de fora do site que ainda não têm.
         if (budget.has(3)) {
