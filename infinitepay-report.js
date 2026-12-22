@@ -714,6 +714,9 @@
         return null;
     }
     const differentKind = (a, b) => { const x = payKind(a), y = payKind(b); return x && y && x !== y ? 1 : 0; };
+    // Cartão com outro número de parcelas (só quando as duas são conhecidas).
+    const otherInstallments = (tx, s) => payKind(tx.meio) === "card" && payKind(s.method) === "card" &&
+        Number(tx.parcelas) > 0 && Number(s.installments) > 0 && Number(tx.parcelas) !== Number(s.installments);
     const sameKind = (a, b) => { const x = payKind(a); return !!x && x === payKind(b); };
 
     // Liga cada transação aprovada do relatório a uma venda registrada.
@@ -729,6 +732,8 @@
     //         bolsas (sales[j].full): a venda foi lançada com um desconto que não foi dado.
     //   Em cada regra, a venda com a mesma forma de pagamento da cobrança (Pix ou cartão, em
     //   sales[j].method) vem antes: duas vendas de mesmo valor no dia não trocam de cobrança.
+    //   Em outro dia, cartão com outro número de parcelas (sales[j].installments) é outra venda: a loja
+    //   vende várias bolsas do mesmo preço. No mesmo dia não separa: há venda parcelada lançada como à vista.
     // Devolve txSale[i] (índice da venda ou -1), txKind[i] ("exato", "centavos", "dividido") e
     // saleTx[j] (lista de transações da venda j).
     function matchTransactions(transactions, sales) {
@@ -752,6 +757,7 @@
                     } else {
                         const days = Math.abs(dayNumber(s.day) - day);
                         if (days > 3) continue;
+                        if (days > 0 && otherInstallments(tx, s)) continue;
                         if (d === 0) pairs.push([days === 0 ? 0 : 1, other, days, i, j]);
                         else if (Math.abs(d) <= 5) pairs.push([2, other, days * 10 + Math.abs(d), i, j]);
                         else if (days === 0 && sameKind(tx.meio, s.method)) pairs.push([3, other, Math.abs(d), i, j]);

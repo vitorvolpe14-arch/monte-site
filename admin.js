@@ -1307,7 +1307,7 @@ function ipMatches(){
   if(c&&c.orders===orders&&c.olist===olistSales&&c.tx===ipReport.transactions)return c;
   const ok=new Set(olistSaleSituations.map(Number));
   const sales=orders.filter(o=>o.infinitepay&&Number(o.infinitepay.paid)>0&&(o.paid_at||o.created_at)).map(o=>({site:true,time:saleTime(o),amount:Number(o.infinitepay.paid),method:o.payment_method||null,order:o}))
-    .concat(olistSales.filter(s=>ok.has(Number(s.situacao))&&s.data).map(s=>({site:false,day:String(s.data).slice(0,10),amount:Number(s.total||0),full:(Array.isArray(s.itens)?s.itens:[]).reduce((n,i)=>n+Number(i.valor||0)*Number(i.quantidade||1),0),method:s.pagamento||(s.pagamento_info&&s.pagamento_info.forma)||null,olist:s})));
+    .concat(olistSales.filter(s=>ok.has(Number(s.situacao))&&s.data).map(s=>({site:false,day:String(s.data).slice(0,10),amount:Number(s.total||0),full:(Array.isArray(s.itens)?s.itens:[]).reduce((n,i)=>n+Number(i.valor||0)*Number(i.quantidade||1),0),method:s.pagamento||(s.pagamento_info&&s.pagamento_info.forma)||null,installments:Number(s.pagamento_info&&s.pagamento_info.parcelas)||null,olist:s})));
   const m=window.InfinitePayReport.matchTransactions(ipReport.transactions,sales);
   const byTx=new Map(),orderIds=new Set(),olistIds=new Set(),saleTxs=new Map();
   ipReport.transactions.forEach((t,i)=>{if(m.txSale[i]>=0)byTx.set(t,{sale:sales[m.txSale[i]],kind:m.txKind[i]})});
