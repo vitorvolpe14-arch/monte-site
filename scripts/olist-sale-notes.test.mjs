@@ -83,3 +83,16 @@ test("venda contada normalmente não gera aviso; em \"Site\", nenhum aviso da Ol
     const site = load({ transactions: [charge("2026-12-21", "12:40", 489.05)], olistSales: [sale(262, "2026-12-22", 489.05)], dashSource: "site" });
     assert.equal(site.olistSaleNotes(NOW).length, 0);
 });
+
+test("venda paga por Pix e devolvida: sai das contas e o painel pede para cancelar na Olist", () => {
+    const pix = (data, hora, valor) => ({ ...charge(data, hora, valor), parcelas: 1, meio: "Pix", tipo: "Conta Inteligente", returned: Date.parse("2026-12-22T09:32:00-03:00") });
+    const s = { ...sale(260, "2026-12-18", 479.55, 1), pagamento: "INFINITY PIX", itens: [{ sku: "X", descricao: "Bag", valor: 489, quantidade: 1 }] };
+    const ctx = load({ olistSales: [s] });
+    ctx.ipReport.returned = [pix("2026-12-10", "15:43", 247.28), pix("2026-12-18", "19:48", 244.5), pix("2026-12-18", "19:53", 244.5)];
+    assert.equal(ctx.dashSales("all").length, 0);
+    const notes = Array.from(ctx.olistSaleNotes(NOW));
+    assert.equal(notes.length, 1);
+    assert.match(notes[0], /nº 260/);
+    assert.match(notes[0], /devolvido à cliente/);
+    assert.match(notes[0], /Cancele a venda na Olist/);
+});
