@@ -750,16 +750,15 @@ function renderBalances(ready) {
     // O que mudou desde a conferência, para o valor do cartão bater com o que foi informado.
     const line = (sign, v, label) => (v > 0.005 ? `${sign}\u00a0${money(v)} ${label}` : "");
     const storeSub = !b.store ? "não conferido" : [`conferido em ${when(b.store)}`, line("+", b.store.sales, "de vendas"), line("−", b.store.out, "de saídas"), line("−", b.store.refunds, "devolvidos a clientes")].filter(Boolean);
-    // Reinvestimento: o banco conferido menos os custos fixos da loja do mês (pedido do dono).
-    const reinvestSub = !b.reinvest ? "não conferido" : [`conferido em ${when(b.reinvest)}`, line("+", b.reinvest.in, "de retiradas"), line("−", b.reinvest.fixed, "de custos fixos do mês"), line("−", b.reinvest.out - b.reinvest.fixed, "de reposições e custos")].filter(Boolean);
+    // Reinvestimento: o banco conferido, menos o que foi lançado depois de conferir.
+    const reinvestSub = !b.reinvest ? "não conferido" : [`conferido em ${when(b.reinvest)}`, line("+", b.reinvest.in, "de retiradas"), line("−", b.reinvest.fixed, "de custos fixos"), line("−", b.reinvest.out - b.reinvest.fixed, "de reposições e custos")].filter(Boolean);
     setHTML(box, `<div class="balance-cards">${card("is-store", "Fica na loja", b.store, storeSub)}${card("is-reinvest", "Reinvestimento", b.reinvest, reinvestSub)}</div>
 ${balanceEditing ? "" : `<button type="button" class="secondary small-button balance-edit" data-click="editBalances">Conferir saldos</button>`}`);
 }
 function editBalances() {
     const b = balancesNow();
     $("balanceStore").value = b.store ? moneyInput(b.store.amount) : "";
-    // O campo pede o valor do banco: o do cartão com os custos fixos do mês de volta.
-    $("balanceReinvest").value = b.reinvest ? moneyInput(b.reinvest.amount + b.reinvest.fixed) : "";
+    $("balanceReinvest").value = b.reinvest ? moneyInput(b.reinvest.amount) : "";
     $("balanceError").textContent = "";
     balanceEditing = true;
     renderBalances(true);

@@ -328,10 +328,10 @@
     // desconta as retiradas; o reinvestimento soma as retiradas de reinvestimento e desconta as
     // reposições e os custos fixos pagos com ele.
     // Os custos fixos pagos pela loja (Simples, Olist, contabilidade, tráfego, envios…) saem do
-    // reinvestimento, não do "Fica na loja": o cartão mostra o banco já sem os custos fixos do mês.
-    // Por isso eles contam desde o dia 1º do mês conferido, mesmo os lançados antes de conferir
-    // (pedido do dono). Marketing e reserva não saem de nenhum dos dois.
-    // Para o resto, contam os lançamentos com data de depois do dia
+    // reinvestimento, não do "Fica na loja". O valor conferido é o do banco, o que há para reinvestir:
+    // os custos lançados antes de conferir já saíram dele e não são descontados de novo (pedido do
+    // dono). Marketing e reserva não saem de nenhum dos dois.
+    // Contam os lançamentos com data de depois do dia
     // conferido, ou do mesmo dia e lançados depois de conferir. O que já estava lançado quando o
     // dono conferiu (até com data à frente, como uma retirada marcada para o fim do mês) já está no
     // valor que ele informou: não conta de novo.
@@ -365,15 +365,16 @@
             store = { amount: reais(cents(b.store.amount) + salesC - outC - backC), checked: reais(cents(b.store.amount)), at: b.store.at, sales: reais(salesC), out: reais(outC), refunds: reais(backC) };
         }
         if (b && b.reinvest) {
-            const late = after(b.reinvest), monthStart = dayKey(Date.parse(b.reinvest.at)).slice(0, 8) + "01";
+            const late = after(b.reinvest);
             const storeCost = o => o.paid_from !== "reinvestimento" && o.paid_from !== "marketing" && o.paid_from !== "reserva";
             let inC = 0, outC = 0, fixedC = 0;
             withdrawals.forEach(w => { if (w && w.kind === "reinvestimento" && late(w.taken_on, w.created_at)) inC += cents(w.amount); });
             restocks.forEach(r => { if (r && (r.status === "bought" || r.status === "planned") && late(r.purchased_on, r.created_at)) outC += cents(restockSummary(r).total); });
             operatingCosts.forEach(o => {
                 if (!o) return;
-                if (o.paid_from === "reinvestimento") { if (late(o.spent_on, o.created_at)) outC += cents(o.amount); }
-                else if (storeCost(o) && dayOf(o.spent_on) >= monthStart) { outC += cents(o.amount); fixedC += cents(o.amount); }
+                if (!late(o.spent_on, o.created_at)) return;
+                if (o.paid_from === "reinvestimento") outC += cents(o.amount);
+                else if (storeCost(o)) { outC += cents(o.amount); fixedC += cents(o.amount); }
             });
             // fixed: os custos fixos da loja que saíram do valor do banco (parte de out).
             reinvest = { amount: reais(cents(b.reinvest.amount) + inC - outC), checked: reais(cents(b.reinvest.amount)), at: b.reinvest.at, in: reais(inC), out: reais(outC), fixed: reais(fixedC) };
