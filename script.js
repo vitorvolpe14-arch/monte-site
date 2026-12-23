@@ -2045,8 +2045,10 @@ async function applyCoupon() {
         try { data = await response.json(); } catch {}
         if (!response.ok || !data?.coupon) {
             appliedCoupon = null;
+            // Desconto do site ligado: não é erro. O campo fica vazio para a compra seguir.
+            if (data?.site_discount) input.value = "";
             updatePaymentSummary();
-            renderCouponStatus(0, data?.message || "Não foi possível conferir o cupom.", true);
+            renderCouponStatus(0, data?.message || "Não foi possível conferir o cupom.", !data?.site_discount);
             return false;
         }
         if (!couponFitsCart(data.coupon)) {
@@ -2793,6 +2795,12 @@ async function checkout() {
                 throw new Error(data.message||"Escolha o cinto de presente de novo.");
             }
             // Cupom recusado no checkout: sai do pedido e a cliente confere o novo total.
+            if(data?.coupon_invalid&&data.site_discount){
+                removeCoupon();
+                renderCouponStatus(0,data.message);
+                document.getElementById("couponBox")?.scrollIntoView({behavior:"smooth",block:"center"});
+                throw new Error(data.message+". Confira o total e finalize de novo.");
+            }
             if(data?.coupon_invalid){
                 removeCoupon(data.message||"Cupom inválido.");
                 document.getElementById("couponBox")?.scrollIntoView({behavior:"smooth",block:"center"});

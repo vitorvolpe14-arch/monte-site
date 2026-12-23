@@ -12,7 +12,7 @@ const { olistPriceSourceChange } = require("./olist-price-source.js");
 const olistNewProducts = require("./olist-new-products.js");
 const { couponAppliesTo, couponDiscountCents, splitCouponDiscount } = require("./coupon-discount.js");
 // Vale-presente: vira um cupom de valor fixo e uso único (backend/gift-cards.js).
-const { GIFT_CARD_CODE_ATTEMPTS, isGiftCardOrderNsu, newGiftCardOrderNsu, newGiftCardDownloadKey, isGiftCardDownloadKey, generateGiftCardCode, giftCardExpiresAt, formatGiftCardAmount, formatGiftCardValue, validateGiftCardRequest, giftCardViewData, giftCardBuyerEmail, giftCardAdminEmail } = require("./gift-cards.js");
+const { GIFT_CARD_CODE_ATTEMPTS, isGiftCardOrderNsu, newGiftCardOrderNsu, newGiftCardDownloadKey, isGiftCardDownloadKey, generateGiftCardCode, isGiftCardCode, giftCardExpiresAt, formatGiftCardAmount, formatGiftCardValue, validateGiftCardRequest, giftCardViewData, giftCardBuyerEmail, giftCardAdminEmail } = require("./gift-cards.js");
 const { giftCardPdf, giftCardPdfFilename } = require("./gift-card-pdf.js");
 const { VariantsError, saveProductVariants } = require("./product-variants.js");
 const { infinitePayNet, currentInfinitePayFees, olistStoreNet, cardBillingByMonth, currentMachineFees } = require("./infinitepay-fees.js");
@@ -5518,14 +5518,32 @@ async function recordCouponFailure(state) {
     });
 }
 
+// Com o desconto do site ligado, a sacola não aceita cupom: qualquer código recebe esta mensagem
+// ("" = o código segue para a conferência). O vale-presente já foi pago e continua valendo.
+async function siteDiscountInsteadOfCoupon(code) {
+    if (!code || isGiftCardCode(code)) return "";
+    const benefits = await storeBenefits();
+    const site = sitePercentOf(benefits);
+    if (!(site > 0)) return "";
+    const pix = pixPercentOf(benefits);
+    const text = percent => String(Number(percent.toFixed(2))).replace(".", ",") + "%";
+    return "Você já está com o desconto ativo no site: " +
+        (pix > 0 ? text(site + pix) + " no Pix ou " + text(site) + " no crédito" : text(site)) +
+        ", sem precisar colocar cupom";
+}
+
 app.post("/api/cupom", couponRateLimit, async (req, res) => {
     try {
+        const code = normalizeCouponCode(req.body?.code);
+        const siteDiscountMessage = await siteDiscountInsteadOfCoupon(code);
+        if (siteDiscountMessage) {
+            return res.status(400).json({ success: false, site_discount: true, message: siteDiscountMessage });
+        }
         // Sem o Supabase para contar, o cupom continua sendo conferido (sem o limite).
         const failures = await couponFailures(req).catch(() => null);
         if (failures?.blocked) {
             return res.status(429).json({ success: false, message: "Muitas tentativas de cupom. Tente de novo mais tarde ou fale com a MONTÊ pelo WhatsApp." });
         }
-        const code = normalizeCouponCode(req.body?.code);
         if (!isValidCouponCode(code)) {
             if (failures) await recordCouponFailure(failures).catch(() => {});
             return res.status(400).json({ success: false, message: couponMessage("invalid") });
@@ -7507,6 +7525,11 @@ app.post(
             }
 
             const couponCode = normalizeCouponCode(requestedCouponCode);
+            // Cupom aplicado antes de o desconto do site ligar (página aberta).
+            const siteDiscountMessage = await siteDiscountInsteadOfCoupon(couponCode);
+            if (siteDiscountMessage) {
+                return res.status(400).json({ success: false, coupon_invalid: true, site_discount: true, message: siteDiscountMessage });
+            }
             if (requestedCouponCode && !isValidCouponCode(couponCode)) {
                 return res.status(400).json({
                     success: false,
