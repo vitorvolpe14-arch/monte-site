@@ -15,7 +15,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="theme-color" content="#0f0f0f">
 <script src="admin-theme.js?v=20261112-escuro"></script>
-<link rel="stylesheet" href="admin.css?v=20261222-vendas-olist">
+<link rel="stylesheet" href="admin.css?v=20261223-cupons">
 <link rel="stylesheet" href="admin-axis.css?v=20261221-excluir-foto">
 </head>
 <body>
@@ -346,6 +346,7 @@
             <label class="full-width">Observação (só aparece aqui no painel)<input id="couponNote" maxlength="200" placeholder="Ex.: cliente aniversariante, parceria com influenciadora…"></label>
           </div>
           <p class="field-help">Sem data de início, o cupom vale na hora. Sem data de fim, vale até você desativar.</p>
+          <p id="couponUsedNote" class="field-help" hidden>Este cupom já foi usado: o que você mudar vale para as próximas compras. Os pedidos já feitos ficam com o desconto que tiveram.</p>
           <div class="checks"><label><input id="couponActive" type="checkbox" checked> Cupom ativo</label><label><input id="couponExcludeSale" type="checkbox"> Não elegível para peças da SALE</label></div>
           <div id="couponFormError" class="error"></div>
           <div class="modal-actions coupon-form-actions"><button type="button" id="cancelCouponEdit" class="secondary hidden">CANCELAR EDIÇÃO</button><button type="submit" id="saveCouponButton">CRIAR CUPOM</button></div>
@@ -671,7 +672,7 @@
 <script src="chart-data.js?v=20261112-contagem-anonima"></script>
 <script src="goal-pace.js?v=20261218-meta"></script>
 <script src="profit-calc.js?v=20261222-banco"></script>
-<script src="admin.js?v=20261222-estornos"></script>
+<script src="admin.js?v=20261223-cupons"></script>
 <script src="admin-charts.js?v=20261219-nomes"></script>
 <script src="admin-costs.js?v=20261222-banco"></script>
 <script src="report-calc.js?v=20261220-resumo"></script>

@@ -1886,7 +1886,6 @@ button.secondary:hover,
 .coupon-form-panel{margin:20px 0}
 .coupon-form-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
 .coupon-form-grid #couponCodeInput{text-transform:uppercase;letter-spacing:1px}
-.coupon-form-grid input:disabled,.coupon-form-grid select:disabled{background:#f4f4f4;color:#888}
 .coupon-form-actions{justify-content:flex-end;gap:10px}
 .coupons-list{display:grid;grid-template-columns:minmax(0,1fr);gap:16px}
 .coupon-card{min-width:0}
@@ -2022,6 +2021,9 @@ button,input,select,textarea{font-family:var(--ad-sans)}
 /* ---------- Campos ---------- */
 input,select,textarea{border:1px solid var(--ad-line-strong);border-radius:var(--ad-radius-sm);background:#fff;color:var(--ad-ink);font-size:14px;transition:border-color .2s ease,box-shadow .2s ease}
 input,select{min-height:44px}
+/* No iPhone a data tem largura própria e passava da borda do cartão. */
+input[type=date],input[type=datetime-local]{-webkit-appearance:none;appearance:none;min-width:0;max-width:100%}
+input[type=date]::-webkit-date-and-time-value,input[type=datetime-local]::-webkit-date-and-time-value{text-align:left}
 input[type=checkbox],input[type=radio]{min-height:0;width:16px;height:16px;accent-color:var(--ad-ink);margin:0;flex:none}
 input:hover,select:hover,textarea:hover{border-color:#bdbdbd}
 input:focus,select:focus,textarea:focus{outline:none;border-color:var(--ad-ink);box-shadow:0 0 0 3px rgba(0,0,0,.08)}

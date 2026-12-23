@@ -5629,17 +5629,10 @@ app.patch("/api/admin/coupons/:id", requireAdmin, async (req, res) => {
         const id = encodeURIComponent(req.params.id);
         const { coupon, error } = sanitizeCouponPayload(req.body, { partial: true });
         if (error) return res.status(400).json({ success: false, message: error });
-        const current = (await supabaseRequest(`coupons?id=eq.${id}&select=*,coupon_redemptions(id)`, { method: "GET" }))?.[0];
+        // Código e desconto mudam mesmo depois de usado: cada pedido guarda o código e o valor
+        // descontado na compra (orders.coupon_code e coupon_redemptions.discount_amount).
+        const current = (await supabaseRequest(`coupons?id=eq.${id}&select=starts_at,expires_at`, { method: "GET" }))?.[0];
         if (!current) return res.status(404).json({ success: false, message: "Cupom não encontrado." });
-        // Depois do primeiro uso, o código e o desconto ficam como estavam: o histórico
-        // mostra o que cada cliente usou. Para mudar, crie outro cupom.
-        const used = (current.coupon_redemptions || []).length > 0;
-        const changesTerms = ["code", "discount_type", "discount_value"].some(key =>
-            key in coupon && String(coupon[key]) !== String(key === "discount_value" ? Number(current[key]) : current[key])
-        );
-        if (used && changesTerms) {
-            return res.status(409).json({ success: false, message: "Este cupom já foi usado: o código e o desconto não mudam mais. Crie um novo cupom." });
-        }
         const startsAt = "starts_at" in coupon ? coupon.starts_at : current.starts_at;
         const expiresAt = "expires_at" in coupon ? coupon.expires_at : current.expires_at;
         if (startsAt && expiresAt && new Date(expiresAt) <= new Date(startsAt)) {
