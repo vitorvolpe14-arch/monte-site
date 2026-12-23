@@ -91,6 +91,12 @@ function generateGiftCardCode(amount, randomBytes) {
     throw new Error("Não foi possível sortear o código do vale-presente.");
 }
 
+// Código no formato do vale-presente: um dos valores, "-" e 5 letras e números do sorteio.
+const GIFT_CARD_CODE_PATTERN = new RegExp("^(?:" + GIFT_CARD_AMOUNTS.join("|") + ")-(?=.*[A-Z])(?=.*[0-9])[" + GIFT_CARD_CODE_CHARS + "]{" + GIFT_CARD_CODE_RANDOM_LENGTH + "}$");
+function isGiftCardCode(code) {
+    return typeof code === "string" && GIFT_CARD_CODE_PATTERN.test(code);
+}
+
 // Fim do dia (23:59:59 em Fortaleza) 30 dias depois da compra: comprado em 10/12, vale até 09/01.
 function giftCardExpiresAt(from = new Date()) {
     const local = new Date(new Date(from).getTime() - FORTALEZA_OFFSET_MS);
@@ -288,6 +294,7 @@ module.exports = {
     newGiftCardDownloadKey,
     isGiftCardDownloadKey,
     generateGiftCardCode,
+    isGiftCardCode,
     giftCardExpiresAt,
     formatGiftCardDate,
     formatGiftCardAmount,
