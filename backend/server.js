@@ -8613,7 +8613,14 @@ async function processGiftCardPayment(card, { transactionNsu, invoiceSlug }) {
     return { http: 200, body: { success: true, paid: true, email: emails.status } };
 }
 
+// O vale-presente saiu do site (26/12/2026): a venda está fechada. O aviso de pagamento, o PDF e
+// o uso do código continuam, para um link antigo que ainda seja pago.
+const GIFT_CARD_SALES_OPEN = process.env.GIFT_CARD_SALES_OPEN === "true";
+
 app.post("/api/vale-presente/checkout", checkoutRateLimit, async (req, res) => {
+    if (!GIFT_CARD_SALES_OPEN) {
+        return res.status(410).json({ success: false, message: "O vale-presente não está mais à venda." });
+    }
     try {
         const parsed = validateGiftCardRequest(req.body, { isEmail: isEmailAddress, mobileDigits: brazilMobileDigits });
         if (!parsed.ok) {
@@ -10420,8 +10427,7 @@ function startNodeServer() {
 // JSON inválido ou grande demais vira uma resposta simples; o resto, erro genérico.
 // Páginas digitadas sem ".html" (/minhas-compras) levam à página certa; qualquer outro endereço
 // que não existe leva para a loja, em vez do "Cannot GET" do Express.
-// /vale-presente é o link curto divulgado no Instagram.
-const PAGES_WITHOUT_EXTENSION = new Set(["minhas-compras", "trocas-devolucoes", "termos-de-compra", "politica-privacidade", "entrega-frete", "vale-presente"]);
+const PAGES_WITHOUT_EXTENSION = new Set(["minhas-compras", "trocas-devolucoes", "termos-de-compra", "politica-privacidade", "entrega-frete"]);
 app.use((req, res) => {
     const page = req.path.replace(/^\/+|\/+$/g, "").toLowerCase();
     if ((req.method === "GET" || req.method === "HEAD") && PAGES_WITHOUT_EXTENSION.has(page)) {

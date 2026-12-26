@@ -189,7 +189,7 @@ async function giftCardPdf({ amount, to, from, message, code, expiresOn, date = 
     }
 
     // Bem pequeno, embaixo: como usar e as regras.
-    const how = "Use em " + siteLabel + ": na finalização da compra, digite o código no campo \"Cupom ou vale-presente\".";
+    const how = "Use em " + siteLabel + ": na finalização da compra, digite o código no campo \"Cupom\".";
     let y = 66;
     for (const line of wrapLines(how, sans, 8, W - 260)) {
         drawCentered(page, line, { y, font: sans, size: 8, color: MUTED });

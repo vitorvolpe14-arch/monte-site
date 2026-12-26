@@ -10,6 +10,8 @@ const require = createRequire(import.meta.url);
 
 Object.assign(process.env, {
     NODE_ENV: "test",
+    // A venda está fechada no site; o teste abre para conferir o caminho de quem já comprou.
+    GIFT_CARD_SALES_OPEN: "true",
     SUPABASE_URL: "https://supabase.test",
     SUPABASE_SERVICE_ROLE_KEY: "service-role-test",
     INFINITEPAY_HANDLE: "monte-teste",
@@ -256,17 +258,5 @@ test("vale-presente: código que já existe em outro cupom é sorteado de novo",
         assert.match(card.code, /^450-[A-Z0-9]{5}$/);
         assert.equal(db.coupons.filter(c => c.note === "Vale-presente " + nsu).length, 1);
         assert.equal(card.status, "sent");
-    });
-});
-
-test("vale-presente: link curto /vale-presente leva para a página do vale", async () => {
-    await withServer(async base => {
-        for (const path of ["/vale-presente", "/vale-presente/", "/Vale-Presente"]) {
-            const res = await realFetch(base + path, { redirect: "manual" });
-            assert.equal(res.status, 301, path);
-            assert.equal(res.headers.get("location"), "/vale-presente.html", path);
-        }
-        const withQuery = await realFetch(base + "/vale-presente?utm_source=instagram", { redirect: "manual" });
-        assert.equal(withQuery.headers.get("location"), "/vale-presente.html?utm_source=instagram");
     });
 });
