@@ -1754,6 +1754,8 @@ let FREE_SHIPPING_ENABLED = true;
 let FREE_SHIPPING_MIN = 599;
 let PIX_DISCOUNT_PERCENT = 5;
 let SITE_DISCOUNT_PERCENT = 0;
+// Pausa nas entregas anunciada pelo servidor (backend/delivery-pause.js), ou null.
+let deliveryPause = null;
 const FREE_SHIPPING_OPTION_IDS = ["monte-fortaleza", "monte-regiao-metropolitana"];
 
 // Preço de uma unidade com "percent" de desconto, em centavos (mesma conta do servidor).
@@ -2091,13 +2093,19 @@ const giftWords = promotion => GIFT_CATEGORY_WORDS[promotion?.gift_category] || 
 // "um cinto", "2 cintos".
 const giftAmount = (promotion, count) => count === 1 ? giftWords(promotion).one : count + " " + giftWords(promotion).many;
 
-async function loadStorePromotions() {
+async function loadStorePromotions({ fresh = false } = {}) {
     let barMessages = null;
     try {
-        const response = await fetch("/api/promocoes", { headers: { "Accept": "application/json" } });
+        const response = await fetch("/api/promocoes", { headers: { "Accept": "application/json" }, ...(fresh ? { cache: "no-store" } : {}) });
         const body = await response.json();
         storePromotions = Array.isArray(body?.promotions) ? body.promotions : [];
-        if (body?.benefits) applyStoreBenefits(body.benefits);
+        if (body?.benefits) {
+            applyStoreBenefits(body.benefits);
+            startDiscountCountdown(SITE_DISCOUNT_PERCENT > 0 ? body.benefits.site_discount.ends_at : null);
+        }
+        deliveryPause = body?.delivery_pause || null;
+        if (shippingOptions.length) renderShippingOptions();
+        renderDeliveryPauseNotice();
         refreshPriceLines();
         // A barra do topo anuncia os avisos escritos no painel ou, sem eles, os das promoções no ar
         // (mesma escolha do servidor, que já entrega a página com o primeiro aviso).
@@ -2111,6 +2119,55 @@ async function loadStorePromotions() {
     if (barMessages !== null) showTopBarMessages(barMessages);
     if (cart.length) updatePaymentSummary();
 }
+
+// Contagem regressiva do desconto do site, até a data de fim (31/12 à meia-noite). Quando zera,
+// a página aberta volta aos preços de sempre sem precisar recarregar.
+let discountTimer = null;
+function startDiscountCountdown(endsAt) {
+    const box = document.getElementById("discountCountdown");
+    if (!box) return;
+    clearInterval(discountTimer);
+    const end = Date.parse(endsAt);
+    box.hidden = !(end > Date.now());
+    if (box.hidden) return;
+    const set = (name, value) => {
+        const el = box.querySelector(`[data-countdown="${name}"]`);
+        const text = String(value).padStart(2, "0");
+        if (el && el.textContent !== text) el.textContent = text;
+    };
+    const tick = () => {
+        const left = Math.max(0, Math.ceil((end - Date.now()) / 1000));
+        set("days", Math.floor(left / 86400));
+        set("hours", Math.floor(left / 3600) % 24);
+        set("minutes", Math.floor(left / 60) % 60);
+        set("seconds", left % 60);
+        if (left > 0) return;
+        clearInterval(discountTimer);
+        box.hidden = true;
+        endSiteDiscount();
+    };
+    discountTimer = setInterval(tick, 1000);
+    tick();
+}
+
+// Quem diz se o desconto acabou é o servidor (o relógio do aparelho pode estar adiantado): se
+// ele ainda vale lá, a página confere de novo daqui a pouco.
+async function endSiteDiscount(tries = 0) {
+    await loadStorePromotions({ fresh: true });
+    if (SITE_DISCOUNT_PERCENT > 0) {
+        if (tries < 20) setTimeout(() => endSiteDiscount(tries + 1), 15000);
+        return;
+    }
+    // O banner do desconto também sai.
+    const slides = document.getElementById("carouselSlides");
+    if (slides) {
+        delete slides.dataset.ssr;
+        loadHomepageCarousel();
+    }
+}
+document.addEventListener("DOMContentLoaded", () => {
+    startDiscountCountdown(document.getElementById("discountCountdown")?.dataset.endsAt);
+});
 
 // Avisos da barra (abaixo do banner): com aviso, a barra mostra só eles, em qualquer tela.
 // Com mais de um, trocam a cada TOP_BAR_INTERVAL_MS. Sem aviso, a barra mostra só o
@@ -2509,6 +2566,22 @@ function getShippingValue() {
     return shippingPriceFor(selectedShippingOption);
 }
 
+// Comprando durante a pausa das entregas, o prazo conta a partir da volta.
+function inDeliveryPause(now = Date.now()) {
+    return !!deliveryPause && now >= Date.parse(deliveryPause.starts_at) && now < Date.parse(deliveryPause.ends_at);
+}
+function renderDeliveryPauseNotice() {
+    const notice = document.getElementById("deliveryPauseNotice");
+    if (!notice) return;
+    const announced = !!deliveryPause && Date.now() < Date.parse(deliveryPause.ends_at);
+    notice.hidden = !announced;
+    if (!announced) return;
+    const { from, until, resumes } = deliveryPause;
+    setHTML(notice, `<strong>Sem entregas de ${escapeHTML(from)} a ${escapeHTML(until)}</strong>` + (inDeliveryPause()
+        ? `As entregas voltam ao normal em ${escapeHTML(resumes)}. O prazo do seu pedido conta a partir desse dia.`
+        : `As entregas voltam ao normal em ${escapeHTML(resumes)}. O que não for entregue antes da pausa segue a partir desse dia.`));
+}
+
 function renderShippingOptions() {
     const container = document.getElementById("shippingOptions");
     if (!container) return;
@@ -2523,7 +2596,9 @@ function renderShippingOptions() {
         const carrierDays = min && max && min !== max ? `${min} a ${max} dias úteis` : (max || option.delivery_days) ? businessDays(max || option.delivery_days) : "Prazo informado";
         // Bolsa em pré-venda: ela ainda vai chegar, então a entrega é em 10 dias úteis
         // (ou no prazo da transportadora, se for maior).
-        const days = cartHasPresale() ? `Pré-venda: entrega em ${Math.max(PRESALE_MIN_BUSINESS_DAYS, max || Number(option.delivery_days) || 0)} dias úteis` : carrierDays;
+        const usualDays = cartHasPresale() ? `Pré-venda: entrega em ${Math.max(PRESALE_MIN_BUSINESS_DAYS, max || Number(option.delivery_days) || 0)} dias úteis` : carrierDays;
+        const days = !inDeliveryPause() ? usualDays
+            : usualDays === "Prazo informado" ? `Envio a partir de ${deliveryPause.resumes}` : `${usualDays} a partir de ${deliveryPause.resumes}`;
         setHTML(label, `<input type="radio" name="shippingMethod" value="${escapeHTML(String(option.id))}" ${selectedShippingOption?.id === option.id ? "checked" : ""}><span class="shipping-option-info"><strong>${escapeHTML(option.name)}</strong><small>${escapeHTML(days)}</small></span><strong class="shipping-option-price">${formatPrice(option.price)}</strong>`);
         label.addEventListener("click", () => {
             selectedShippingOption = option;
@@ -2537,6 +2612,7 @@ function renderShippingOptions() {
 
 async function updateShipping() {
     document.getElementById("presaleDeliveryNotice")?.toggleAttribute("hidden", !cartHasPresale());
+    renderDeliveryPauseNotice();
     const shippingValueElement = document.getElementById("shippingValue");
     const optionsContainer = document.getElementById("shippingOptions");
     if (!shippingValueElement) return;

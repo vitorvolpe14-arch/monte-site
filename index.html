@@ -37,7 +37,7 @@
     <meta name="twitter:description" content="Conheça a coleção MONTÊ e compre online.">
     <meta name="twitter:image" content="https://oficialmontee.com.br/og-image.jpg?v=1">
 
-    <link rel="stylesheet" href="style.css?v=20261226-sem-vale">
+    <link rel="stylesheet" href="style.css?v=20261227-contagem">
     <!-- PRELOAD DO BANNER -->
 
     <link rel="preload" href="/fonts/dm-sans-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
@@ -286,6 +286,17 @@
     <span class="shipping-bar-sep" aria-hidden="true" data-benefit-show="shipping-and-pix">·</span>
     <span class="shipping-bar-msg" data-benefit="pix-bar" data-benefit-show="pix">5% OFF NO PIX</span>
 
+</div>
+
+<!-- Contagem regressiva do desconto do site: aparece enquanto ele tem data de fim. -->
+<div class="discount-countdown" role="timer" aria-label="Contagem regressiva do desconto no site" id="discountCountdown" hidden>
+    <p class="discount-countdown-label">O desconto no site termina em</p>
+    <div class="discount-countdown-clock">
+        <span><b data-countdown="days">00</b><small>dias</small></span>
+        <span><b data-countdown="hours">00</b><small>horas</small></span>
+        <span><b data-countdown="minutes">00</b><small>min</small></span>
+        <span><b data-countdown="seconds">00</b><small>seg</small></span>
+    </div>
 </div>
 
 
@@ -1020,6 +1031,8 @@
                         <strong>Pré-venda:</strong> sua sacola tem peça em produção, com estoque limitado. Entrega em 10 dias úteis.
                     </p>
 
+                    <p id="deliveryPauseNotice" class="presale-delivery-notice" role="note" hidden></p>
+
                     <div class="shipping-result">
                         <div class="shipping-result-head">
                             <span>Frete</span>
@@ -1163,7 +1176,7 @@
 
 <!-- CATÁLOGO -->
 <script src="safe-html.js?v=20261007-seguranca"></script>
-<script src="script.js?v=20261223-cupom"></script>
+<script src="script.js?v=20261227-contagem"></script>
 
 </body>
 </html>
