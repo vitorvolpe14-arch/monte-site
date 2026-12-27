@@ -10,6 +10,8 @@ const { OLIST_SALE_SITUATIONS, olistSaleSummary, olistSaleDetail, olistSalesList
 const { olistWaitingSales } = require("./olist-stock-waiting.js");
 const { olistPriceSourceChange } = require("./olist-price-source.js");
 const olistNewProducts = require("./olist-new-products.js");
+const { SITE_DISCOUNT_BANNERS, topBarAfterSiteDiscount } = require("./site-discount-end.js");
+const { announcedDeliveryPause, deliveryDaysWithPause, deliveryPauseNote, deliveryPauseBarText } = require("./delivery-pause.js");
 const { couponAppliesTo, couponDiscountCents, splitCouponDiscount } = require("./coupon-discount.js");
 // Vale-presente: vira um cupom de valor fixo e uso único (backend/gift-cards.js).
 const { GIFT_CARD_CODE_ATTEMPTS, isGiftCardOrderNsu, newGiftCardOrderNsu, newGiftCardDownloadKey, isGiftCardDownloadKey, generateGiftCardCode, isGiftCardCode, giftCardExpiresAt, formatGiftCardAmount, formatGiftCardValue, validateGiftCardRequest, giftCardViewData, giftCardBuyerEmail, giftCardAdminEmail } = require("./gift-cards.js");
@@ -1099,10 +1101,13 @@ function formatShippingMethod(order) {
         SHIPPING_SERVICE_NAMES[safeString(order?.shipping_service_id)] ||
         "Não informado";
 }
-function formatShippingDays(order) {
+function shippingDaysText(order) {
     const days = Number(order?.shipping_delivery_days);
     return Number.isFinite(days) && days > 0 ? days + (days === 1 ? " dia útil" : " dias úteis") : "";
 }
+// Pedido feito na pausa das entregas (delivery-pause.js): "1 dia útil a partir de 04/01".
+const formatShippingDays = order => deliveryDaysWithPause(shippingDaysText(order), order);
+const orderDeliveryNote = order => deliveryPauseNote(shippingDaysText(order), order);
 // "SEDEX — R$ 26,04 (prazo de 2 dias úteis)" / "Entrega MONTÊ — Fortaleza — grátis".
 function formatShippingSummary(order) {
     const value = Number(order?.shipping || 0);
@@ -1216,6 +1221,7 @@ async function sendOrderConfirmationEmail(order) {
     const giftTerms = [...new Set(orderGiftItems(order).map(item => safeString(item.promotion_terms)).filter(Boolean))].join(" ");
     const manyGifts = orderGiftItems(order).reduce((sum, item) => sum + Math.max(1, Number(item.quantity) || 1), 0) > 1;
     const giftSentence = manyGifts ? ["Seus presentes:", "vão juntos no pedido."] : ["Seu presente:", "vai junto no pedido."];
+    const deliveryNote = orderDeliveryNote(order);
     const html = "<html><body style=\"margin:0;background:#f7f5f2;font-family:Arial,Helvetica,sans-serif;color:#171717;\">" +
       "<div style=\"max-width:620px;margin:0 auto;padding:40px 20px;\"><div style=\"background:#111;color:#fff;text-align:center;padding:24px 20px;letter-spacing:6px;font-size:24px;\">MONTÊ</div>" +
       "<div style=\"background:#fff;padding:38px 30px;\"><p style=\"margin:0 0 12px;font-size:12px;letter-spacing:2px;color:#777;\">COMPRA CONFIRMADA</p>" +
@@ -1224,12 +1230,14 @@ async function sendOrderConfirmationEmail(order) {
       "<div style=\"margin:28px 0;padding:20px;background:#f7f5f2;\"><p style=\"margin:0 0 8px;font-size:11px;letter-spacing:1.5px;color:#777;\">NÚMERO DO PEDIDO</p><strong style=\"font-size:20px;\">" + escapeEmailHtml(orderCode) + "</strong><p style=\"margin:14px 0 0;font-size:14px;color:#555;\">Total: <strong>R$ " + total.toFixed(2).replace(".", ",") + "</strong></p></div>" +
       (orderHasPresale(order) ? "<p style=\"font-size:15px;line-height:1.7;color:#555;\"><strong>Pré-venda:</strong> seu pedido tem peça em produção, com estoque limitado. A entrega é em " + PRESALE_MIN_BUSINESS_DAYS + " dias úteis. A MONTÊ confirma o seu pedido em breve; se não for possível atender, o valor pago é devolvido integralmente.</p>" : "") +
       (gifts ? "<p style=\"font-size:15px;line-height:1.7;color:#555;\"><strong>" + giftSentence[0] + "</strong> " + escapeEmailHtml(gifts) + " " + giftSentence[1] + (giftTerms ? " " + escapeEmailHtml(giftTerms) : "") + "</p>" : "") +
+      (deliveryNote ? "<p style=\"font-size:15px;line-height:1.7;color:#555;\"><strong>Entrega:</strong> " + escapeEmailHtml(deliveryNote) + "</p>" : "") +
       "<p style=\"font-size:15px;line-height:1.7;color:#555;\">Acompanhe o status do seu pedido e novas atualizações pela área <strong>Minhas Compras</strong>.</p>" +
       "<div style=\"text-align:center;margin:30px 0;\"><a href=\"" + purchasesUrl + "\" style=\"display:inline-block;background:#111;color:#fff;text-decoration:none;padding:15px 26px;font-size:13px;letter-spacing:1.5px;\">ACESSAR MINHAS COMPRAS</a></div></div>" +
       "<p style=\"text-align:center;font-size:11px;color:#999;margin:20px 0;\">MONTÊ — Bolsas e acessórios</p></div></body></html>";
     const text = "Compra confirmada na MONTÊ\n\nPedido: " + orderCode + "\nTotal: R$ " + total.toFixed(2).replace(".", ",") +
         (orderHasPresale(order) ? "\n\nPré-venda: a entrega é em " + PRESALE_MIN_BUSINESS_DAYS + " dias úteis." : "") +
         (gifts ? "\n\n" + giftSentence[0] + " " + gifts + " " + giftSentence[1] + (giftTerms ? " " + giftTerms : "") : "") +
+        (deliveryNote ? "\n\nEntrega: " + deliveryNote : "") +
         "\n\nAcesse: " + purchasesUrl;
     const idempotencyKey = "monte-order-confirmation-" + String(order.order_nsu);
     const response = await fetch("https://api.resend.com/emails", {
@@ -1565,7 +1573,8 @@ function normalizeTopBar(value) {
     const list = Array.isArray(value?.messages) ? value.messages : (value?.text ? [value.text] : []);
     const messages = list.map(text => topBarText(text).slice(0, TOP_BAR_MAX_LENGTH)).filter(Boolean).slice(0, TOP_BAR_MAX_MESSAGES);
     // "text" (o primeiro aviso) continua para quem ainda tem a página antiga aberta.
-    return { messages, text: messages[0] || null };
+    // "updated_at": quando foi salvo no painel (ver topBarAfterSiteDiscount).
+    return { messages, text: messages[0] || null, ...(value?.updated_at ? { updated_at: value.updated_at } : {}) };
 }
 
 async function loadTopBar() {
@@ -1573,10 +1582,15 @@ async function loadTopBar() {
     return normalizeTopBar(rows?.[0]?.value);
 }
 
-// Com cache de 30 s; se o Supabase falhar, a barra fica no automático.
+// Com cache de 30 s; se o Supabase falhar, a barra fica no automático. O aviso do desconto do
+// site sai quando ele acaba, e a pausa das entregas entra por último enquanto é anunciada (só
+// junto dos avisos do painel: sozinha, ela esconderia o frete grátis e o Pix automáticos).
 async function storeTopBar() {
     try {
-        return await cachedPublic("top_bar", 30 * 1000, loadTopBar);
+        const [saved, benefits] = await Promise.all([cachedPublic("top_bar", 30 * 1000, loadTopBar), storeBenefits()]);
+        const topBar = topBarAfterSiteDiscount(saved, benefits);
+        const pause = announcedDeliveryPause();
+        return pause && topBar.messages.length ? { ...topBar, messages: [...topBar.messages, deliveryPauseBarText(pause)] } : topBar;
     } catch (error) {
         console.error("Barra do topo:", error.message);
         return normalizeTopBar(null);
@@ -2216,10 +2230,16 @@ const CAROUSEL_KV_KEY = "site_carousel_images";
 // As medidas vêm do painel (fotos otimizadas) ou são lidas no cabeçalho do arquivo
 // (primeiros 64 KB) e guardadas; com elas a página reserva o espaço do banner.
 const DEFAULT_CAROUSEL_IMAGES = ["/backend/assets/carousel-photo-1.webp", "/backend/assets/carousel-photo-2.webp"];
+// O banner que anuncia o desconto do site (site-discount-end.js) sai do carrossel, no site e no
+// painel, assim que o desconto acaba. Sem resposta do Supabase, ele fica.
+async function siteDiscountBannersOn(){
+  try{return sitePercentOf(await cachedPublic("store_benefits",30*1000,loadStoreBenefits))>0}catch{return true}
+}
 async function readCarouselConfig(){
   const rows=await supabaseRequest("kv_store_48db9b7e?key=eq."+encodeURIComponent(CAROUSEL_KV_KEY)+"&select=key,value",{method:"GET"});
   const value=Array.isArray(rows)?rows[0]?.value:null;
-  const images=Array.isArray(value?.images)?value.images.filter(v=>typeof v==="string"&&v).slice(0,20):[];
+  const discountOn=await siteDiscountBannersOn();
+  const images=Array.isArray(value?.images)?value.images.filter(v=>typeof v==="string"&&v&&(discountOn||!SITE_DISCOUNT_BANNERS.has(v))).slice(0,20):[];
   const sizes=value?.sizes&&typeof value.sizes==="object"?value.sizes:{};
   return {images:images.length?images:DEFAULT_CAROUSEL_IMAGES,sizes,stored:value||null};
 }
@@ -2264,6 +2284,12 @@ async function carouselSlides(){
   return config.images.map((url,i)=>{const src=siteMediaPath(url);return {src,small:smallImageUrl(src),width:sizes[url]?.[0]||null,height:sizes[url]?.[1]||null,...(i===0&&share?{share:siteMediaPath(share.url)}:{})}});
 }
 
+// Com e sem o banner do desconto ficam guardados à parte: a troca é na hora em que ele acaba.
+async function publicCarouselSlides(){
+  return cachedPublic(await siteDiscountBannersOn()?"carousel":"carousel-sem-desconto",60*1000,carouselSlides);
+}
+function clearCarouselCache(){publicCache.delete("carousel");publicCache.delete("carousel-sem-desconto")}
+
 // Prévia do link da loja (WhatsApp, Instagram...): a primeira foto do carrossel do topo em JPEG
 // leve de 1200 × 630, feita pelo navegador do painel (as fotos do carrossel vão sem conversão, e o
 // WhatsApp costuma não mostrar imagem de prévia pesada, acima de ~300 KB). Fica na configuração
@@ -2277,7 +2303,7 @@ function carouselShare(config){
   return url&&typeof share.source==="string"&&share.source===config.images[0]?{source:share.source,url}:null;
 }
 app.get("/api/carousel",async(req,res)=>{
-  try{const slides=await cachedPublic("carousel",60*1000,carouselSlides);return res.json({success:true,images:slides.map(s=>s.src),slides})}
+  try{const slides=await publicCarouselSlides();return res.json({success:true,images:slides.map(s=>s.src),slides})}
   catch(e){console.error("Public carousel GET:",e);return res.status(500).json({success:false,message:"Não foi possível carregar o carrossel."})}
 });
 app.get("/api/admin/carousel",requireAdmin,async(req,res)=>{
@@ -2294,7 +2320,7 @@ app.put("/api/admin/carousel",requireAdmin,async(req,res)=>{
     const share=previous.stored?.share?.source===images[0]?previous.stored.share:undefined;
     const body=JSON.stringify({key:CAROUSEL_KV_KEY,value:{images,sizes,...(share?{share}:{}),updated_at:new Date().toISOString()}});
     await supabaseRequest("kv_store_48db9b7e",{method:"POST",body,headers:{"Prefer":"resolution=merge-duplicates,return=representation"}});
-    publicCache.delete("carousel");
+    clearCarouselCache();
     return res.json({success:true,images,sizes,share:carouselShare({images,stored:{share}})});
   }catch(e){console.error("Admin carousel PUT:",e);return res.status(500).json({success:false,message:adminErrorMessage(e,"Não foi possível salvar o carrossel.")})}
 });
@@ -2811,7 +2837,7 @@ app.post("/api/admin/uploads/carousel-share", requireAdmin, async (req, res) => 
             body: JSON.stringify({ key: CAROUSEL_KV_KEY, value: { ...(latest.stored || { images: latest.images, sizes: latest.sizes }), share } }),
             headers: { "Prefer": "resolution=merge-duplicates,return=minimal" }
         });
-        publicCache.delete("carousel");
+        clearCarouselCache();
         return res.status(201).json({ success: true, share });
     } catch (error) {
         console.error("Admin carousel share image:", error);
@@ -5290,6 +5316,13 @@ function topBarHtml(page, text) {
             '<span class="shipping-bar-sep shipping-bar-promo" aria-hidden="true">·</span>');
 }
 
+// Contagem regressiva do desconto do site (index.html): já vem aberta quando ele tem data de fim.
+// Os números são preenchidos pelo script.js (startDiscountCountdown).
+function discountCountdownHtml(page, benefits) {
+    const endsAt = sitePercentOf(benefits) > 0 ? benefits.site_discount.ends_at : null;
+    return endsAt ? page.replace('id="discountCountdown" hidden', 'id="discountCountdown" data-ends-at="' + escapeAttribute(endsAt) + '"') : page;
+}
+
 // Prévia do link da loja (WhatsApp, Instagram...): a primeira foto do carrossel do topo, na
 // versão leve de 1200 × 630 quando o painel já fez (carouselShare), ou como está.
 function homeSharePreview(page, slide) {
@@ -5376,15 +5409,16 @@ app.get("/", (req, res) => sendStorePage(req, res, {}));
 
 async function sendStorePage(req, res, { section = "" }) {
     try {
-        const [html, catalog, slides, editorial, topBar, promotions] = await Promise.all([
+        const [html, catalog, slides, editorial, topBar, promotions, benefits] = await Promise.all([
             readSitePage("index.html"),
             getPublicCatalog().catch(error => { console.error("Página inicial — catálogo:", error.message); return null; }),
-            cachedPublic("carousel", 60 * 1000, carouselSlides).catch(error => { console.error("Página inicial — carrossel:", error.message); return null; }),
+            publicCarouselSlides().catch(error => { console.error("Página inicial — carrossel:", error.message); return null; }),
             cachedPublic("editorial", 60 * 1000, readEditorialImages).catch(error => { console.error("Página inicial — banner do meio:", error.message); return null; }),
             storeTopBar(),
-            cachedPublic("promotions", 30 * 1000, loadPromotions).catch(error => { console.error("Página inicial — promoções:", error.message); return null; })
+            cachedPublic("promotions", 30 * 1000, loadPromotions).catch(error => { console.error("Página inicial — promoções:", error.message); return null; }),
+            storeBenefits()
         ]);
-        let page = html;
+        let page = discountCountdownHtml(html, benefits);
         // Barra do topo já com o primeiro aviso (do painel ou da promoção no ar): não pisca ao abrir.
         const barMessage = topBarMessages(topBar, promotions)[0];
         if (barMessage) page = topBarHtml(page, barMessage);
@@ -5729,13 +5763,16 @@ function reachedPromotion(promotions, productsSubtotal, now = Date.now()) {
 app.get("/api/promocoes", async (req, res) => {
     const [stored, topBar] = await Promise.all([storeBenefits(), storeTopBar()]);
     const sitePercent = sitePercentOf(stored);
-    const benefits = { ...stored, site_discount: { enabled: sitePercent > 0, percent: sitePercent } };
+    // "ends_at" liga a contagem regressiva; "delivery_pause", o aviso e o prazo no checkout.
+    const benefits = { ...stored, site_discount: { enabled: sitePercent > 0, percent: sitePercent, ends_at: sitePercent > 0 ? stored.site_discount.ends_at : null } };
+    const delivery_pause = announcedDeliveryPause();
     try {
         const promotions = await cachedPublic("promotions", 30 * 1000, loadPromotions);
         res.setHeader("Cache-Control", "public, max-age=30");
         return res.json({
             success: true,
             benefits,
+            delivery_pause,
             top_bar: topBar,
             promotions: promotions.filter(promotion => promotionLive(promotion)).map(promotion => ({
                 id: promotion.id,
@@ -5751,7 +5788,7 @@ app.get("/api/promocoes", async (req, res) => {
         });
     } catch (error) {
         console.error("Promoções:", error);
-        return res.json({ success: true, benefits, top_bar: topBar, promotions: [] });
+        return res.json({ success: true, benefits, delivery_pause, top_bar: topBar, promotions: [] });
     }
 });
 
@@ -6328,7 +6365,7 @@ app.put("/api/admin/top-bar", requireAdmin, async (req, res) => {
         if (messages.length > TOP_BAR_MAX_MESSAGES) {
             return res.status(400).json({ success: false, message: `Use até ${TOP_BAR_MAX_MESSAGES} avisos na barra do topo.` });
         }
-        const topBar = normalizeTopBar({ messages });
+        const topBar = normalizeTopBar({ messages, updated_at: new Date().toISOString() });
         await supabaseRequest("kv_store_48db9b7e?on_conflict=key", {
             method: "POST",
             headers: { "Prefer": "resolution=merge-duplicates,return=minimal" },
@@ -6344,7 +6381,8 @@ app.put("/api/admin/top-bar", requireAdmin, async (req, res) => {
 
 app.get("/api/admin/promotions", requireAdmin, async (req, res) => {
     try {
-        const [benefits, topBar] = await Promise.all([loadStoreBenefits(), loadTopBar()]);
+        const [benefits, savedTopBar] = await Promise.all([loadStoreBenefits(), loadTopBar()]);
+        const topBar = topBarAfterSiteDiscount(savedTopBar, benefits);
         const promotions = await supabaseRequest("promotions?select=*&order=starts_at.desc", { method: "GET" });
         // Pedidos que levaram o presente de cada promoção (o item guarda promotion_id).
         const list = Array.isArray(promotions) ? promotions : [];
@@ -9406,7 +9444,7 @@ app.get("/api/minhas-compras", orderStatusRateLimit, async (req, res) => {
         }
 
         const rows = await supabaseRequest(
-            `orders?${/^\d{4,8}$/.test(orderNsu) ? "order_code=eq."+encodeURIComponent(orderNsu) : "order_nsu=eq."+encodeURIComponent(orderNsu)}&customer_email=eq.${encodeURIComponent(email)}&select=id,order_nsu,order_code,customer_name,customer_email,status,approval_status,refund_status,total,subtotal,shipping,shipping_carrier,tracking_code,tracking_url,shipping_service_name,created_at,paid_at,processing_at,shipped_at,delivered_at,order_items(product_name,variant_color,sku,quantity,unit_price,total_price)`,
+            `orders?${/^\d{4,8}$/.test(orderNsu) ? "order_code=eq."+encodeURIComponent(orderNsu) : "order_nsu=eq."+encodeURIComponent(orderNsu)}&customer_email=eq.${encodeURIComponent(email)}&select=id,order_nsu,order_code,customer_name,customer_email,status,approval_status,refund_status,total,subtotal,shipping,shipping_carrier,tracking_code,tracking_url,shipping_service_name,shipping_delivery_days,created_at,paid_at,processing_at,shipped_at,delivered_at,order_items(product_name,variant_color,sku,quantity,unit_price,total_price)`,
             { method: "GET" }
         );
 
@@ -9432,6 +9470,7 @@ app.get("/api/minhas-compras", orderStatusRateLimit, async (req, res) => {
                 tracking_code: order.tracking_code || null,
                 tracking_url: order.tracking_url || null,
                 shipping_service_name: order.shipping_service_name || null,
+                delivery_note: ["paid", "processing"].includes(order.status) ? orderDeliveryNote(order) || null : null,
                 created_at: order.created_at,
                 paid_at: order.paid_at,
                 processing_at: order.processing_at,

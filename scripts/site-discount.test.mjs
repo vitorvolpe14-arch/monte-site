@@ -121,7 +121,7 @@ test("servidor: desconto do site desligado, no prazo e vencido", () => {
 
 test("servidor e loja: o desconto entra no checkout e chega ao site já conferido", () => {
     assert.match(server, /unitCents: pixDiscountedUnitCents\(item\.price, sitePercent \+ \(method === "pix" \? pixPercent : 0\)\)/);
-    assert.match(server, /site_discount: \{ enabled: sitePercent > 0, percent: sitePercent \}/);
+    assert.match(server, /site_discount: \{ enabled: sitePercent > 0, percent: sitePercent, ends_at: sitePercent > 0 \? stored\.site_discount\.ends_at : null \}/);
     // Sem cupom da vitrine: o valor abaixo do preço é o do Pix, sem "com cupom".
     assert.doesNotMatch(site, /showcaseCoupon|com\\u00a0cupom/);
     assert.match(functionSource(site, "createProductCard"), /\$\{pixPriceSlot\(product\)\}/);

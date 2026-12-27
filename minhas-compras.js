@@ -113,6 +113,11 @@ form.addEventListener("submit", async (event) => {
                     <h2>Aguardando confirmação da MONTÊ</h2>
                     <p>Seu pedido de pré-venda está pago e será confirmado em breve. Entrega em 10 dias úteis.</p>
                 </div>` : tracking}
+
+            ${o.delivery_note ? `<div class="purchase-panel purchase-tracking">
+                    <p class="section-label">ENTREGA</p>
+                    <p>${esc(o.delivery_note)}</p>
+                </div>` : ""}
         `);
         result.hidden = false;
         result.scrollIntoView({ behavior: "smooth", block: "start" });
