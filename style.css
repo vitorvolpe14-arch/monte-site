@@ -116,26 +116,24 @@ a {
 }
 
 
-/* Contagem regressiva do desconto do site, logo abaixo da barra de avisos. */
+/* Contagem regressiva do desconto do site: uma linha fina e discreta abaixo da barra de avisos. */
 .discount-countdown {
     display: flex;
     align-items: center;
     justify-content: center;
-    gap: 12px 26px;
-    padding: 14px 20px;
+    gap: 8px;
+    padding: 6px 16px;
     background: var(--gray);
-    border-bottom: 1px solid var(--border);
-    color: var(--black);
+    color: #55524d;
+    font-size: 12px;
+    line-height: 1.4;
+    white-space: nowrap;
 }
 .discount-countdown[hidden] { display: none; }
-.discount-countdown-label { margin: 0; font-size: 14px; letter-spacing: .2px; }
-.discount-countdown-clock { display: grid; grid-template-columns: repeat(4, 58px); text-align: center; }
-.discount-countdown-clock span + span { border-left: 1px solid var(--border); }
-.discount-countdown-clock b { display: block; font-size: 22px; font-weight: 500; line-height: 1.1; font-variant-numeric: tabular-nums; }
-.discount-countdown-clock small { display: block; margin-top: 2px; font-size: 12px; line-height: 1.2; color: #55524d; }
-@media (max-width: 760px) {
-    .discount-countdown { flex-direction: column; gap: 9px; padding: 13px 16px 14px; }
-}
+.discount-countdown-label { margin: 0; }
+.discount-countdown-clock { display: flex; gap: 6px; }
+.discount-countdown-clock b { display: inline-block; min-width: 2ch; font-weight: 500; text-align: right; font-variant-numeric: tabular-nums; color: var(--black); }
+.discount-countdown-clock small { margin-left: 1px; font-size: inherit; }
 
 
 /* =====================================================
