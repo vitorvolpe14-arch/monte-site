@@ -149,3 +149,8 @@ test("e-mail da compra leva o prazo da pausa só para quem comprou nela", async 
     for (const text of [during.html, during.text]) assert.match(text, /Entrega:.*Não fazemos entregas de 30\/12 a 03\/01\. O prazo do seu pedido \(1 dia útil\) conta a partir de 04\/01\./);
     for (const text of [after.html, after.text]) assert.doesNotMatch(text, /Entrega:|30\/12/);
 });
+
+test("páginas de vitrine (Sale, Coleção...) também mostram a contagem", () => {
+    const css = readFileSync(new URL("../style.css", import.meta.url), "utf8");
+    for (const id of ["sale", "novidades", "colecao", "cintos-acessorios"]) assert.ok(css.includes(`html.page-${id} main#inicio > :not(#${id}):not(.discount-countdown)`), id);
+});
