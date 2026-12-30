@@ -23,7 +23,7 @@ function functionSource(name) {
 const BEACON_CONFIG = '{"version":"2024.11.0","token":"abc","r":1,"spa":2}';
 
 // Página de mentira: só o que as duas funções usam.
-function page({ consent, injected = true, readyState = "complete" }) {
+function page({ consent, injected = true, meta = false, readyState = "complete" }) {
     const added = [];
     const listeners = {};
     const injectedTag = { getAttribute: name => (name === "data-cf-beacon" ? BEACON_CONFIG : null) };
@@ -35,6 +35,7 @@ function page({ consent, injected = true, readyState = "complete" }) {
         document: {
             readyState,
             querySelector(selector) {
+                if (selector === 'meta[name="monte-cf-analytics"]') return meta ? { getAttribute: name => (name === "content" ? BEACON_CONFIG : null) } : null;
                 assert.match(selector, /data-cf-beacon/);
                 assert.match(selector, /static\.cloudflareinsights\.com/);
                 return injected ? injectedTag : null;
@@ -95,4 +96,16 @@ test("Web Analytics desligado na Cloudflare (sem a chamada na página): nada a c
     const p = page({ consent: { analytics: true, reminders: true }, injected: false });
     p.apply();
     assert.equal(p.added.length, 0);
+});
+
+test("páginas montadas pelo servidor (sem a chamada da Cloudflare): vale a configuração do index.html", () => {
+    const p = page({ consent: { analytics: true }, injected: false, meta: true });
+    p.apply();
+    assert.equal(p.added.length, 1);
+    assert.equal(p.added[0].attributes["data-cf-beacon"], BEACON_CONFIG);
+    const denied = page({ consent: { analytics: false }, injected: false, meta: true });
+    denied.apply();
+    assert.equal(denied.added.length, 0);
+    const content = readFileSync(new URL("../index.html", import.meta.url), "utf8").match(/<meta name="monte-cf-analytics" content='([^']+)'>/)[1];
+    assert.match(JSON.parse(content).token, /^[0-9a-f]{32}$/);
 });

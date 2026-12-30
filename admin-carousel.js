@@ -2,9 +2,8 @@
    BANNERS DA PÁGINA INICIAL
    Carrossel do topo e banner do meio (fotos ao lado de "Mais que bolsas."):
    enviar, remover e arrastar para ordenar. Nada muda no site até SALVAR.
-   As fotos do carrossel do topo vão exatamente como foram escolhidas; as do
-   banner do meio são otimizadas no navegador (WebP de 2400 px e outra de
-   1200 px para o celular) e vão direto para o Supabase.
+   As fotos são otimizadas no navegador (WebP de 2400 px e outra de 1200 px
+   para o celular), inteiras e na mesma proporção, e vão direto para o Supabase.
 ===================================================== */
 function bannerManager(o){
   let draft=[];
@@ -165,21 +164,11 @@ function bannerManager(o){
   };
 }
 
-// Carrossel do topo: as fotos vão exatamente como foram escolhidas (sem conversão).
+// Carrossel do topo: a foto aparece inteira no site, na proporção dela. Vai em WebP: um PNG de
+// computador passava de 5 MB e deixava a loja lenta no celular.
 async function uploadCarouselImages(files){
   const urls=[];
-  for(const file of files){
-    const dataUrl=await readFileAsDataUrl(file);
-    const d=await api("/api/admin/uploads/carousel-image",{
-      method:"POST",
-      body:JSON.stringify({
-        file_name:file.name,
-        content_type:file.type,
-        data_base64:dataUrl
-      })
-    });
-    urls.push(d.url);
-  }
+  for(const file of files)urls.push((await uploadOptimizedPhoto(file,"banner")).url);
   return {urls};
 }
 
@@ -234,7 +223,7 @@ const homeCarouselManager=bannerManager({
   ids:{dropzone:"carouselImageDropzone",files:"carouselImageFiles",select:"selectCarouselPhotosButton",save:"saveCarouselButton",status:"carouselImageStatus",manager:"carouselImageManager"},
   alt:"Carrossel",
   saveLabel:"SALVAR CARROSSEL",
-  sendingMessage:"Enviando foto(s)...",
+  sendingMessage:"Otimizando e enviando foto(s)...",
   savedMessage:"Carrossel salvo com sucesso.",
   upload:uploadCarouselImages,
   afterLoad:ensureCarouselShare,

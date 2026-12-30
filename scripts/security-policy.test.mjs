@@ -37,6 +37,12 @@ test("servidor e _headers aplicam a mesma política", () => {
     const file = headersFile();
     assert.equal(file["/*"]["Content-Security-Policy"], site);
     assert.equal(file["/admin.html"]["Content-Security-Policy"], admin);
+    const server = read("backend/server.js");
+    const permissions = server.match(/const PERMISSIONS_POLICY = "([^"]+)"/)[1];
+    assert.equal(file["/*"]["Permissions-Policy"], permissions);
+    for (const feature of ["camera", "microphone", "geolocation", "payment", "usb"]) assert.ok(permissions.includes(feature + "=()"));
+    const opener = server.match(/"Cross-Origin-Opener-Policy", "([^"]+)"/)[1];
+    assert.equal(file["/*"]["Cross-Origin-Opener-Policy"], opener);
 });
 
 test("nenhum script ou estilo dentro do HTML", () => {
