@@ -2973,8 +2973,21 @@ let carouselAutoTimer=null;
 function carouselSlideHtml(slide,i){
   const src=String(slide?.src||slide||"");
   const size=slide?.width&&slide?.height?' width="'+Number(slide.width)+'" height="'+Number(slide.height)+'"':"";
-  const srcset=slide?.small?' srcset="'+escapeHTML(slide.small)+' 960w, '+escapeHTML(src)+' 2000w" sizes="100vw"':"";
-  return '<div class="slide'+(i===0?' active':'')+'"><img src="'+escapeHTML(src)+'"'+srcset+size+(i===0?' fetchpriority="high"':' loading="lazy"')+' decoding="async" alt="MONTÊ — Sale"></div>';
+  // Como no servidor (heroSlidesHtml): só o primeiro banner é baixado já; os outros, em loadSlideImage.
+  const data=i===0?"":"data-";
+  const srcset=slide?.small?' '+data+'srcset="'+escapeHTML(slide.small)+' 1200w, '+escapeHTML(src)+' '+(Number(slide.width)||2400)+'w" sizes="100vw"':"";
+  return '<div class="slide'+(i===0?' active':'')+'"><img '+data+'src="'+escapeHTML(src)+'"'+srcset+size+(i===0?' fetchpriority="high"':'')+' decoding="async" alt="MONTÊ — Sale"></div>';
+}
+
+// Banner que ainda não foi baixado (data-src): busca a foto. Chamado pouco antes de ele aparecer e
+// quando a visitante passa o mouse, toca ou chega pelo teclado no carrossel.
+function loadSlideImage(slide){
+  const image=slide?.querySelector("img[data-src]");
+  if(!image)return;
+  if(image.dataset.srcset)image.srcset=image.dataset.srcset;
+  image.src=image.dataset.src;
+  image.removeAttribute("data-srcset");
+  image.removeAttribute("data-src");
 }
 
 async function loadHomepageCarousel(){
@@ -3011,11 +3024,25 @@ function setupCarousel(container){
   }
   currentSlide=0;
   if(carouselAutoTimer)clearInterval(carouselAutoTimer);
-  if(carouselSlides.length>1)carouselAutoTimer=setInterval(nextSlide,20000);
+  if(carouselSlides.length<2)return;
+  carouselAutoTimer=setInterval(nextSlide,CAROUSEL_INTERVAL_MS);
+  scheduleNextSlideImage();
+  const loadAll=()=>carouselSlides.forEach(loadSlideImage);
+  const area=container.closest(".carousel")||container.parentElement||container;
+  ["pointerenter","touchstart","focusin"].forEach(type=>area.addEventListener(type,loadAll,{once:true,passive:true}));
+}
+// A foto do próximo banner começa a baixar 7 segundos antes da troca.
+const CAROUSEL_INTERVAL_MS=20000;
+let carouselNextTimer=null;
+function scheduleNextSlideImage(){
+  clearTimeout(carouselNextTimer);
+  carouselNextTimer=setTimeout(()=>loadSlideImage(carouselSlides[(currentSlide+1)%carouselSlides.length]),CAROUSEL_INTERVAL_MS-7000);
 }
 function showSlide(index){
   if(!carouselSlides.length)return;
   currentSlide=(index+carouselSlides.length)%carouselSlides.length;
+  loadSlideImage(carouselSlides[currentSlide]);
+  scheduleNextSlideImage();
   carouselSlides.forEach(slide=>slide.classList.remove("active"));
   carouselSlides[currentSlide].classList.add("active");
   document.querySelectorAll("#carouselDots .carousel-dot").forEach(dot=>dot.classList.remove("active"));
@@ -3639,7 +3666,10 @@ function loadCloudflareAnalytics() {
     if (cloudflareAnalyticsLoaded) return;
     cloudflareAnalyticsLoaded = true;
     const inject = () => {
-        const config = document.querySelector('script[data-cf-beacon][src^="https://static.cloudflareinsights.com/"]')?.getAttribute("data-cf-beacon");
+        // Nas páginas montadas pelo servidor a Cloudflare não coloca a chamada dela (backend/store-page.mjs):
+        // a configuração vem do index.html. Nas outras, da própria chamada.
+        const config = document.querySelector('script[data-cf-beacon][src^="https://static.cloudflareinsights.com/"]')?.getAttribute("data-cf-beacon")
+            || document.querySelector('meta[name="monte-cf-analytics"]')?.getAttribute("content");
         if (!config) return;
         const script = document.createElement("script");
         script.src = "https://static.cloudflareinsights.com/beacon.min.js";

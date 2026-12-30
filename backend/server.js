@@ -11,6 +11,7 @@ const { olistWaitingSales } = require("./olist-stock-waiting.js");
 const { olistPriceSourceChange } = require("./olist-price-source.js");
 const olistNewProducts = require("./olist-new-products.js");
 const { SITE_DISCOUNT_BANNERS, topBarAfterSiteDiscount } = require("./site-discount-end.js");
+const { readSnapshot, writeSnapshot, dropSnapshot } = require("./public-snapshot.js");
 const { announcedDeliveryPause, deliveryDaysWithPause, deliveryPauseNote, deliveryPauseBarText } = require("./delivery-pause.js");
 const { couponAppliesTo, couponDiscountCents, splitCouponDiscount } = require("./coupon-discount.js");
 // Vale-presente: vira um cupom de valor fixo e uso único (backend/gift-cards.js).
@@ -366,7 +367,7 @@ function findContactWithCpf(contacts, cpf) {
     return contacts.find(c => safeString(c?.cpfCnpj).replace(/\D/g, "") === cpf) || null;
 }
 
-// A Olist guarda o CPF formatado ("621.068.433-56"); a busca só com
+// A Olist guarda o CPF formatado ("000.000.000-00"); a busca só com
 // números não encontra o contato. Tenta os dois formatos.
 async function findOlistContactIdByCpf(cpf) {
     for (const term of [...new Set([formatCpfCnpj(cpf), cpf])]) {
@@ -987,7 +988,7 @@ const SUPABASE_SERVICE_ROLE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY;
 const SUPERFRETE_API_URL = process.env.SUPERFRETE_API_URL || "https://api.superfrete.com";
 const SUPERFRETE_TOKEN = process.env.SUPERFRETE_TOKEN;
 const SUPERFRETE_ORIGIN_CEP = String(process.env.SUPERFRETE_ORIGIN_CEP || "60183680").replace(/\D/g, "");
-const SUPERFRETE_USER_AGENT = process.env.SUPERFRETE_USER_AGENT || "MONTÊ/1.0 (vitorvolpe14@gmail.com)";
+const SUPERFRETE_USER_AGENT = process.env.SUPERFRETE_USER_AGENT || "MONTÊ/1.0 (contato@oficialmontee.com.br)";
 const WHATSAPP_API_VERSION = process.env.WHATSAPP_API_VERSION || "v23.0";
 const WHATSAPP_PHONE_NUMBER_ID = safeString(process.env.WHATSAPP_PHONE_NUMBER_ID);
 const WHATSAPP_ACCESS_TOKEN = safeString(process.env.WHATSAPP_ACCESS_TOKEN);
@@ -1548,10 +1549,11 @@ async function loadStoreBenefits() {
     return normalizeStoreBenefits(rows?.[0]?.value || STORE_BENEFITS_DEFAULT);
 }
 
-// Com cache de 30 s; se o Supabase falhar, valem os benefícios padrão.
-async function storeBenefits() {
+// Com cache de 30 s; se o Supabase falhar, valem os benefícios padrão. O checkout e o cupom pedem
+// com { fresh: true }: a cópia do KV (até 5 minutos atrás) serve só para mostrar a loja.
+async function storeBenefits(options) {
     try {
-        return await cachedPublic("store_benefits", 30 * 1000, loadStoreBenefits);
+        return await cachedPublic("store_benefits", 30 * 1000, loadStoreBenefits, options);
     } catch (error) {
         console.error("Benefícios da loja:", error.message);
         return normalizeStoreBenefits(STORE_BENEFITS_DEFAULT);
@@ -1747,11 +1749,16 @@ const ADMIN_CONTENT_SECURITY_POLICY = CONTENT_SECURITY_POLICY
     .replace(" https://static.cloudflareinsights.com/beacon.min.js", "")
     .replace("frame-ancestors 'self'", "frame-ancestors 'none'");
 
+const PERMISSIONS_POLICY = "accelerometer=(), camera=(), display-capture=(), geolocation=(), gyroscope=(), hid=(), magnetometer=(), microphone=(), midi=(), payment=(), serial=(), usb=()";
+
 function securityHeaders(req, res, next) {
     res.setHeader("X-Content-Type-Options", "nosniff");
     res.setHeader("X-Frame-Options", "SAMEORIGIN");
     res.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
-    res.setHeader("Permissions-Policy", "camera=(), microphone=(), geolocation=()");
+    // Nenhum desses recursos do aparelho é usado pela loja: nem um script de fora consegue pedir.
+    res.setHeader("Permissions-Policy", PERMISSIONS_POLICY);
+    // Outra página que abra a loja numa aba não consegue mexer nela.
+    res.setHeader("Cross-Origin-Opener-Policy", "same-origin-allow-popups");
     res.setHeader("Content-Security-Policy", CONTENT_SECURITY_POLICY);
     res.setHeader("X-Permitted-Cross-Domain-Policies", "none");
     if (IS_WORKERS || req.secure || req.headers["x-forwarded-proto"] === "https") {
@@ -2035,7 +2042,19 @@ async function clearLoginFailures(req,email){
     adminLoginAttempts.delete(loginKey(req,email));
     await supabaseRequest("kv_store_48db9b7e?key=eq."+loginKvKey(req,email),{method:"DELETE",headers:{"Prefer":"return=minimal"}}).catch(()=>{});
 }
-function setAdminCookie(res,t){res.setHeader("Set-Cookie",`monte_admin_session=${encodeURIComponent(t)}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${Math.floor(ADMIN_SESSION_TTL/1000)}`)}
+// Aparelho que já entrou no painel: cookie assinado de 180 dias (não dá acesso a nada, só evita
+// repetir o aviso). Trocar a senha do painel invalida todos.
+const ADMIN_DEVICE_TTL=180*24*60*60*1000;
+function knownAdminDevice(req){return verifySignedToken(parseCookies(req)["monte_admin_device"])?.purpose==="admin-device"}
+function setAdminCookies(res,t){
+    const cookie=(name,value,ttl,path)=>`${name}=${encodeURIComponent(value)}; Path=${path}; HttpOnly; Secure; SameSite=Lax; Max-Age=${Math.floor(ttl/1000)}`;
+    res.setHeader("Set-Cookie",[cookie("monte_admin_session",t,ADMIN_SESSION_TTL,"/"),cookie("monte_admin_device",createSignedToken({purpose:"admin-device"},ADMIN_DEVICE_TTL),ADMIN_DEVICE_TTL,"/api/admin")]);
+}
+// Senha certa em aparelho novo: aviso por e-mail e no celular, para a loja saber se não foi ela.
+function alertNewAdminDevice(req){
+    const when=new Intl.DateTimeFormat("pt-BR",{dateStyle:"short",timeStyle:"short",timeZone:"America/Fortaleza"}).format(new Date());
+    return sendAdminSecurityAlert("Novo acesso ao painel","Alguém entrou no painel da MONTÊ com a senha certa em um aparelho novo ("+pushDeviceLabel(req)+", "+when+", IP "+clientIp(req)+"). Se foi você, pode ignorar. Se não foi, troque a senha do painel e clique em Sair, que encerra todos os acessos abertos.");
+}
 function clearAdminCookie(res){res.setHeader("Set-Cookie","monte_admin_session=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0")}
 app.post("/api/admin/login",adminLoginRateLimit,async(req,res)=>{
     try{
@@ -2052,7 +2071,8 @@ app.post("/api/admin/login",adminLoginRateLimit,async(req,res)=>{
         }
         await clearLoginFailures(req,email);
         const token=createSignedToken({purpose:"admin",email:ADMIN_EMAIL,ep:await adminSessionEpoch(true)},ADMIN_SESSION_TTL);
-        setAdminCookie(res,token);
+        if(!knownAdminDevice(req))runInBackground(alertNewAdminDevice(req));
+        setAdminCookies(res,token);
         return res.json({success:true,email:ADMIN_EMAIL});
     }catch(error){console.error("Login admin:",error);return res.status(500).json({success:false,message:"Não foi possível entrar agora."})}
 });
@@ -2257,8 +2277,9 @@ function normalizeCarouselSizes(sizes,images){
   images.forEach(url=>{const s=sizes[url];if(Array.isArray(s)&&s.length===2&&s.every(n=>Number.isInteger(n)&&n>0&&n<20000))out[url]=[s[0],s[1]]});
   return out;
 }
-// Foto otimizada pelo painel: ".../opt/.../<id>-full.webp" tem a versão menor em "-small".
-function smallImageUrl(url){return /\/opt\/[^?#]+-full\.(webp|jpg)$/.test(url)?url.replace(/-full\.(webp|jpg)$/,"-small.$1"):""}
+// Foto otimizada pelo painel (".../opt/.../<id>-full.webp") ou banner do projeto
+// ("/assets/banners/<nome>-full.webp"): a versão menor tem o mesmo nome, com "-small".
+function smallImageUrl(url){return /(\/opt\/|^\/assets\/banners\/)[^?#]+-full\.(webp|jpg)$/.test(url)?url.replace(/-full\.(webp|jpg)$/,"-small.$1"):""}
 async function imageSizeFromUrl(url){
   try{
     const absolute=url.startsWith("/")?null:url;
@@ -2293,11 +2314,11 @@ async function carouselSlides(){
 async function publicCarouselSlides(){
   return cachedPublic(await siteDiscountBannersOn()?"carousel":"carousel-sem-desconto",60*1000,carouselSlides);
 }
-function clearCarouselCache(){publicCache.delete("carousel");publicCache.delete("carousel-sem-desconto")}
+function clearCarouselCache(){forgetPublic("carousel","carousel-sem-desconto")}
 
 // Prévia do link da loja (WhatsApp, Instagram...): a primeira foto do carrossel do topo em JPEG
-// leve de 1200 × 630, feita pelo navegador do painel (as fotos do carrossel vão sem conversão, e o
-// WhatsApp costuma não mostrar imagem de prévia pesada, acima de ~300 KB). Fica na configuração
+// leve de 1200 × 630, feita pelo navegador do painel (as fotos do carrossel são grandes, em WebP, e
+// o WhatsApp costuma não mostrar imagem de prévia acima de ~300 KB). Fica na configuração
 // do carrossel como { share: { source, url } } e só vale enquanto "source" for a primeira foto;
 // sem ela, a prévia usa a primeira foto como está.
 const CAROUSEL_SHARE_SIZE=[1200,630];
@@ -2308,7 +2329,7 @@ function carouselShare(config){
   return url&&typeof share.source==="string"&&share.source===config.images[0]?{source:share.source,url}:null;
 }
 app.get("/api/carousel",async(req,res)=>{
-  try{const slides=await publicCarouselSlides();return res.json({success:true,images:slides.map(s=>s.src),slides})}
+  try{await usePublicSnapshot();const slides=await publicCarouselSlides();return res.json({success:true,images:slides.map(s=>s.src),slides})}
   catch(e){console.error("Public carousel GET:",e);return res.status(500).json({success:false,message:"Não foi possível carregar o carrossel."})}
 });
 app.get("/api/admin/carousel",requireAdmin,async(req,res)=>{
@@ -2353,7 +2374,7 @@ function editorialSlides(images){
   });
 }
 app.get("/api/editorial",async(req,res)=>{
-  try{const images=await cachedPublic("editorial",60*1000,readEditorialImages);return res.json({success:true,slides:editorialSlides(images)})}
+  try{await usePublicSnapshot();const images=await cachedPublic("editorial",60*1000,readEditorialImages);return res.json({success:true,slides:editorialSlides(images)})}
   catch(e){console.error("Public editorial GET:",e);return res.status(500).json({success:false,message:"Não foi possível carregar o banner."})}
 });
 app.get("/api/admin/editorial",requireAdmin,async(req,res)=>{
@@ -2370,7 +2391,7 @@ app.put("/api/admin/editorial",requireAdmin,async(req,res)=>{
     if(invalid)return res.status(400).json({success:false,message:"Foto inválida na lista ("+invalid.slice(0,160)+")."});
     const body=JSON.stringify({key:EDITORIAL_KV_KEY,value:{images,updated_at:new Date().toISOString()}});
     await supabaseRequest("kv_store_48db9b7e",{method:"POST",body,headers:{"Prefer":"resolution=merge-duplicates,return=minimal"}});
-    publicCache.delete("editorial");
+    forgetPublic("editorial");
     return res.json({success:true,images,custom:true});
   }catch(e){console.error("Admin editorial PUT:",e);return res.status(500).json({success:false,message:adminErrorMessage(e,"Não foi possível salvar o banner do meio.")})}
 });
@@ -2720,7 +2741,8 @@ async function signedStorageUpload(objectPath) {
     if (!response.ok || !data?.url || !String(data.url).includes("token=")) throw new Error("Não foi possível preparar o envio da foto (" + response.status + ").");
     return { upload_url: "https://" + new URL(SUPABASE_URL).host + "/storage/v1" + data.url, url: storagePublicUrl(objectPath) };
 }
-// Pasta das fotos otimizadas: a do produto, ou "banner" para as fotos do banner do meio.
+// Pasta das fotos otimizadas: a do produto, ou "banner" para as fotos do carrossel do topo e do
+// banner do meio.
 function optimizedPhotoFolder(body) {
     if (safeString(body?.kind) === "banner") return "banner";
     const productId = safeString(body?.product_id);
@@ -2743,10 +2765,9 @@ app.post("/api/admin/uploads/optimized-image/sign", requireAdmin, async (req, re
     }
 });
 
-// Foto de PRODUTO otimizada no navegador do painel: chega a versão grande e a pequena
-// (WebP, ou JPEG em navegadores sem WebP) e as duas vão para "opt/..." com o mesmo nome.
-// A loja usa a pequena nos cards e a grande na galeria. As fotos do banner não passam
-// por aqui: ficam como foram enviadas.
+// Foto de produto ou de banner otimizada no navegador do painel: chega a versão grande e a
+// pequena (WebP, ou JPEG em navegadores sem WebP) e as duas vão para "opt/..." com o mesmo
+// nome. A loja usa a pequena nos cards e no celular e a grande na galeria e no computador.
 async function uploadStorageObject(objectPath, contentType, buffer) {
     const response = await fetch(SUPABASE_URL + "/storage/v1/object/" + PRODUCT_IMAGE_BUCKET + "/" + encodeURIComponent(objectPath).replace(/%2F/g, "/"), {
         method: "POST",
@@ -2799,7 +2820,7 @@ app.put("/api/admin/products/:id/images", requireAdmin, async (req, res) => {
         const patch = { images };
         if (!current.images_original) patch.images_original = current.images || [];
         await supabaseRequest("products?id=eq." + encodeURIComponent(id), { method: "PATCH", headers: { "Prefer": "return=minimal" }, body: JSON.stringify(patch) });
-        publicCache.delete("catalog");
+        forgetPublic("catalog");
         return res.json({ success: true, images });
     } catch (e) {
         console.error("Admin product images PUT:", e);
@@ -2878,8 +2899,8 @@ function productSaveError(error) {
 }
 
 function sanitizeProductPayload(b={}){return{name:safeString(b.name),sku:safeString(b.sku)||null,category:safeString(b.category)||"bolsas",price:Number(b.price||0),sale_price:b.sale_price===null||b.sale_price===""||b.sale_price===undefined?null:Number(b.sale_price),description:safeString(b.description),images:Array.isArray(b.images)?b.images:[],shipping_weight_kg:b.shipping_weight_kg===null||b.shipping_weight_kg===""||b.shipping_weight_kg===undefined?null:Number(b.shipping_weight_kg),shipping_height_cm:b.shipping_height_cm===null||b.shipping_height_cm===""||b.shipping_height_cm===undefined?null:Number(b.shipping_height_cm),shipping_width_cm:b.shipping_width_cm===null||b.shipping_width_cm===""||b.shipping_width_cm===undefined?null:Number(b.shipping_width_cm),shipping_length_cm:b.shipping_length_cm===null||b.shipping_length_cm===""||b.shipping_length_cm===undefined?null:Number(b.shipping_length_cm),is_new:Boolean(b.is_new),is_sale:Boolean(b.is_sale),is_presale:Boolean(b.is_presale),active:b.active!==false}}
-app.post("/api/admin/products",requireAdmin,async(req,res)=>{try{publicCache.delete("catalog");const p=sanitizeProductPayload(req.body);if(!p.name)return res.status(400).json({success:false,message:"Informe o nome do produto."});const d=await supabaseRequest("products",{method:"POST",body:JSON.stringify(p)});return res.status(201).json({success:true,product:d?.[0]||d})}catch(e){console.error("Admin products POST:",e);return res.status(500).json({success:false,message:productSaveError(e)})}});
-app.put("/api/admin/products/:id",requireAdmin,async(req,res)=>{try{publicCache.delete("catalog");const p=sanitizeProductPayload(req.body);if(!p.name)return res.status(400).json({success:false,message:"Informe o nome do produto."});const d=await supabaseRequest(`products?id=eq.${encodeURIComponent(req.params.id)}`,{method:"PATCH",body:JSON.stringify(p)});return res.json({success:true,product:d?.[0]||d})}catch(e){console.error("Admin products PUT:",e);return res.status(500).json({success:false,message:productSaveError(e)})}});
+app.post("/api/admin/products",requireAdmin,async(req,res)=>{try{const p=sanitizeProductPayload(req.body);if(!p.name)return res.status(400).json({success:false,message:"Informe o nome do produto."});const d=await supabaseRequest("products",{method:"POST",body:JSON.stringify(p)});forgetPublic("catalog");return res.status(201).json({success:true,product:d?.[0]||d})}catch(e){console.error("Admin products POST:",e);return res.status(500).json({success:false,message:productSaveError(e)})}});
+app.put("/api/admin/products/:id",requireAdmin,async(req,res)=>{try{const p=sanitizeProductPayload(req.body);if(!p.name)return res.status(400).json({success:false,message:"Informe o nome do produto."});const d=await supabaseRequest(`products?id=eq.${encodeURIComponent(req.params.id)}`,{method:"PATCH",body:JSON.stringify(p)});forgetPublic("catalog");return res.json({success:true,product:d?.[0]||d})}catch(e){console.error("Admin products PUT:",e);return res.status(500).json({success:false,message:productSaveError(e)})}});
 app.delete("/api/admin/products/:id",requireAdmin,async(req,res)=>{
     try{
         const productId=safeString(req.params.id);
@@ -2906,6 +2927,7 @@ app.delete("/api/admin/products/:id",requireAdmin,async(req,res)=>{
         if(!Array.isArray(deleted)||!deleted[0]){
             return res.status(404).json({success:false,message:"Produto não encontrado."});
         }
+        forgetPublic("catalog");
         return res.json({success:true});
     }catch(e){
         console.error("Admin product DELETE:",e);
@@ -3006,6 +3028,7 @@ app.post("/api/admin/olist/products/delete", requireAdmin, async (req, res) => {
             }
         }
 
+        forgetPublic("catalog");
         console.log("🧹 Olist cleanup:", { requested: ids.length, olist: olistIds.length, deleted, deactivated, failed: failed.length });
 
         return res.json({
@@ -3876,7 +3899,7 @@ async function applyOlistPrices(product, olist, ctx) {
         headers: { "Prefer": "return=minimal" },
         body: JSON.stringify({ ...patch, updated_at: new Date().toISOString() })
     });
-    publicCache.delete("catalog");
+    forgetPublic("catalog");
     const before = siteSale !== null ? brlText(sitePrice) + " → SALE " + brlText(siteSale) : brlText(sitePrice);
     const price = patch.price ?? sitePrice;
     const sale = patch.is_sale === false ? null : (patch.sale_price ?? siteSale);
@@ -4014,7 +4037,7 @@ async function syncProductWithOlist(product, ctx) {
                     });
                     ctx.changes.push({ ...label(siteVariant), what: "cor", from: safeString(siteVariant.color), to: color });
                     siteVariant.color = color;
-                    publicCache.delete("catalog");
+                    forgetPublic("catalog");
                 } else if (!ctx.allSkus.has(sku) && variation.id && !variants.some(v => nameKey(v.color) === nameKey(color))) {
                     if (!budget.has(4)) break;
                     const stock = await olistStockById(variation.id, ctx);
@@ -4033,7 +4056,7 @@ async function syncProductWithOlist(product, ctx) {
                     const change = await setSiteStock(created, target, "Cor nova da Olist: " + stock.available + " disponível", budget);
                     snap(created, { st: "igual", olist: stock.available, res: stock.reserved, sold: 0, pend: 0, target, site: change ? change.to : 0 });
                     ctx.changes.push({ ...label(created), what: "nova_cor", from: "", to: color + " · " + target + " em estoque" });
-                    publicCache.delete("catalog");
+                    forgetPublic("catalog");
                 }
             }
         }
@@ -4064,7 +4087,7 @@ async function syncProductWithOlist(product, ctx) {
         );
         if (change) {
             ctx.changes.push({ ...label(variant), what: "estoque", from: change.from, to: change.to });
-            publicCache.delete("catalog");
+            forgetPublic("catalog");
         }
         snap(variant, { st: "igual", olist: stock.available, res: stock.reserved, sold, pend: waiting, target, site: change ? change.to : Number(variant.stock || 0) });
     }
@@ -4921,7 +4944,7 @@ app.put("/api/admin/products/:id/variants",requireAdmin,async(req,res)=>{
         if(!/^[0-9a-f-]{36}$/i.test(productId)) return res.status(400).json({success:false,message:"Produto inválido."});
         // Cor tirada no painel sai do site mesmo com estoque; veja backend/product-variants.js.
         await saveProductVariants({productId,variants:req.body?.variants,adminEmail:req.adminSession.email,db:supabaseRequest});
-        publicCache.delete("catalog");
+        forgetPublic("catalog");
         return res.json({success:true});
     }catch(e){
         if(e instanceof VariantsError) return res.status(e.status).json({success:false,message:e.message});
@@ -5042,7 +5065,7 @@ app.post("/api/admin/orders/:id/reject", requireAdmin, async (req, res) => {
             }
             await supabaseRequest("orders?id=eq." + encodeURIComponent(order.id), { method: "PATCH", headers: { "Prefer": "return=minimal" }, body: JSON.stringify({ stock_decremented: false }) });
         }
-        publicCache.delete("catalog");
+        forgetPublic("catalog");
 
         const firstName = reminderFirstName(order.customer_name);
         const total = formatEmailMoney(order.total);
@@ -5236,6 +5259,7 @@ app.post("/api/admin/stock/adjust",requireAdmin,async(req,res)=>{
             method:"POST",
             body:JSON.stringify({p_variant_id:variantId,p_delta:delta,p_movement_type:type,p_reason:reason,p_created_by:req.adminSession.email})
         });
+        forgetPublic("catalog");
         return res.json({success:true,variant:Array.isArray(result)?result[0]:result});
     }catch(e){
         console.error("Admin stock adjustment POST:",e);
@@ -5262,28 +5286,86 @@ app.get("/admin/", (req, res) => { res.setHeader("Content-Security-Policy", ADMI
 
 // Catálogo e carrossel da página inicial ficam 60 s na memória da instância: a maioria
 // das visitas não espera o Supabase. Mudanças no painel limpam a memória desta instância.
+// fresh: não aceita o que veio da cópia do KV (até 5 minutos atrás) — é o caso do checkout.
 const publicCache = new Map();
-async function cachedPublic(key, ttlMs, load) {
+async function cachedPublic(key, ttlMs, load, { fresh = false } = {}) {
     const hit = publicCache.get(key);
-    if (hit && hit.expires > Date.now()) return hit.value;
+    if (hit && hit.expires > Date.now() && !(fresh && hit.fromSnapshot)) return hit.value;
     const value = await load();
     publicCache.set(key, { value, expires: Date.now() + ttlMs });
     return value;
 }
-async function getPublicCatalog() {
-    return cachedPublic("catalog", 60 * 1000, async () => {
-        const rows = await supabaseRequest("products?select=*,product_variants(*)&active=eq.true&order=created_at.desc", { method: "GET" });
-        return (Array.isArray(rows) ? rows : []).map(product => {
-            const { images_original, ...publicProduct } = product;
-            if (Array.isArray(publicProduct.images)) publicProduct.images = publicProduct.images.map(siteMediaPath);
-            return publicProduct;
-        });
+
+// Cópia dos dados públicos no Cloudflare KV (backend/public-snapshot.js), entregue pelo
+// backend/worker.mjs. No Node (Render, testes) não existe e tudo segue pelo Supabase.
+let storeKv = null;
+function setStoreKv(kv) { storeKv = kv || null; }
+const SNAPSHOT_ENTRY_TTL_MS = 30 * 1000;
+const SNAPSHOT_CORE_KEYS = ["catalog", "editorial", "top_bar", "promotions", "store_benefits"];
+// Depois de uma mudança, esta instância ignora a cópia até ela sumir do cache do KV.
+let ignoreSnapshotUntil = 0;
+let lastSnapshotDrop = 0;
+
+// Preenche o que falta na memória com a cópia do KV. Nunca lança erro.
+async function usePublicSnapshot() {
+    const now = Date.now();
+    if (!storeKv || now < ignoreSnapshotUntil) return;
+    const fresh = key => publicCache.get(key)?.expires > now;
+    if (SNAPSHOT_CORE_KEYS.every(fresh)) return;
+    try {
+        const data = await readSnapshot(storeKv, now);
+        if (!data || now < ignoreSnapshotUntil) return;
+        for (const [key, value] of Object.entries(data)) {
+            if (!fresh(key)) publicCache.set(key, { value, expires: now + SNAPSHOT_ENTRY_TTL_MS, fromSnapshot: true });
+        }
+    } catch (error) {
+        console.warn("Cópia dos dados da loja indisponível:", error.message);
+    }
+}
+
+// Algo mudou (painel, Olist, venda): sai da memória e da cópia. Chamar depois de gravar.
+function forgetPublic(...keys) {
+    keys.forEach(key => publicCache.delete(key));
+    if (!storeKv) return;
+    const now = Date.now();
+    ignoreSnapshotUntil = now + 90 * 1000;
+    // O KV aceita uma gravação por segundo na mesma chave: várias mudanças juntas apagam uma vez.
+    if (now - lastSnapshotDrop < 1100) return;
+    lastSnapshotDrop = now;
+    runInBackground(dropSnapshot(storeKv));
+}
+
+// Cron, a cada 5 minutos: refaz a cópia direto do Supabase (até SNAPSHOT_CALLS leituras).
+const SNAPSHOT_CALLS = 8;
+async function refreshPublicSnapshot() {
+    if (!storeKv) return;
+    const at = Date.now();
+    const benefits = await loadStoreBenefits();
+    publicCache.set("store_benefits", { value: benefits, expires: at + 30 * 1000 });
+    const [catalog, carousel, editorial, topBar, promotions] = await Promise.all([
+        loadPublicCatalog(), carouselSlides(), readEditorialImages(), loadTopBar(), loadPromotions()
+    ]);
+    await writeSnapshot(storeKv, {
+        store_benefits: benefits, catalog, editorial, top_bar: topBar, promotions,
+        [sitePercentOf(benefits) > 0 ? "carousel" : "carousel-sem-desconto"]: carousel
+    }, at);
+}
+
+async function loadPublicCatalog() {
+    const rows = await supabaseRequest("products?select=*,product_variants(*)&active=eq.true&order=created_at.desc", { method: "GET" });
+    return (Array.isArray(rows) ? rows : []).map(product => {
+        const { images_original, ...publicProduct } = product;
+        if (Array.isArray(publicProduct.images)) publicProduct.images = publicProduct.images.map(siteMediaPath);
+        return publicProduct;
     });
+}
+async function getPublicCatalog(options) {
+    return cachedPublic("catalog", 60 * 1000, loadPublicCatalog, options);
 }
 app.get("/api/catalogo", async (req, res) => {
     try {
         res.setHeader("Cache-Control", "public, max-age=30");
-        return res.json({ success: true, products: await getPublicCatalog() });
+        return res.json({ success: true, products: await getPublicCatalog({ fresh: true }) });
     } catch (error) {
         console.error("Catálogo público:", error);
         return res.status(500).json({ success: false, message: "Não foi possível carregar os produtos." });
@@ -5305,10 +5387,17 @@ function editorialSlidesHtml(slides) {
 function heroSlidesHtml(slides) {
     return slides.map((slide, i) => {
         const size = slide.width && slide.height ? ' width="' + slide.width + '" height="' + slide.height + '"' : "";
-        const srcset = slide.small ? ' srcset="' + escapeAttribute(slide.small) + ' 960w, ' + escapeAttribute(slide.src) + ' 2000w" sizes="100vw"' : "";
-        const priority = i === 0 ? ' fetchpriority="high"' : ' loading="lazy"';
-        return '<div class="slide' + (i === 0 ? " active" : "") + '"><img src="' + escapeAttribute(slide.src) + '"' + srcset + size + priority + ' decoding="async" alt="MONTÊ — Sale"></div>';
+        // Só o primeiro banner é baixado na abertura. Os outros ficam em data-src: o script.js os
+        // busca pouco antes de aparecerem ou quando a visitante mexe no carrossel (loadSlideImage).
+        const data = i === 0 ? "" : "data-";
+        const srcset = slide.small ? " " + data + 'srcset="' + escapeAttribute(heroSrcset(slide)) + '" sizes="100vw"' : "";
+        return '<div class="slide' + (i === 0 ? " active" : "") + '"><img ' + data + 'src="' + escapeAttribute(slide.src) + '"' + srcset + size +
+            (i === 0 ? ' fetchpriority="high"' : "") + ' decoding="async" alt="MONTÊ — Sale"></div>';
     }).join("");
+}
+// Larguras de verdade das duas versões: a pequena tem 1200 px (painel e assets/banners).
+function heroSrcset(slide) {
+    return slide.small + " 1200w, " + slide.src + " " + (slide.width || 2400) + "w";
 }
 
 // Aviso na barra do topo do index.html (o script.js faz o mesmo quando a página já está aberta).
@@ -5414,8 +5503,8 @@ app.get("/", (req, res) => sendStorePage(req, res, {}));
 
 async function sendStorePage(req, res, { section = "" }) {
     try {
-        const [html, catalog, slides, editorial, topBar, promotions, benefits] = await Promise.all([
-            readSitePage("index.html"),
+        const [html] = await Promise.all([readSitePage("index.html"), usePublicSnapshot()]);
+        const [catalog, slides, editorial, topBar, promotions, benefits] = await Promise.all([
             getPublicCatalog().catch(error => { console.error("Página inicial — catálogo:", error.message); return null; }),
             publicCarouselSlides().catch(error => { console.error("Página inicial — carrossel:", error.message); return null; }),
             cachedPublic("editorial", 60 * 1000, readEditorialImages).catch(error => { console.error("Página inicial — banner do meio:", error.message); return null; }),
@@ -5438,7 +5527,7 @@ async function sendStorePage(req, res, { section = "" }) {
                 .replace('<div id="carouselSlides"', '<div id="carouselSlides" data-ssr="1"');
             const first = slides[0];
             const preload = '<link rel="preload" as="image" href="' + escapeAttribute(first.src) + '"' +
-                (first.small ? ' imagesrcset="' + escapeAttribute(first.small) + ' 960w, ' + escapeAttribute(first.src) + ' 2000w" imagesizes="100vw"' : "") + ' fetchpriority="high">';
+                (first.small ? ' imagesrcset="' + escapeAttribute(heroSrcset(first)) + '" imagesizes="100vw"' : "") + ' fetchpriority="high">';
             page = page.replace("<!-- PRELOAD DO BANNER -->", () => preload);
         }
         if (Array.isArray(catalog)) {
@@ -5561,7 +5650,7 @@ async function recordCouponFailure(state) {
 // ("" = o código segue para a conferência). O vale-presente já foi pago e continua valendo.
 async function siteDiscountInsteadOfCoupon(code) {
     if (!code || isGiftCardCode(code)) return "";
-    const benefits = await storeBenefits();
+    const benefits = await storeBenefits({ fresh: true });
     const site = sitePercentOf(benefits);
     if (!(site > 0)) return "";
     const pix = pixPercentOf(benefits);
@@ -5766,6 +5855,7 @@ function reachedPromotion(promotions, productsSubtotal, now = Date.now()) {
 // Página da loja: promoções no ar agora e os benefícios fixos (frete grátis, Pix e desconto
 // do site). O desconto do site sai já conferido: fora do prazo, desligado.
 app.get("/api/promocoes", async (req, res) => {
+    await usePublicSnapshot();
     const [stored, topBar] = await Promise.all([storeBenefits(), storeTopBar()]);
     const sitePercent = sitePercentOf(stored);
     // "ends_at" liga a contagem regressiva; "delivery_pause", o aviso e o prazo no checkout.
@@ -5930,7 +6020,7 @@ app.put("/api/admin/store-benefits", requireAdmin, async (req, res) => {
             headers: { "Prefer": "resolution=merge-duplicates,return=minimal" },
             body: JSON.stringify({ key: STORE_BENEFITS_KEY, value: benefits })
         });
-        publicCache.delete("store_benefits");
+        forgetPublic("store_benefits");
         return res.json({ success: true, benefits });
     } catch (error) {
         console.error("Admin benefícios PUT:", error);
@@ -6242,7 +6332,7 @@ app.post("/api/admin/restocks/:id/receive", requireAdmin, async (req, res) => {
                             body: JSON.stringify({ p_variant_id: variant.id, p_delta: quantity, p_movement_type: "restock", p_reason: "Reposição nº " + id + " recebida", p_created_by: "admin" })
                         });
                         entry.site = "ok";
-                        publicCache.delete("catalog");
+                        forgetPublic("catalog");
                     }
                     if (entry.olist !== "ok") {
                         if (!OLIST_SYNC_ENABLED || !entry.sku) {
@@ -6376,7 +6466,7 @@ app.put("/api/admin/top-bar", requireAdmin, async (req, res) => {
             headers: { "Prefer": "resolution=merge-duplicates,return=minimal" },
             body: JSON.stringify({ key: TOP_BAR_KEY, value: topBar })
         });
-        publicCache.delete("top_bar");
+        forgetPublic("top_bar");
         return res.json({ success: true, top_bar: topBar });
     } catch (error) {
         console.error("Admin barra do topo PUT:", error);
@@ -6426,7 +6516,7 @@ app.post("/api/admin/promotions", requireAdmin, async (req, res) => {
         const { promotion, error } = sanitizePromotionPayload(req.body);
         if (error) return res.status(400).json({ success: false, message: error });
         const saved = await supabaseRequest("promotions", { method: "POST", body: JSON.stringify(promotion) });
-        publicCache.delete("promotions");
+        forgetPublic("promotions");
         return res.status(201).json({ success: true, promotion: saved?.[0] || saved });
     } catch (error) {
         console.error("Admin promoções POST:", error);
@@ -6450,7 +6540,7 @@ app.patch("/api/admin/promotions/:id", requireAdmin, async (req, res) => {
             method: "PATCH",
             body: JSON.stringify({ ...promotion, updated_at: new Date().toISOString() })
         });
-        publicCache.delete("promotions");
+        forgetPublic("promotions");
         return res.json({ success: true, promotion: saved?.[0] || saved });
     } catch (error) {
         console.error("Admin promoções PATCH:", error);
@@ -6462,7 +6552,7 @@ app.patch("/api/admin/promotions/:id", requireAdmin, async (req, res) => {
 app.delete("/api/admin/promotions/:id", requireAdmin, async (req, res) => {
     try {
         await supabaseRequest(`promotions?id=eq.${encodeURIComponent(req.params.id)}`, { method: "DELETE" });
-        publicCache.delete("promotions");
+        forgetPublic("promotions");
         return res.json({ success: true });
     } catch (error) {
         console.error("Admin promoções DELETE:", error);
@@ -7855,7 +7945,7 @@ app.post(
             const deliveryDays = hasPresale ? Math.max(PRESALE_MIN_BUSINESS_DAYS, baseDeliveryDays || 0) : baseDeliveryDays;
 
             // Frete grátis em Fortaleza e região a partir do valor do painel, nas peças (preço de tabela).
-            const benefits = await storeBenefits();
+            const benefits = await storeBenefits({ fresh: true });
             const productsSubtotal = productItems.reduce((sum, item) => sum + Number(item.price) * Number(item.quantity), 0);
             const shippingValue = Number(shippingChargeFor(shippingOption, productsSubtotal, benefits).toFixed(2));
 
@@ -9108,6 +9198,9 @@ app.post(
                 pix_paid_by_card: pixPaidByCard
             });
             if (pixPaidByCard) console.warn("⚠️ Pedido com desconto do Pix pago com cartão:", orderNsu);
+
+            // O estoque baixou: a loja volta a mostrar o número certo.
+            forgetPublic("catalog");
 
             // Notificação de venda nova no celular (sino do painel), sem atrasar a resposta.
             runInBackground(notifyAdminSalePush({
@@ -10424,8 +10517,12 @@ async function runScheduledTask(cron) {
         if (new Date().getUTCMinutes() % 5 === 0) {
             used += (await runOlistNewProducts({ calls: Math.min(24, WORKER_CALL_LIMIT - 4 - used - 16) }).catch(() => ({ calls: 24 })))?.calls || 0;
         }
-        return syncOlistStockBatch({ calls: WORKER_CALL_LIMIT - 4 - used })
+        // A cada 5 minutos, depois do lote de estoque: refaz a cópia dos dados públicos da loja.
+        const refreshSnapshot = Boolean(storeKv) && new Date().getUTCMinutes() % 5 === 3;
+        const batch = await syncOlistStockBatch({ calls: WORKER_CALL_LIMIT - 4 - used - (refreshSnapshot ? SNAPSHOT_CALLS : 0) })
             .catch(error => console.error("Estoque Olist:", error.message));
+        if (refreshSnapshot) await refreshPublicSnapshot().catch(error => console.error("Cópia dos dados da loja:", error.message));
+        return batch;
     }
     await purgeExpiredAnalytics().catch(error => console.error("Limpeza de estatísticas antigas:", error.message));
     // A cada 3 horas: aviso de saldo baixo da Mobizon (o saldo também cai com envios feitos no site da Mobizon).
@@ -10494,4 +10591,4 @@ app.use((error, req, res, next) => {
 // "node server.js" (Render) sobe o servidor; o Worker importa o app (backend/worker.js).
 if (!IS_WORKERS && require.main === module) startNodeServer();
 
-module.exports = { app, runScheduledTask, runCustomerUpkeep, setSiteAssets, setBackgroundRunner, serveMediaRequest, syncOlistSales, runPendingOlistSync, syncPaidOrderToOlist };
+module.exports = { app, runScheduledTask, runCustomerUpkeep, setSiteAssets, setStoreKv, refreshPublicSnapshot, setBackgroundRunner, serveMediaRequest, syncOlistSales, runPendingOlistSync, syncPaidOrderToOlist };

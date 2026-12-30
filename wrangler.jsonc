@@ -52,6 +52,16 @@
       "/pagamento-sucesso"
     ]
   },
+  // Cópia dos dados públicos da loja (backend/public-snapshot.js).
+  "kv_namespaces": [
+    { "binding": "LOJA_KV", "id": "b328f81888be4f27bfc7a7a976127641" }
+  ],
+  // Pedidos por minuto de cada endereço de internet (backend/edge-limits.mjs).
+  "ratelimits": [
+    { "name": "LIMITE_LOGIN", "namespace_id": "7101", "simple": { "limit": 10, "period": 60 } },
+    { "name": "LIMITE_SENSIVEL", "namespace_id": "7102", "simple": { "limit": 40, "period": 60 } },
+    { "name": "LIMITE_GERAL", "namespace_id": "7103", "simple": { "limit": 600, "period": 60 } }
+  ],
   "triggers": {
     // A cada minuto: pedidos pagos que ainda não chegaram à Olist.
     // A cada 3 horas: renova o acesso à Olist (o refresh token vence sem uso).

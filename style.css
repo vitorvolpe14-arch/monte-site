@@ -73,12 +73,13 @@ a {
          sacola), sempre com texto preto por cima.
        --areia-hover: o mesmo bege um pouco mais fechado, para o hover dos botões.
        --areia-texto: o mesmo tom, escurecido, para textos e linhas finas sobre o
-         branco (o bege claro some no branco); contraste 4,6:1. */
+         branco (o bege claro some no branco); contraste 5,4:1 no branco e 4,9:1 no
+         fundo claro dos cartões. */
     --areia: #d6ccbb;
 
     --areia-hover: #cdc1ac;
 
-    --areia-texto: #867251;
+    --areia-texto: #7a6747;
 
     --gray: #f5f5f3;
 
@@ -6454,7 +6455,7 @@ html.intro-skipped .header { animation-delay: .5s; }
     margin: 0 0 6px;
     font-size: 9px;
     letter-spacing: .24em;
-    color: var(--co-accent-deep, #867251);
+    color: var(--co-accent-deep, #7a6747);
     text-align: center;
 }
 
@@ -6481,7 +6482,7 @@ html.intro-skipped .header { animation-delay: .5s; }
 
 .order-note-cord path {
     fill: none;
-    stroke: var(--co-accent, #867251);
+    stroke: var(--co-accent, #7a6747);
     stroke-width: 2.2;
     stroke-linecap: round;
     vector-effect: non-scaling-stroke;
@@ -6560,7 +6561,7 @@ html.intro-skipped .header { animation-delay: .5s; }
     margin: 0;
     font-size: 8.5px;
     letter-spacing: .32em;
-    color: var(--co-accent-deep, #867251);
+    color: var(--co-accent-deep, #7a6747);
 }
 
 .order-note-head span {
@@ -6613,7 +6614,7 @@ html.intro-skipped .header { animation-delay: .5s; }
 }
 
 @keyframes noteInk {
-    from { color: var(--co-accent, #867251); }
+    from { color: var(--co-accent, #7a6747); }
 }
 
 .order-note-items {
@@ -6711,10 +6712,10 @@ html.intro-skipped .header { animation-delay: .5s; }
     --co-line: #ecece9;
     --co-field: var(--border, #ddddda);
     --co-soft: var(--gray, #f5f5f3);
-    /* Bege areia da paleta MONTÊ, só nos detalhes: --co-accent (#867251, o --areia-texto) em
+    /* Bege areia da paleta MONTÊ, só nos detalhes: --co-accent (#7a6747, o --areia-texto) em
        textos e traços; --co-accent-soft (#d6ccbb, o --areia) nos selos, com letra preta. */
-    --co-accent: #867251;
-    --co-accent-deep: #867251;
+    --co-accent: #7a6747;
+    --co-accent-deep: #7a6747;
     --co-accent-soft: #d6ccbb;
     /* Margem lateral do painel (menor no celular). */
     --co-pad: 28px;
@@ -7901,7 +7902,7 @@ html.catalog-pending .footer {
     margin-top: 5px;
     font-size: 11px;
     letter-spacing: .02em;
-    color: var(--co-accent-deep, #867251);
+    color: var(--co-accent-deep, #7a6747);
 }
 
 /* =====================================================
@@ -8019,7 +8020,7 @@ html.catalog-pending .footer {
     width: 20px;
     height: 20px;
 }
-.gift-perk-icon svg { width: 19px; height: 19px; fill: none; stroke: var(--co-accent, #867251); stroke-width: 1.4; stroke-linejoin: round; }
+.gift-perk-icon svg { width: 19px; height: 19px; fill: none; stroke: var(--co-accent, #7a6747); stroke-width: 1.4; stroke-linejoin: round; }
 .gift-perk-copy { min-width: 0; }
 .gift-perk p { margin: 0; font-size: 12.5px; line-height: 1.45; color: var(--co-text, #3d3a36); }
 .gift-perk p strong { font-weight: 600; color: var(--co-ink, #0d0d0d); }
@@ -8027,11 +8028,11 @@ html.catalog-pending .footer {
 /* Escada: barra fina com os degraus do presente e do frete grátis. */
 .gift-ladder { position: relative; height: 36px; margin: 12px 4px 0; }
 .gift-ladder-bar { position: absolute; left: 0; right: 0; top: 6px; height: 2px; border-radius: 999px; background: #e0e0dc; overflow: hidden; }
-.gift-ladder-bar i { display: block; width: 0; height: 100%; border-radius: inherit; background: var(--co-accent, #867251); transition: width .5s ease; }
+.gift-ladder-bar i { display: block; width: 0; height: 100%; border-radius: inherit; background: var(--co-accent, #7a6747); transition: width .5s ease; }
 .gift-ladder-step { position: absolute; top: 0; display: grid; justify-items: center; transform: translateX(-50%); }
 .gift-ladder-step.is-last { left: 100%; transform: translateX(-100%); justify-items: end; }
 .gift-ladder-step b { width: 14px; height: 14px; box-sizing: border-box; border: 1.5px solid #cfcfcb; border-radius: 50%; background: #fff; transition: background .3s ease, border-color .3s ease; }
-.gift-ladder-step.is-done b { border-color: var(--co-accent, #867251); background: var(--co-accent, #867251); box-shadow: inset 0 0 0 2.5px #fff; }
+.gift-ladder-step.is-done b { border-color: var(--co-accent, #7a6747); background: var(--co-accent, #7a6747); box-shadow: inset 0 0 0 2.5px #fff; }
 .gift-ladder-step small { margin-top: 4px; font-size: 9.5px; line-height: 1.2; text-align: center; color: var(--co-muted, #8a847e); white-space: nowrap; }
 .gift-ladder-step.is-last small { text-align: right; }
 .gift-ladder-step.is-done small { color: var(--co-ink, #0d0d0d); font-weight: 600; }
@@ -8062,7 +8063,7 @@ html.catalog-pending .footer {
     .gift-dots { display: flex; justify-content: center; gap: 6px; margin-top: 10px; }
     .gift-dots[hidden] { display: none; }
     .gift-dots button { width: 6px; height: 6px; padding: 0; border: 0; border-radius: 999px; background: #dcdcdc; cursor: pointer; transition: width .25s ease, background .25s ease; }
-    .gift-dots button.is-active { width: 18px; background: var(--co-accent, #867251); }
+    .gift-dots button.is-active { width: 18px; background: var(--co-accent, #7a6747); }
 }
 .gift-card {
     display: block;
@@ -8078,15 +8079,15 @@ html.catalog-pending .footer {
 }
 .gift-card .product-image, .gift-card .product-info, .gift-card .product-name, .gift-card .product-price { display: block; }
 .gift-card .product-image { background: #fff !important; box-shadow: inset 0 0 0 1px var(--co-line, #ece8e2); transition: box-shadow .2s ease; }
-.gift-card .product-badge { background: var(--co-accent, #867251); top: 8px; left: 8px; right: 8px; padding: 5px 4px; font-size: 6.5px; letter-spacing: .5px; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gift-card .product-badge { background: var(--co-accent, #7a6747); top: 8px; left: 8px; right: 8px; padding: 5px 4px; font-size: 6.5px; letter-spacing: .5px; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .gift-card .product-info { padding-top: 10px; }
 .gift-card .product-name { margin-bottom: 5px; font-size: 11px; }
 .gift-card .product-price { font-size: 11px; }
-.gift-card .sale-price { color: var(--co-accent-deep, #867251); font-weight: 600; letter-spacing: .06em; }
+.gift-card .sale-price { color: var(--co-accent-deep, #7a6747); font-weight: 600; letter-spacing: .06em; }
 .gift-card-colors { display: block; margin-top: 4px; font-size: 10.5px; color: var(--co-muted, #8a847e); }
 .gift-card:focus-visible { outline: none; }
 .gift-card:focus-visible .product-image { box-shadow: inset 0 0 0 2px rgba(134, 114, 81, .5); }
-.gift-card.is-active .product-image { box-shadow: inset 0 0 0 2px var(--co-accent, #867251); }
+.gift-card.is-active .product-image { box-shadow: inset 0 0 0 2px var(--co-accent, #7a6747); }
 .gift-card.is-selected .product-image::after {
     content: "";
     position: absolute;
@@ -8096,7 +8097,7 @@ html.catalog-pending .footer {
     width: 22px;
     height: 22px;
     border-radius: 50%;
-    background: var(--co-accent, #867251) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M6 12.5l4 4 8-9' fill='none' stroke='%23fff' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / 14px no-repeat;
+    background: var(--co-accent, #7a6747) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M6 12.5l4 4 8-9' fill='none' stroke='%23fff' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / 14px no-repeat;
 }
 .gift-colors { margin-top: 14px; padding: 12px; border-radius: 10px; background: #fff; box-shadow: inset 0 0 0 1px #e3e3df; }
 .gift-colors[hidden] { display: none; }
@@ -8109,7 +8110,7 @@ html.catalog-pending .footer {
 #cartOverlay #cartGiftLine { padding: 0 var(--co-pad); }
 .cart-gift-tag { display: inline-block; margin-bottom: 5px; padding: 3px 8px; border-radius: 999px; background: var(--co-accent-soft, #d6ccbb); color: var(--co-ink, #0d0d0d); font-size: 9px; font-weight: 600; letter-spacing: .12em; text-transform: uppercase; }
 .cart-gift-qty { font-size: 11px; color: var(--co-muted, #8a847e); }
-#cartOverlay .cart-gift-item .cart-item-price { color: var(--co-accent-deep, #867251); }
+#cartOverlay .cart-gift-item .cart-item-price { color: var(--co-accent-deep, #7a6747); }
 
 /* Benefício desligado no painel (frete grátis ou desconto do Pix) some do site. */
 [data-benefit-show][hidden] { display: none !important; }
