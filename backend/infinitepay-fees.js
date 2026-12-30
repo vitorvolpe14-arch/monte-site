@@ -13,7 +13,7 @@
    em 1 dia útil (antecipado), Visa, Mastercard, Elo e Amex.
    Conferido com as vendas do site de out/2026: nas vendas em 5x, 10x e 12x a cliente
    pagou os juros e a loja recebeu exatamente valor da venda × (1 − 7,01%), a taxa de 3x
-   (o parcelamento sem juros da loja ia até 3x; desde 30/12/2026 vai até 5x).
+   (o parcelamento sem juros da loja vai até 3x).
 
    Conferido também com o app da InfinitePay (nov/2026): R$ 977,60 em 3x → taxa R$ 68,52
    (7,01% = 68,5298: os centavos são cortados, não arredondados) e líquido R$ 909,08.

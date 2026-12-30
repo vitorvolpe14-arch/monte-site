@@ -146,7 +146,7 @@ const INFINITEPAY_API_KEY = safeString(process.env.INFINITEPAY_API_KEY);
 // Parcelas sem juros no cartão: até aqui a taxa fica com a loja; daí em diante a InfinitePay cobra
 // juros da cliente. Vai em cada link (options.assured_installments) e vale mais do que o ajuste do
 // app. O script.js mostra o mesmo número (INTEREST_FREE_INSTALLMENTS): mude os dois juntos.
-const INTEREST_FREE_INSTALLMENTS = 5;
+const INTEREST_FREE_INSTALLMENTS = 3;
 
 // orders.payment_options.mode dos pedidos com o desconto do Pix pela InfinitePay.
 const PIX_DISCOUNT_LINK_MODE = "infinitepay_pix_discount";

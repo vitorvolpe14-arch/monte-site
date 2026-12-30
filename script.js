@@ -1775,9 +1775,9 @@ function infinitePayPixTotalCents(linkCents, pixCents) {
     return linkCents - Math.floor(linkCents * basisPoints / 10000);
 }
 
-// Cartão na InfinitePay: até 5x sem juros; de 6x a 10x a InfinitePay cobra juros da cliente.
+// Cartão na InfinitePay: até 3x sem juros; de 4x a 10x a InfinitePay cobra juros da cliente.
 // O servidor manda o mesmo número em cada link de pagamento: mude os dois juntos.
-const INTEREST_FREE_INSTALLMENTS = 5;
+const INTEREST_FREE_INSTALLMENTS = 3;
 const MAX_INSTALLMENTS = 10;
 // Parcela arredondada para baixo: as parcelas nunca passam do total. Aparece na página da
 // bolsa e na sacola.
