@@ -1775,10 +1775,11 @@ function infinitePayPixTotalCents(linkCents, pixCents) {
     return linkCents - Math.floor(linkCents * basisPoints / 10000);
 }
 
-// Cartão na InfinitePay: até 3x sem juros; de 4x a 10x a InfinitePay cobra juros da cliente.
-const INTEREST_FREE_INSTALLMENTS = 3;
+// Cartão na InfinitePay: até 5x sem juros; de 6x a 10x a InfinitePay cobra juros da cliente.
+// O servidor manda o mesmo número em cada link de pagamento: mude os dois juntos.
+const INTEREST_FREE_INSTALLMENTS = 5;
 const MAX_INSTALLMENTS = 10;
-// Parcela arredondada para baixo: as 3 parcelas nunca passam do total. Aparece na página da
+// Parcela arredondada para baixo: as parcelas nunca passam do total. Aparece na página da
 // bolsa e na sacola.
 const installmentText = value =>
     `${INTEREST_FREE_INSTALLMENTS}x de ${formatPrice(Math.floor(Math.round(Number(value) * 100) / INTEREST_FREE_INSTALLMENTS) / 100)} sem\u00a0juros`;
