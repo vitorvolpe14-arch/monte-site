@@ -6300,9 +6300,9 @@ canvas {
 
 /* =====================================================
    ABERTURA — logo desenhada, em cortinas (parallax)
-   Linha do tempo: traço das letras (0,3s) e preenchimento da logo
-   (só a logo, sem texto); a cortina branca sobe (2,45s), uma faixa
-   cinza vem logo atrás (2,65s) e a logo sobe mais devagar.
+   Linha do tempo: o traço das letras começa na hora e a logo preenche
+   (só a logo, sem texto); a cortina branca sobe (1,9s), uma faixa
+   cinza vem logo atrás (2,1s) e a logo sobe mais devagar.
    Sem JavaScript a animação roda igual e termina sozinha.
 ===================================================== */
 
@@ -6310,7 +6310,7 @@ canvas {
     position: fixed;
     inset: 0;
     z-index: 10000;
-    animation: introGone 0s linear 3.85s forwards;
+    animation: introGone 0s linear 3.3s forwards;
 }
 
 html.intro-playing,
@@ -6330,14 +6330,14 @@ html.intro-playing body {
 
 .intro-layer-band {
     background: #959595;
-    animation: introLift 1.3s cubic-bezier(.76, 0, .24, 1) 2.65s forwards;
+    animation: introLift 1.3s cubic-bezier(.76, 0, .24, 1) 2.1s forwards;
 }
 
 .intro-layer-paper {
     background: #ffffff;
     display: grid;
     place-items: center;
-    animation: introLift 1.2s cubic-bezier(.76, 0, .24, 1) 2.45s forwards;
+    animation: introLift 1.2s cubic-bezier(.76, 0, .24, 1) 1.9s forwards;
 }
 
 @keyframes introLift {
@@ -6354,7 +6354,7 @@ html.intro-playing body {
     flex-direction: column;
     align-items: center;
     gap: 22px;
-    animation: introStageOut 1.2s cubic-bezier(.76, 0, .24, 1) 2.45s forwards;
+    animation: introStageOut 1.2s cubic-bezier(.76, 0, .24, 1) 1.9s forwards;
 }
 
 /* A cortina sobe 100%; o conteúdo desce 42% dentro dela: sobe mais devagar. */
@@ -6378,8 +6378,8 @@ html.intro-playing body {
     stroke-dasharray: 1;
     stroke-dashoffset: 1;
     animation:
-        introDraw 1.15s cubic-bezier(.65, 0, .35, 1) calc(.3s + var(--i) * .12s) forwards,
-        introFill .65s ease calc(1.25s + var(--i) * .08s) forwards;
+        introDraw .95s cubic-bezier(.45, 0, .35, 1) calc(var(--i) * .1s) forwards,
+        introFill .65s ease calc(.7s + var(--i) * .08s) forwards;
 }
 
 @keyframes introDraw {
@@ -6392,12 +6392,16 @@ html.intro-playing body {
 
 /* O site aparece depois da cortina: foto do topo assenta, cabeçalho desce. */
 html:not(.intro-seen) #carouselSlides {
-    animation: introHero 2s cubic-bezier(.2, .7, .2, 1) 2.9s both;
+    animation: introHero 2s cubic-bezier(.2, .7, .2, 1) 2.35s both;
 }
 
-html:not(.intro-seen) .shipping-bar,
+html:not(.intro-seen) .shipping-bar {
+    animation: introBar 1s cubic-bezier(.2, .7, .2, 1) 2.7s both;
+}
+
+/* O cabeçalho desce inteiro, sem passar pelo cinza: o texto do menu fica sempre legível. */
 html:not(.intro-seen) .header {
-    animation: introHeader 1s cubic-bezier(.2, .7, .2, 1) 3.25s both;
+    animation: introHeader .9s cubic-bezier(.2, .7, .2, 1) 2.7s both;
 }
 
 @keyframes introHero {
@@ -6405,9 +6409,14 @@ html:not(.intro-seen) .header {
     to { transform: none; opacity: 1; }
 }
 
-@keyframes introHeader {
+@keyframes introBar {
     from { opacity: 0; transform: translateY(-12px); }
     to { opacity: 1; transform: none; }
+}
+
+@keyframes introHeader {
+    from { transform: translateY(-100%); }
+    to { transform: none; }
 }
 
 /* Toque na abertura: some num fade curto, em qualquer ponto da sequência. */

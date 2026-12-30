@@ -4028,7 +4028,7 @@ document.addEventListener("DOMContentLoaded", setupPaymentMethodSelector);
     // A animação começa quando a página aparece, o que no celular pode levar
     // alguns segundos depois da navegação. Conta o tempo pela própria animação.
     if (window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches) root.classList.add("intro-reduced");
-    const duration = root.classList.contains("intro-reduced") ? 1400 : 3850;
+    const duration = root.classList.contains("intro-reduced") ? 1400 : 3300;
     const own = intro.getAnimations ? intro.getAnimations().find(a => a.effect && a.effect.target === intro && !a.effect.pseudoElement) : null;
     let remaining = duration;
     if (own && typeof own.currentTime === "number") {
@@ -4085,8 +4085,11 @@ function setNoteText(id, text, placeholder = "— — —") {
     if (element.textContent !== value) {
         element.textContent = value;
         element.classList.remove("is-fresh");
-        void element.offsetWidth;
-        if (text) element.classList.add("is-fresh");
+        // Só recalcula a página quando há destaque a repetir (na abertura a nota está vazia).
+        if (text) {
+            void element.offsetWidth;
+            element.classList.add("is-fresh");
+        }
     }
     element.classList.toggle("is-empty", !text);
 }
