@@ -8640,18 +8640,19 @@ main#inicio .category-intro-controls .collection-carousel-arrow { top: 0; }
     display: grid;
     grid-template-columns: minmax(0, 1.7fr) repeat(3, minmax(0, 1fr));
     gap: 48px 40px;
-    padding: 72px var(--margem) 28px;
+    padding: 56px var(--margem) 22px;
     background: #000;
+    font-weight: 300;
 }
-.footer-logo { font-size: 38px; letter-spacing: .17em; line-height: 1; }
-.footer-brand p { margin-top: 16px; font-size: 12px; letter-spacing: .2em; color: #b5b3ae; }
-.footer-column { gap: 4px; }
-.footer-column h3 { margin-bottom: 12px; font-size: 12px; font-weight: 400; letter-spacing: .2em; color: #96938e; }
-.footer-column a { padding: 6px 0; font-size: 14px; line-height: 1.5; letter-spacing: .03em; color: #fff; }
+.footer-logo { font-size: 27px; letter-spacing: .17em; line-height: 1; }
+.footer-brand p { margin-top: 12px; font-size: 10px; font-weight: 300; letter-spacing: .2em; color: #b5b3ae; }
+.footer-column { gap: 2px; }
+.footer-column h3 { margin-bottom: 10px; font-size: 10.5px; font-weight: 400; letter-spacing: .2em; color: #96938e; }
+.footer-column a { padding: 5px 0; font-size: 12.5px; font-weight: 300; line-height: 1.5; letter-spacing: .03em; color: #fff; }
 .footer a:hover { text-decoration: underline; text-underline-offset: 5px; }
 .footer-contact a { display: flex; align-items: center; gap: 12px; }
-.footer-contact svg { flex: none; width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.3; stroke-linecap: round; stroke-linejoin: round; }
-.footer-contact small { display: block; font-size: 11px; letter-spacing: .06em; color: #96938e; }
+.footer-contact svg { flex: none; width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.3; stroke-linecap: round; stroke-linejoin: round; }
+.footer-contact small { display: block; font-size: 10px; letter-spacing: .06em; color: #96938e; }
 .footer-bottom {
     display: flex;
     flex-wrap: wrap;
@@ -8664,7 +8665,7 @@ main#inicio .category-intro-controls .collection-carousel-arrow { top: 0; }
 .footer-legal { display: flex; flex-wrap: wrap; gap: 4px 24px; }
 .footer-legal a { padding: 6px 0; }
 .footer-rights,
-.footer-legal a { font-size: 12px; letter-spacing: .05em; color: #a5a29c; }
+.footer-legal a { font-size: 11px; font-weight: 300; letter-spacing: .05em; color: #a5a29c; }
 .footer-bottom .footer-credit { margin-left: auto; }
 
 /* ---------- Títulos da janela da bolsa, da sacola e das outras páginas ---------- */
@@ -8731,13 +8732,15 @@ html.section-page main#inicio > section { padding-top: 32px; }
     .category-intro-text { font-size: 11px; letter-spacing: .06em; }
 
     .store-benefits { padding: 32px 0 38px; gap: 26px 16px; }
-    .footer { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 36px 20px; padding-block: 48px 22px; }
-    .footer-brand { grid-column: 1 / -1; text-align: center; padding-bottom: 32px; border-bottom: 1px solid #2e2d2b; }
-    .footer-logo { font-size: 34px; margin-right: -.17em; }
-    .footer-column a { padding: 8px 0; font-size: 14px !important; }
+    .footer { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 28px 20px; padding-block: 36px 18px; }
+    .footer-brand { grid-column: 1 / -1; text-align: center; padding-bottom: 24px; border-bottom: 1px solid #2e2d2b; }
+    .footer-brand p { margin-top: 9px; font-size: 9.5px !important; letter-spacing: .16em; }
+    .footer-logo { font-size: 24px; margin-right: -.17em; }
+    .footer-column a { padding: 7px 0; font-size: 12px !important; }
+    .footer-column h3 { margin-bottom: 6px; font-size: 10px !important; }
     .footer-contact { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 20px; }
     .footer-contact h3 { grid-column: 1 / -1; }
-    .footer-contact a { gap: 9px; font-size: 13px !important; letter-spacing: 0; }
+    .footer-contact a { gap: 9px; font-size: 12px !important; letter-spacing: 0; }
     .footer-bottom { flex-direction: column; gap: 12px; margin-top: 0; text-align: center; }
     .footer-legal { order: -1; justify-content: center; }
     .footer-bottom .footer-credit { margin-left: 0; }
