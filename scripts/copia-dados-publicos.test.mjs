@@ -89,9 +89,9 @@ test("só o primeiro banner baixa na abertura, com as larguras certas", async ()
     try {
         const home = await site.get("/");
         const srcset = path => path.replace("-full", "-small") + " 1200w, " + path + " 2560w";
-        assert.ok(home.includes('<link rel="preload" as="image" href="' + FIRST + '" imagesrcset="' + srcset(FIRST) + '" imagesizes="100vw" fetchpriority="high">'));
-        assert.ok(home.includes('<img src="' + FIRST + '" srcset="' + srcset(FIRST) + '" sizes="100vw" width="2560" height="1536" fetchpriority="high"'));
-        assert.ok(home.includes('<img data-src="' + SECOND + '" data-srcset="' + srcset(SECOND) + '" sizes="100vw" width="2560" height="1280" decoding'));
+        assert.ok(home.includes('<link rel="preload" as="image" href="' + FIRST + '" imagesrcset="' + srcset(FIRST) + '" imagesizes="(max-width: 760px) 250vw, 100vw" fetchpriority="high">'));
+        assert.ok(home.includes('<img src="' + FIRST + '" srcset="' + srcset(FIRST) + '" sizes="(max-width: 760px) 250vw, 100vw" width="2560" height="1536" fetchpriority="high"'));
+        assert.ok(home.includes('<img data-src="' + SECOND + '" data-srcset="' + srcset(SECOND) + '" sizes="(max-width: 760px) 250vw, 100vw" width="2560" height="1280" decoding'));
         assert.ok(!home.includes(' src="' + SECOND));
     } finally { site.close(); }
 });
