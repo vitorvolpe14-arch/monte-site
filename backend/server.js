@@ -5390,7 +5390,7 @@ function heroSlidesHtml(slides) {
         // Só o primeiro banner é baixado na abertura. Os outros ficam em data-src: o script.js os
         // busca pouco antes de aparecerem ou quando a visitante mexe no carrossel (loadSlideImage).
         const data = i === 0 ? "" : "data-";
-        const srcset = slide.small ? " " + data + 'srcset="' + escapeAttribute(heroSrcset(slide)) + '" sizes="(max-width: 760px) 250vw, 100vw"' : "";
+        const srcset = slide.small ? " " + data + 'srcset="' + escapeAttribute(heroSrcset(slide)) + '" sizes="100vw"' : "";
         return '<div class="slide' + (i === 0 ? " active" : "") + '"><img ' + data + 'src="' + escapeAttribute(slide.src) + '"' + srcset + size +
             (i === 0 ? ' fetchpriority="high"' : "") + ' decoding="async" alt="MONTÊ — Sale"></div>';
     }).join("");
@@ -5527,7 +5527,7 @@ async function sendStorePage(req, res, { section = "" }) {
                 .replace('<div id="carouselSlides"', '<div id="carouselSlides" data-ssr="1"');
             const first = slides[0];
             const preload = '<link rel="preload" as="image" href="' + escapeAttribute(first.src) + '"' +
-                (first.small ? ' imagesrcset="' + escapeAttribute(heroSrcset(first)) + '" imagesizes="(max-width: 760px) 250vw, 100vw"' : "") + ' fetchpriority="high">';
+                (first.small ? ' imagesrcset="' + escapeAttribute(heroSrcset(first)) + '" imagesizes="100vw"' : "") + ' fetchpriority="high">';
             page = page.replace("<!-- PRELOAD DO BANNER -->", () => preload);
         }
         if (Array.isArray(catalog)) {

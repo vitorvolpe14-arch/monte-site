@@ -2975,7 +2975,7 @@ function carouselSlideHtml(slide,i){
   const size=slide?.width&&slide?.height?' width="'+Number(slide.width)+'" height="'+Number(slide.height)+'"':"";
   // Como no servidor (heroSlidesHtml): só o primeiro banner é baixado já; os outros, em loadSlideImage.
   const data=i===0?"":"data-";
-  const srcset=slide?.small?' '+data+'srcset="'+escapeHTML(slide.small)+' 1200w, '+escapeHTML(src)+' '+(Number(slide.width)||2400)+'w" sizes="(max-width: 760px) 250vw, 100vw"':"";
+  const srcset=slide?.small?' '+data+'srcset="'+escapeHTML(slide.small)+' 1200w, '+escapeHTML(src)+' '+(Number(slide.width)||2400)+'w" sizes="100vw"':"";
   return '<div class="slide'+(i===0?' active':'')+'"><img '+data+'src="'+escapeHTML(src)+'"'+srcset+size+(i===0?' fetchpriority="high"':'')+' decoding="async" alt="MONTÊ — Sale"></div>';
 }
 

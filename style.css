@@ -8451,17 +8451,17 @@ html:not(.intro-playing):not(.intro-done) .shipping-bar { animation: none; }
 
 /* ---------- Banner e frase ---------- */
 .hero { width: auto; margin: 0 var(--margem); background: none; }
-/* Todos os banners na mesma moldura (a proporção do layout): com fotos de medidas diferentes,
-   a página não muda de altura a cada troca; só as bordas de cada foto são cortadas. */
-#carouselSlides .slide img { aspect-ratio: 922 / 404; object-fit: cover !important; }
+/* O banner aparece sempre inteiro, sem corte. A moldura é a dos banners atuais (3600 x 1440):
+   uma foto de outra medida fica inteira dentro dela, e a página não muda de altura na troca. */
+#carouselSlides .slide img { aspect-ratio: 5 / 2; object-fit: contain !important; }
+.hero,
+.carousel { background: var(--papel); }
 /* Traços do carrossel rentes à borda de baixo, para não cobrir o texto dos banners. */
 .hero .carousel-dots { bottom: 6px; }
-/* Celular: banner de ponta a ponta e bem mais alto. As fotos têm três cenas lado a lado;
-   aparece a do meio, que é onde vai o texto. */
+/* Celular: de ponta a ponta, o maior tamanho em que a foto cabe inteira. */
 @media (max-width: 760px) {
     .hero { margin-inline: 0; }
-    .hero .carousel-dots { bottom: 2px; }
-    #carouselSlides .slide img { aspect-ratio: 5 / 4; }
+    .hero .carousel-dots { bottom: -7px; }
 }
 .outline-button {
     display: inline-flex;
