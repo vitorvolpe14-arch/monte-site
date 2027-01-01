@@ -8450,6 +8450,12 @@ html:not(.intro-playing):not(.intro-done) .shipping-bar { animation: none; }
 
 /* ---------- Banner e frase ---------- */
 .hero { width: auto; margin: 0 var(--margem); background: none; }
+/* Todos os banners na mesma moldura (a proporção do layout): com fotos de medidas diferentes,
+   a página não muda de altura a cada troca; só as bordas de cada foto são cortadas. */
+#carouselSlides .slide img { aspect-ratio: 922 / 404; object-fit: cover !important; }
+/* Traços do carrossel rentes à borda de baixo, para não cobrir o texto dos banners. */
+.hero .carousel-dots { bottom: 6px; }
+@media (max-width: 760px) { .hero .carousel-dots { bottom: -7px; } }
 .outline-button {
     display: inline-flex;
     align-items: center;
