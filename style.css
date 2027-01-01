@@ -8491,7 +8491,9 @@ main#inicio > .newsletter {
     background: none;
     color: #111;
 }
+#best-sellers[hidden] { display: none; }
 /* Linha fina entre as seções (o bloco preto já separa as Bolsas das Novidades). */
+main#inicio > #best-sellers,
 main#inicio > #cintos-acessorios,
 main#inicio > #sale,
 main#inicio > .newsletter { border-top: 1px solid var(--linha); }

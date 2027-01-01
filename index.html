@@ -37,7 +37,7 @@
     <meta name="twitter:description" content="Conheça a coleção MONTÊ e compre online.">
     <meta name="twitter:image" content="https://oficialmontee.com.br/og-image.jpg?v=1">
 
-    <link rel="stylesheet" href="style.css?v=20270101-sem-frase">
+    <link rel="stylesheet" href="style.css?v=20270101-best-sellers">
     <!-- Estatísticas da Cloudflare: só carregam com a permissão da visitante (script.js). -->
     <meta name="monte-cf-analytics" content='{"version":"2024.11.0","token":"f86779af357c40f2824adf14484a5871","r":1,"spa":2}'> <!-- gitleaks:allow (código público: a Cloudflare o escreve em toda página do site) -->
     <!-- PRELOAD DO BANNER -->
@@ -303,6 +303,31 @@
 
         </button>
 
+    </div>
+
+</section>
+
+
+<!-- =====================================================
+     BEST SELLERS
+     As bolsas mais vendidas, pelos dados do painel (ordem vinda do servidor).
+===================================================== -->
+
+<section id="best-sellers" class="product-section" hidden>
+
+    <div class="section-heading reveal">
+        <div>
+            <p class="eyebrow">AS MAIS VENDIDAS</p>
+            <h2>Best sellers</h2>
+        </div>
+    </div>
+
+    <div class="new-products-carousel">
+        <button class="new-carousel-arrow new-prev" data-click="previousBestPage" aria-label="Ver best sellers anteriores">‹</button>
+        <div class="new-products-viewport">
+            <div id="bestProducts" class="products-grid new-products-grid"></div>
+        </div>
+        <button class="new-carousel-arrow new-next" data-click="nextBestPage" aria-label="Ver mais best sellers">›</button>
     </div>
 
 </section>
@@ -1031,7 +1056,7 @@
 
 <!-- CATÁLOGO -->
 <script src="safe-html.js?v=20261007-seguranca"></script>
-<script src="script.js?v=20270101-sem-lista"></script>
+<script src="script.js?v=20270101-best-sellers"></script>
 
 </body>
 </html>
