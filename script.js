@@ -2170,7 +2170,7 @@ document.addEventListener("DOMContentLoaded", () => {
     startDiscountCountdown(document.getElementById("discountCountdown")?.dataset.endsAt);
 });
 
-// Avisos da barra (abaixo do banner): com aviso, a barra mostra só eles, em qualquer tela.
+// Avisos da barra do topo: com aviso, a barra mostra só eles, em qualquer tela.
 // Com mais de um, trocam a cada TOP_BAR_INTERVAL_MS. Sem aviso, a barra mostra só o
 // frete grátis e o Pix.
 const TOP_BAR_INTERVAL_MS = 4000;
@@ -3225,28 +3225,15 @@ function goToSale(event){
     window.location.href = "/sale";
 }
 
-function toggleMobileMenu() {
-
-    document
-        .getElementById(
-            "mainNavigation"
-        )
-        .classList
-        .toggle("active");
-
+function setMobileMenu(open) {
+    const menu = document.getElementById("mainNavigation");
+    const active = menu.classList.toggle("active", open);
+    document.getElementById("menuButton")?.setAttribute("aria-expanded", String(active));
 }
 
+function toggleMobileMenu() { setMobileMenu(); }
 
-function closeMobileMenu() {
-
-    document
-        .getElementById(
-            "mainNavigation"
-        )
-        .classList
-        .remove("active");
-
-}
+function closeMobileMenu() { setMobileMenu(false); }
 
 
 /* =====================================================
