@@ -5336,17 +5336,17 @@ function forgetPublic(...keys) {
 }
 
 // Cron, a cada 5 minutos: refaz a cópia direto do Supabase (até SNAPSHOT_CALLS leituras).
-const SNAPSHOT_CALLS = 8;
+const SNAPSHOT_CALLS = 9;
 async function refreshPublicSnapshot() {
     if (!storeKv) return;
     const at = Date.now();
     const benefits = await loadStoreBenefits();
     publicCache.set("store_benefits", { value: benefits, expires: at + 30 * 1000 });
-    const [catalog, carousel, editorial, topBar, promotions] = await Promise.all([
-        loadPublicCatalog(), carouselSlides(), readEditorialImages(), loadTopBar(), loadPromotions()
+    const [catalog, carousel, editorial, topBar, promotions, bestSellers] = await Promise.all([
+        loadPublicCatalog(), carouselSlides(), readEditorialImages(), loadTopBar(), loadPromotions(), loadBestSellers()
     ]);
     await writeSnapshot(storeKv, {
-        store_benefits: benefits, catalog, editorial, top_bar: topBar, promotions,
+        store_benefits: benefits, catalog, editorial, top_bar: topBar, promotions, best_sellers: bestSellers,
         [sitePercentOf(benefits) > 0 ? "carousel" : "carousel-sem-desconto"]: carousel
     }, at);
 }
@@ -5358,6 +5358,17 @@ async function loadPublicCatalog() {
         if (Array.isArray(publicProduct.images)) publicProduct.images = publicProduct.images.map(siteMediaPath);
         return publicProduct;
     });
+}
+// Ids das bolsas mais vendidas, em ordem (backend/sql/mais-vendidas.sql), para a seção "Best
+// sellers". Se a leitura falhar, a loja abre sem a seção.
+async function loadBestSellers() {
+    try {
+        const rows = await supabaseRequest("rpc/best_seller_bags", { method: "POST", body: "{}" });
+        return (Array.isArray(rows) ? rows : []).map(row => safeString(row?.product_id)).filter(Boolean);
+    } catch (error) {
+        console.error("Mais vendidas:", error.message);
+        return [];
+    }
 }
 async function getPublicCatalog(options) {
     return cachedPublic("catalog", 60 * 1000, loadPublicCatalog, options);
@@ -5504,13 +5515,14 @@ app.get("/", (req, res) => sendStorePage(req, res, {}));
 async function sendStorePage(req, res, { section = "" }) {
     try {
         const [html] = await Promise.all([readSitePage("index.html"), usePublicSnapshot()]);
-        const [catalog, slides, editorial, topBar, promotions, benefits] = await Promise.all([
+        const [catalog, slides, editorial, topBar, promotions, benefits, bestSellers] = await Promise.all([
             getPublicCatalog().catch(error => { console.error("Página inicial — catálogo:", error.message); return null; }),
             publicCarouselSlides().catch(error => { console.error("Página inicial — carrossel:", error.message); return null; }),
             cachedPublic("editorial", 60 * 1000, readEditorialImages).catch(error => { console.error("Página inicial — banner do meio:", error.message); return null; }),
             storeTopBar(),
             cachedPublic("promotions", 30 * 1000, loadPromotions).catch(error => { console.error("Página inicial — promoções:", error.message); return null; }),
-            storeBenefits()
+            storeBenefits(),
+            cachedPublic("best_sellers", 5 * 60 * 1000, loadBestSellers)
         ]);
         let page = discountCountdownHtml(html, benefits);
         // Barra do topo já com o primeiro aviso (do painel ou da promoção no ar): não pisca ao abrir.
@@ -5531,7 +5543,8 @@ async function sendStorePage(req, res, { section = "" }) {
             page = page.replace("<!-- PRELOAD DO BANNER -->", () => preload);
         }
         if (Array.isArray(catalog)) {
-            page = page.replace("<!-- CATÁLOGO -->", () => '<script id="catalogData" type="application/json">' + jsonForHtml(catalog) + "</script>");
+            page = page.replace("<!-- CATÁLOGO -->", () => '<script id="catalogData" type="application/json">' + jsonForHtml(catalog) + "</script>" +
+                '<script id="bestSellersData" type="application/json">' + jsonForHtml(bestSellers) + "</script>");
         }
         // Link de uma bolsa (/?p=<código>, o mesmo do painel e da barra de endereço): a prévia
         // mostra a foto, o nome e o preço dela; a loja abre com a bolsa aberta.

@@ -19,7 +19,7 @@ const kv = {
     store_top_bar: { messages: ["AVISO DO PAINEL"] },
     site_carousel_images: { images: [FIRST, SECOND], sizes: { [FIRST]: [2560, 1536], [SECOND]: [2560, 1280] } }
 };
-let price = 499, calls = [];
+let price = 499, calls = [], bestSellers = [];
 const realFetch = globalThis.fetch;
 globalThis.fetch = async (input, options = {}) => {
     const url = String(input?.url || input);
@@ -28,6 +28,7 @@ globalThis.fetch = async (input, options = {}) => {
     const json = body => new Response(JSON.stringify(body), { status: 200, headers: { "Content-Type": "application/json" } });
     const key = Object.keys(kv).find(name => url.includes("key=eq." + name));
     if (key) return json([{ key, value: kv[key] }]);
+    if (url.includes("/rpc/best_seller_bags")) return json(bestSellers);
     if (url.includes("/products?")) return json([{ id: "p1", name: "Bolsa", price, active: true, images: [], images_original: ["segredo"], product_variants: [] }]);
     return json([]);
 };
@@ -115,4 +116,23 @@ test("o banner seguinte é buscado antes da troca, e todos quando a visitante me
     assert.equal(images[1].srcset, "/b1-small.webp 1200w");
     listeners.touchstart();
     assert.equal(images[2].src, "/b2.webp");
+});
+
+test("best sellers: a página leva só os ids, em ordem; a vitrine pula as esgotadas e some vazia", async () => {
+    bestSellers = [{ product_id: "b" }, { product_id: "a" }];
+    const site = await instance(null);
+    try {
+        assert.ok((await site.get("/")).includes('<script id="bestSellersData" type="application/json">["b","a"]</script>'));
+    } finally { site.close(); bestSellers = []; }
+
+    const code = script.slice(script.indexOf("function renderBestSellers("), script.indexOf("function renderBestPage("));
+    const section = {};
+    const context = { bestSellerIds: ["b", "x", "a", "c"], BEST_SELLERS_MAX: 9, bestProducts: [], currentBestIndex: 0, renderBestPage() {}, document: { getElementById: () => section } };
+    vm.runInNewContext(code, context);
+    const bag = (id, stock, category = "bolsas") => ({ id, stock, category });
+    context.renderBestSellers([bag("a", 2), bag("b", 1), bag("c", 0), bag("d", 5)]);
+    assert.deepEqual([...context.bestProducts].map(p => p.id), ["b", "a"]);
+    assert.equal(section.hidden, false);
+    context.renderBestSellers([bag("d", 5)]);
+    assert.equal(section.hidden, true);
 });

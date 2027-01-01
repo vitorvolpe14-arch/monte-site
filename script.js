@@ -123,6 +123,17 @@ const NEW_STEP = PRODUCTS_PER_PAGE;
 let newProducts = [];
 let currentNewIndex = 0;
 
+// Best sellers: o servidor manda na página os ids das bolsas mais vendidas, em ordem.
+const BEST_SELLERS_MAX = 9;
+const bestSellerIds = (() => {
+    try {
+        const ids = JSON.parse(document.getElementById("bestSellersData")?.textContent || "[]");
+        return Array.isArray(ids) ? ids.map(String) : [];
+    } catch { return []; }
+})();
+let bestProducts = [];
+let currentBestIndex = 0;
+
 function getCarouselVisibleCount() {
     return PRODUCTS_PER_PAGE;
 }
@@ -356,6 +367,7 @@ function renderProducts() {
 
     renderSaleProducts(inStore.filter(product => product.sale));
     renderNewProducts(inStore.filter(product => product.newProduct));
+    renderBestSellers(inStore);
 }
 
 
@@ -501,10 +513,10 @@ function renderNewPage() {
         document.getElementById("newProducts");
 
     const previousButton =
-        document.querySelector(".new-prev");
+        document.querySelector("#novidades .new-prev");
 
     const nextButton =
-        document.querySelector(".new-next");
+        document.querySelector("#novidades .new-next");
 
     if (!container) return;
 
@@ -587,6 +599,46 @@ function previousNewPage() {
     });
 
 }
+
+
+// Só bolsas com estoque: a esgotada dá lugar à próxima e volta sozinha quando é reposta.
+// Sem nenhuma, a seção não aparece.
+function renderBestSellers(list) {
+    const byId = new Map(list.map(product => [String(product.id), product]));
+    bestProducts = bestSellerIds
+        .map(id => byId.get(id))
+        .filter(product => product && product.category === "bolsas" && product.stock > 0)
+        .slice(0, BEST_SELLERS_MAX);
+    currentBestIndex = 0;
+    const section = document.getElementById("best-sellers");
+    if (section) section.hidden = !bestProducts.length;
+    renderBestPage();
+}
+
+function renderBestPage() {
+    const container = document.getElementById("bestProducts");
+    if (!container) return;
+    const total = bestProducts.length;
+    const visible = Math.min(getCarouselVisibleCount(), total);
+    const page = Array.from({ length: visible }, (_, offset) => bestProducts[(currentBestIndex + offset) % total]);
+    container.replaceChildren(...page.map(createProductCard));
+    preloadNextPage(container, bestProducts, currentBestIndex, visible);
+    document.querySelectorAll("#best-sellers .new-carousel-arrow").forEach(button => {
+        button.disabled = total <= visible;
+        button.style.visibility = button.disabled ? "hidden" : "visible";
+    });
+}
+
+function slideBestPage(direction) {
+    const total = bestProducts.length;
+    if (total <= getCarouselVisibleCount()) return;
+    slidePage(document.getElementById("bestProducts"), direction, () => {
+        currentBestIndex = (currentBestIndex + direction * NEW_STEP + total) % total;
+        renderBestPage();
+    });
+}
+function nextBestPage() { slideBestPage(1); }
+function previousBestPage() { slideBestPage(-1); }
 
 
 function renderSaleProducts(list) {
@@ -922,6 +974,7 @@ function enableShowcaseSwipe(id, next, previous) {
 }
 
 enableShowcaseSwipe("newProducts", nextNewPage, previousNewPage);
+enableShowcaseSwipe("bestProducts", nextBestPage, previousBestPage);
 enableShowcaseSwipe("saleProducts", nextSalePage, previousSalePage);
 enableShowcaseSwipe("allProducts", nextCollectionPage, previousCollectionPage);
 enableShowcaseSwipe("cintosAcessoriosProducts", () => nextCategoryPage("cintos-acessorios"), () => previousCategoryPage("cintos-acessorios"));
@@ -4778,7 +4831,7 @@ function forgetReturningCustomer() {
 registerClickActions({
     applyCoupon, browseNovidades, chooseGift, pickGiftProduct, removeGift, changeQuantity, checkout, closeCart, closeCartOutside, closeMobileMenu,
     closeProductImageLightbox, closeProductModal, closeSearch, goToSale, navigateProductLightbox,
-    nextCategoryPage, nextCollectionPage, nextNewPage, nextSalePage, nextSlide, openCart, openSearch,
+    nextBestPage, previousBestPage, nextCategoryPage, nextCollectionPage, nextNewPage, nextSalePage, nextSlide, openCart, openSearch,
     openWhatsAppReservation, previousCategoryPage, previousCollectionPage, previousNewPage,
     previousSalePage, previousSlide, removeCoupon, removeFromCart, toggleMobileMenu, updateItemQuantity,
     acceptCookies, rejectCookies, customizeCookies, saveCookieChoices, openCookiePreferences, toggleAnonymousCount, toggleCartContact,
