@@ -8451,17 +8451,19 @@ html:not(.intro-playing):not(.intro-done) .shipping-bar { animation: none; }
 
 /* ---------- Banner e frase ---------- */
 .hero { width: auto; margin: 0 var(--margem); background: none; }
-/* O banner aparece sempre inteiro, sem corte. A moldura é a dos banners atuais (3600 x 1440):
+/* No computador e no tablet o banner aparece inteiro, sem corte. A moldura é a dos banners atuais (3600 x 1440):
    uma foto de outra medida fica inteira dentro dela, e a página não muda de altura na troca. */
 #carouselSlides .slide img { aspect-ratio: 5 / 2; object-fit: contain !important; }
 .hero,
 .carousel { background: var(--papel); }
 /* Traços do carrossel rentes à borda de baixo, para não cobrir o texto dos banners. */
 .hero .carousel-dots { bottom: 6px; }
-/* Celular: de ponta a ponta, o maior tamanho em que a foto cabe inteira. */
+/* Celular: de ponta a ponta e um pouco mais alto. Sai só uma beirada das laterais: mais que isso
+   corta a bolsa da modelo da esquerda em "New year, new bag.". */
 @media (max-width: 760px) {
     .hero { margin-inline: 0; }
     .hero .carousel-dots { bottom: -7px; }
+    #carouselSlides .slide img { aspect-ratio: 15 / 7; object-fit: cover !important; }
 }
 .outline-button {
     display: inline-flex;
@@ -8477,7 +8479,7 @@ html:not(.intro-playing):not(.intro-done) .shipping-bar { animation: none; }
 }
 .outline-button:hover,
 .outline-button:focus-visible { background: #111; border-color: #111; color: #fff; }
-.hero-copy { padding: 56px var(--margem) 60px; text-align: center; color: #111; }
+.hero-copy { padding: 40px var(--margem) 60px; text-align: center; color: #111; }
 .hero-copy h2 { font-size: clamp(25px, 4.4vw, 52px); font-weight: 400; letter-spacing: .18em; margin-right: -.18em; line-height: 1.2; }
 .hero-copy p { text-transform: uppercase; }
 .hero-copy-lead { margin-top: 12px; font-size: clamp(12px, 1.9vw, 21px); letter-spacing: .2em; color: var(--texto-2); }
@@ -8703,7 +8705,7 @@ html.section-page main#inicio > section { padding-top: 32px; }
     .quick-navigation { gap: 20px; padding-block: 6px; }
     .quick-navigation a { padding: 10px 0; font-size: 11px; letter-spacing: .14em; }
 
-    .hero-copy { padding-block: 34px 40px; }
+    .hero-copy { padding-block: 18px 40px; }
     .hero-copy .outline-button { margin-top: 24px; }
     .outline-button { min-width: 200px; min-height: 46px; font-size: 12px; }
 
