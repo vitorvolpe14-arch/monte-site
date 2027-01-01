@@ -8479,12 +8479,14 @@ html:not(.intro-playing):not(.intro-done) .shipping-bar { animation: none; }
 }
 .outline-button:hover,
 .outline-button:focus-visible { background: #111; border-color: #111; color: #fff; }
-.hero-copy { padding: 40px var(--margem) 60px; text-align: center; color: #111; }
-.hero-copy h2 { font-size: clamp(25px, 4.4vw, 52px); font-weight: 400; letter-spacing: .18em; margin-right: -.18em; line-height: 1.2; }
-.hero-copy p { text-transform: uppercase; }
-.hero-copy-lead { margin-top: 12px; font-size: clamp(12px, 1.9vw, 21px); letter-spacing: .2em; color: var(--texto-2); }
-.hero-copy-note { margin-top: 8px; font-size: clamp(11px, 1.5vw, 16px); letter-spacing: .15em; color: var(--texto-3); }
-.hero-copy .outline-button { margin-top: 30px; }
+.hero-copy { padding: 18px var(--margem) 22px; text-align: center; color: #111; }
+.hero-copy h2 { font-size: 30px; font-weight: 400; letter-spacing: .18em; margin-right: -.18em; line-height: 1.15; }
+.hero-copy p { line-height: 1.3; text-transform: uppercase; }
+.hero-copy-lead { margin-top: 4px; font-size: 13px; letter-spacing: .2em; color: var(--texto-2); }
+.hero-copy-note { margin-top: 3px; font-size: 12px; letter-spacing: .15em; color: var(--texto-3); }
+/* Botão baixo, com a área de toque um pouco maior que o desenho. */
+.hero-copy .outline-button { position: relative; min-width: 170px; min-height: 36px; margin-top: 12px; padding: 4px 24px; border-width: 1px; font-size: 12px; }
+.hero-copy .outline-button::after { content: ""; position: absolute; inset: -7px 0; }
 
 /* ---------- Seções ---------- */
 main#inicio > .product-section,
@@ -8705,8 +8707,11 @@ html.section-page main#inicio > section { padding-top: 32px; }
     .quick-navigation { gap: 20px; padding-block: 6px; }
     .quick-navigation a { padding: 10px 0; font-size: 11px; letter-spacing: .14em; }
 
-    .hero-copy { padding-block: 18px 40px; }
-    .hero-copy .outline-button { margin-top: 24px; }
+    .hero-copy { padding-block: 9px 11px; }
+    .hero-copy h2 { font-size: 18px; }
+    .hero-copy-lead { margin-top: 2px; font-size: 10.5px; letter-spacing: .15em; }
+    .hero-copy-note { margin-top: 1px; font-size: 10px; letter-spacing: .12em; }
+    .hero-copy .outline-button { min-width: 130px; min-height: 28px; margin-top: 8px; padding-block: 2px; font-size: 11px; }
     .outline-button { min-width: 200px; min-height: 46px; font-size: 12px; }
 
     main#inicio > .product-section,
