@@ -37,7 +37,7 @@
     <meta name="twitter:description" content="Conheça a coleção MONTÊ e compre online.">
     <meta name="twitter:image" content="https://oficialmontee.com.br/og-image.jpg?v=1">
 
-    <link rel="stylesheet" href="style.css?v=20270101-banner-celular">
+    <link rel="stylesheet" href="style.css?v=20270101-rodape">
     <!-- Estatísticas da Cloudflare: só carregam com a permissão da visitante (script.js). -->
     <meta name="monte-cf-analytics" content='{"version":"2024.11.0","token":"f86779af357c40f2824adf14484a5871","r":1,"spa":2}'> <!-- gitleaks:allow (código público: a Cloudflare o escreve em toda página do site) -->
     <!-- PRELOAD DO BANNER -->
@@ -565,28 +565,43 @@
     </div>
 
 
-    <nav class="footer-links" aria-label="Loja">
-        <a href="/novidades">NOVIDADES</a>
-        <a href="/colecao">COLEÇÃO</a>
-        <a href="/cintos-acessorios">CINTOS</a>
-        <a href="/sale">SALE</a>
+    <nav class="footer-column" aria-labelledby="footerShop">
+        <h3 id="footerShop">LOJA</h3>
+        <a href="/novidades">Novidades</a>
+        <a href="/colecao">Bolsas</a>
+        <a href="/cintos-acessorios">Cintos &amp; acessórios</a>
+        <a href="/sale">Sale</a>
     </nav>
 
-    <nav class="footer-links footer-help" aria-label="Ajuda">
-        <a href="https://wa.me/5585992163305" target="_blank" rel="noopener noreferrer" aria-label="Atendimento pelo WhatsApp">ATENDIMENTO</a>
-        <a href="trocas-devolucoes.html">TROCAS</a>
-        <a href="entrega-frete.html">ENTREGA E FRETE</a>
-        <a href="/minhas-compras.html">MINHAS COMPRAS</a>
-        <a href="termos-de-compra.html">TERMOS DE COMPRA</a>
-        <a href="politica-privacidade.html">PRIVACIDADE</a>
-        <a href="/?cookies=preferencias" data-click="openCookiePreferences" data-event>COOKIES</a>
-        <a href="https://www.instagram.com/oficialmonte_/" target="_blank" rel="noopener noreferrer">INSTAGRAM</a>
+    <nav class="footer-column" aria-labelledby="footerHelp">
+        <h3 id="footerHelp">AJUDA</h3>
+        <a href="/minhas-compras.html">Minhas compras</a>
+        <a href="entrega-frete.html">Entrega e frete</a>
+        <a href="trocas-devolucoes.html">Trocas e devoluções</a>
     </nav>
+
+    <div class="footer-column footer-contact">
+        <h3>FALE COM A GENTE</h3>
+        <a href="https://wa.me/5585992163305" target="_blank" rel="noopener noreferrer">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 20.5l1.3-4.6A8.6 8.6 0 1 1 8.2 19.3z"/><path d="M8.6 8.2c-.3 3.6 3.6 7.4 7.2 7.1l.5-1.900-2.200-1-1 1c-1.300-.6-2.100-1.400-2.600-2.600l1-1-1-2.200z"/></svg>
+            <span><small>WhatsApp</small>(85) 99216-3305</span>
+        </a>
+        <a href="https://www.instagram.com/oficialmonte_/" target="_blank" rel="noopener noreferrer">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="3.5" width="17" height="17" rx="5"/><circle cx="12" cy="12" r="4"/><path d="M16.9 7.1h.01"/></svg>
+            <span><small>Instagram</small>@oficialmonte_</span>
+        </a>
+    </div>
 
 
     <div class="footer-bottom">
 
         <span class="footer-rights">© 2026 MONTÊ</span>
+
+        <nav class="footer-legal" aria-label="Informações legais">
+            <a href="termos-de-compra.html">Termos de compra</a>
+            <a href="politica-privacidade.html">Privacidade</a>
+            <a href="/?cookies=preferencias" data-click="openCookiePreferences" data-event>Cookies</a>
+        </nav>
 
         <span class="footer-credit">
             <span class="footer-credit-label">Site criado por</span>
