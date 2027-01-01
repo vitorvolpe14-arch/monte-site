@@ -1,13 +1,12 @@
 /* Página de compra concluída: só a frase de agradecimento, nas fontes e cores do site
-   (Playfair Display no título, DM Sans no texto, preto sobre branco). */
-@font-face { font-family: "DM Sans"; src: url("/fonts/dm-sans-latin-500-normal.woff2") format("woff2"); font-weight: 500; font-display: swap; }
-@font-face { font-family: "Playfair Display"; src: url("/fonts/playfair-display-latin-400-normal.woff2") format("woff2"); font-weight: 400; font-display: swap; }
+   (Noto Sans, preto sobre off-white). */
+@font-face { font-family: "Noto Sans"; src: url("/fonts/noto-sans-latin-wght-normal.woff2") format("woff2"); font-weight: 100 900; font-display: swap; }
 
 *{box-sizing:border-box}
 html,body{margin:0}
-body{min-height:100vh;color:#111111;background:#ffffff;font-family:"DM Sans",Arial,sans-serif;-webkit-font-smoothing:antialiased}
+body{min-height:100vh;color:#111111;background:#f5f2eb;font-family:"Noto Sans",Arial,sans-serif;-webkit-font-smoothing:antialiased}
 
 .thanks{min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:28px;padding:48px 24px;text-align:center}
-.thanks h1{margin:0;font:400 clamp(34px,6vw,56px)/1.1 "Playfair Display",Georgia,serif;letter-spacing:-.02em}
+.thanks h1{margin:0;font:400 clamp(24px,4vw,40px)/1.1 "Noto Sans",Arial,sans-serif;letter-spacing:.06em}
 .back{font-size:12px;font-weight:500;letter-spacing:.18em;text-transform:uppercase;color:#111111;text-decoration:none;border-bottom:1px solid currentColor;padding-bottom:4px}
 .back:hover{color:#867251}
