@@ -1,7 +1,8 @@
 /* =====================================================
-   FONTE — uma só em todo o site: Noto Sans (OFL 1.1, via Fontsource),
-   servida pela própria loja (pasta /fonts). Um arquivo com todos os pesos.
+   FONTES — Noto Sans (OFL 1.1, via Fontsource) em todo o texto, um arquivo
+   com todos os pesos, e Lovelo só na logo MONTÊ. Servidas pela própria loja.
 ===================================================== */
+@font-face { font-family: "Lovelo"; src: url("/fonts/lovelo-black.woff2") format("woff2"); font-weight: 900; font-style: normal; font-display: swap; }
 @font-face { font-family: "Noto Sans"; src: url("/fonts/noto-sans-latin-wght-normal.woff2") format("woff2"); font-weight: 100 900; font-style: normal; font-display: swap; }
 
 /* =====================================================
@@ -6291,7 +6292,7 @@ canvas {
    ABERTURA — logo desenhada, em cortinas (parallax)
    Linha do tempo: o traço das letras começa na hora e a logo preenche
    (só a logo, sem texto); a cortina branca sobe (1,9s), uma faixa
-   cinza vem logo atrás (2,1s) e a logo sobe mais devagar.
+   preta vem logo atrás (2,1s) e a logo sobe mais devagar.
    Sem JavaScript a animação roda igual e termina sozinha.
 ===================================================== */
 
@@ -6318,7 +6319,7 @@ html.intro-playing body {
 }
 
 .intro-layer-band {
-    background: #959595;
+    background: #000;
     animation: introLift 1.3s cubic-bezier(.76, 0, .24, 1) 2.1s forwards;
 }
 
@@ -8375,12 +8376,12 @@ body { background: var(--papel); }
     grid-column: 2;
     justify-self: center;
     font-size: 28px;
-    letter-spacing: .34em;
-    margin-right: -.34em;
+    letter-spacing: .2em;
+    margin-right: -.2em;
     white-space: nowrap;
 }
 .logo,
-.footer-logo { font-weight: 700 !important; }
+.footer-logo { font-family: "Lovelo", "Noto Sans", sans-serif !important; font-weight: 900 !important; }
 .header .header-actions { grid-column: 3; gap: 6px; align-items: center; }
 .header .header-actions button {
     display: flex;
@@ -8633,7 +8634,7 @@ main#inicio .category-intro-controls .collection-carousel-arrow { top: 0; }
 
 /* ---------- Rodapé ---------- */
 .footer { display: block; padding: 48px var(--margem) 32px; background: #000; }
-.footer-logo { font-size: 27px; letter-spacing: .2em; }
+.footer-logo { font-size: 27px; letter-spacing: .17em; }
 .footer-brand p { margin-top: 10px; font-size: 13px; letter-spacing: .12em; color: #b5b3ae; }
 .footer-links { display: flex; flex-wrap: wrap; gap: 2px 26px; margin-top: 24px; }
 .footer-links a { padding: 7px 0; font-size: 12px; letter-spacing: .13em; color: #fff; white-space: nowrap; }
