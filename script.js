@@ -123,14 +123,15 @@ const NEW_STEP = PRODUCTS_PER_PAGE;
 let newProducts = [];
 let currentNewIndex = 0;
 
-// Best sellers: o servidor manda na página os ids das bolsas mais vendidas, em ordem.
-const BEST_SELLERS_MAX = 9;
-const bestSellerIds = (() => {
-    try {
-        const ids = JSON.parse(document.getElementById("bestSellersData")?.textContent || "[]");
-        return Array.isArray(ids) ? ids.map(String) : [];
-    } catch { return []; }
-})();
+// Best sellers: bolsas escolhidas pelo dono da loja, nesta ordem.
+const BEST_SELLER_IDS = [
+    "d37413e8-1d04-4eb7-809b-5e75b9cf3683", // Bag Munique
+    "5ce0d266-d38a-43e2-b588-32b811faeef5", // Bag Cannes
+    "64989d44-4f8c-4ebd-a32b-0cab38346e09", // Bag PortoFino
+    "78867f17-9a78-4337-8aa3-a847fe5b587b", // Bag Louvre
+    "d8642d7a-8b84-409e-a451-7498c1f4e4ce", // Bag Louvre Baby
+    "1c6b31ad-9123-4f97-994c-a0cf75f19d3e"  // Bag Versailles
+];
 let bestProducts = [];
 let currentBestIndex = 0;
 
@@ -601,14 +602,11 @@ function previousNewPage() {
 }
 
 
-// Só bolsas com estoque: a esgotada dá lugar à próxima e volta sozinha quando é reposta.
-// Sem nenhuma, a seção não aparece.
+// A esgotada continua na vitrine, com o selo; a que sair do catálogo some. Sem nenhuma, a
+// seção não aparece.
 function renderBestSellers(list) {
     const byId = new Map(list.map(product => [String(product.id), product]));
-    bestProducts = bestSellerIds
-        .map(id => byId.get(id))
-        .filter(product => product && product.category === "bolsas" && product.stock > 0)
-        .slice(0, BEST_SELLERS_MAX);
+    bestProducts = BEST_SELLER_IDS.map(id => byId.get(id)).filter(Boolean);
     currentBestIndex = 0;
     const section = document.getElementById("best-sellers");
     if (section) section.hidden = !bestProducts.length;
