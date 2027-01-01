@@ -3166,51 +3166,6 @@ function searchProducts() {
 
 
 /* =====================================================
-   NEWSLETTER
-===================================================== */
-
-async function subscribeNewsletter(event) {
-    event.preventDefault();
-
-    const form = event.target;
-    const input = form.querySelector('input[type="email"]');
-    const email = String(input?.value || "").trim().toLowerCase();
-
-    if (!email) return;
-
-    const button = form.querySelector("button");
-    if (button) {
-        button.disabled = true;
-        button.textContent = "CADASTRANDO...";
-    }
-
-    try {
-        const response = await fetch("/api/newsletter", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ email })
-        });
-
-        const data = await response.json().catch(() => ({}));
-        if (!response.ok || !data.success) {
-            throw new Error(data.message || "Não foi possível concluir o cadastro.");
-        }
-
-        showToast("Cadastro realizado com sucesso.");
-        form.reset();
-    } catch (error) {
-        console.error("Newsletter:", error);
-        showToast(error.message || "Não foi possível concluir o cadastro.");
-    } finally {
-        if (button) {
-            button.disabled = false;
-            button.textContent = "CADASTRAR";
-        }
-    }
-}
-
-
-/* =====================================================
    MENU MOBILE
 ===================================================== */
 
@@ -3879,38 +3834,6 @@ if (privacyConsent && !privacyConsent.analytics) forgetTrackingData();
    INSTAGRAM — ELFSIGHT
    O feed é renderizado pelo widget oficial do Elfsight no HTML.
 ===================================================== */
-
-
-
-// Garante que a newsletter apareça apenas uma vez na página,
-// mesmo que algum conteúdo seja reinserido dinamicamente.
-(function ensureSingleNewsletter() {
-    const removeDuplicateNewsletters = () => {
-        const candidates = Array.from(document.querySelectorAll('section.newsletter, .newsletter'));
-        const seen = new Set();
-        candidates.forEach((section) => {
-            const heading = section.querySelector('h2')?.textContent?.trim().replace(/\s+/g, ' ').toUpperCase() || '';
-            const key = heading || 'newsletter';
-            if (seen.has(key)) {
-                section.remove();
-            } else {
-                seen.add(key);
-            }
-        });
-    };
-
-    const start = () => {
-        removeDuplicateNewsletters();
-        const observer = new MutationObserver(removeDuplicateNewsletters);
-        observer.observe(document.body, { childList: true, subtree: true });
-    };
-
-    if (document.readyState === 'loading') {
-        document.addEventListener('DOMContentLoaded', start, { once: true });
-    } else {
-        start();
-    }
-})();
 
 
 /* =====================================================
@@ -4887,7 +4810,6 @@ document.getElementById("searchInput")?.addEventListener("keydown", event => {
 document.getElementById("searchOverlay")?.addEventListener("click", event => {
     if (event.target.id === "searchOverlay") closeSearch();
 });
-document.getElementById("newsletterForm")?.addEventListener("submit", event => subscribeNewsletter(event));
 document.getElementById("carouselSlides")?.addEventListener("keydown", event => {
     if (event.key === "Enter" || event.key === " ") {
         event.preventDefault();
